@@ -1125,7 +1125,10 @@ extension FeedScrollView {
     /// block list every call so a block-boundary event (new paragraph/image/rule) is handled
     /// live during the gesture, not deferred. `tables`/`WorkingRange` stay continuously in sync,
     /// so nothing needs reconciling at gesture end — the next `items =` assignment finds
-    /// `HotBlockRasterizerStore` already at the final content, no flash.
+    /// `HotBlockRasterizerStore` already at the final content, no flash. If `item` wraps a
+    /// `RetainedDocumentNode`, also updates `documentRevisions`/`StreamingDeliveryCoordinator`
+    /// the same way `buildNextTables` does, so `itemsDidChange`'s post-gesture `changedSuffix`
+    /// diff is computed against this method's latest revision, not a pre-gesture one.
     ///
     /// - Returns: `true` if the side-channel painted this update (safe to skip `items =`).
     ///   `false` if the caller must fall back to `items =` — no gesture active, `item` isn't the
@@ -1143,7 +1146,19 @@ extension FeedScrollView {
         let width = measureWidth(for: containerWidth)
         let scale = max(1, traitCollection.displayScale)
         let previousTable = tables[lastIdx]
-        let newTable = flatten(builder(item), itemID: item.id, contentSizeCategory: contentSizeCategory)
+        let root = builder(item)
+        // Keep documentRevisions/the coordinator's revision map truthful for this item even on
+        // the gesture side-channel -- buildNextTables is the only other writer, and itemsDidChange
+        // reads documentRevisions[item.id] as the base for changedSuffix(since:) once the gesture
+        // ends. Without this, that read is stale relative to what's already painted here, and the
+        // suffix computed on re-entry re-splices content this method already applied.
+        if let document = unwrapTransparentModifiers(root) as? RetainedDocumentNode {
+            documentRevisions[item.id] = document.revision
+            environment.streamingDeliveryCoordinator.noteDocumentRevision(
+                itemID: item.id, revision: document.revision
+            )
+        }
+        let newTable = flatten(root, itemID: item.id, contentSizeCategory: contentSizeCategory)
 
         guard let result = applyInPlaceBlockDiff(
             previousTable: previousTable,

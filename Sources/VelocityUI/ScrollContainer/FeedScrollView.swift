@@ -394,6 +394,7 @@ public final class FeedScrollView<Item: Identifiable & Sendable>: UIScrollView, 
         // so clear the cache to force every item back through flatten() at the new category.
         tableCache.removeAll(keepingCapacity: true)
         documentRevisions.removeAll(keepingCapacity: true)
+        environment.streamingDeliveryCoordinator.resetRevisions()
         forceTableRebuild = true
         itemsDidChange(from: items)
     }

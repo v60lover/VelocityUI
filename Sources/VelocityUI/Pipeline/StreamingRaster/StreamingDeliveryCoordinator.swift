@@ -24,6 +24,13 @@ public final class StreamingDeliveryCoordinator {
         revisions[AnyHashable(itemID)] = revision
     }
 
+    /// Clears every tracked revision. Call this alongside `FeedScrollView.documentRevisions`'s own
+    /// reset on a configuration change (e.g. Dynamic Type) -- both are the same logical state split
+    /// across two owners, and a change that invalidates one invalidates the other.
+    public func resetRevisions() {
+        revisions.removeAll(keepingCapacity: true)
+    }
+
     /// Relocated from `FeedScrollView.applyRetainedHotTableTail` (VelocityUI-ln1g.5.2) --
     /// behavior, guards, and call sites are unchanged, only the host type moved.
     func applyRetainedHotTableTail<ID: Hashable & Sendable>(
