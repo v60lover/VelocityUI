@@ -581,123 +581,23 @@ extension FeedScrollView {
         // every call so this always recomputes — `store` is the persistent cache, consulted
         // separately below for the genuinely-unchanged case.
         func measureAndMaybeFreeze(_ block: Block) -> (height: CGFloat, bitmap: CGImage?)? {
-            guard case .text(let descriptor) = block.fragment.content else { return nil }
-            // On seal, reuse the composited bitmap the hot-append path already produced instead
-            // of a fresh measure/rasterize. catchUpAndFinalize first re-appends the descriptor's
-            // current content so a block that grew further this round is caught up before the
-            // seal check. Always tears down the entry so a stale hot rasterizer never lingers.
-            if let sealed = environment.hotBlockRasterizerStore.catchUpAndFinalize(
-                block.key, descriptor: descriptor, width: block.width, scale: scale, contentHash: block.contentHash,
-                formulaCache: environment.formulaCache, fontProvider: environment.mathFontProvider
-            ) {
-                residentStore.store(sealed.image, size: sealed.size, for: block.key)
-                return (sealed.size.height, sealed.image)
-            }
-            // A code block body that was never hot in this session (e.g. loaded already-sealed
-            // from history) never touched HotBlockRasterizerStore above -- it needs the real
-            // syntax-highlighted, non-wrapping raster, not the generic freeze() path below (which
-            // would rasterize the plain, container-clipped TextDescriptor Flattener produced).
-            //
-            // `finalize` folds any still-open tail into a final sealed line and spawns at most one
-            // off-main parse for whatever isn't colorized yet -- it never runs tree-sitter or a
-            // whole-block rasterization inline, so a large block never hitches this scroll-adjacent
-            // seal path. The synchronous return may still contain plain (uncolored) tiles; the
-            // fully-colorized composite lands later via `onRecolor`, which persists it into
-            // `residentStore` under the same identity and pushes it to the live cell, then frees
-            // the per-line streaming state -- eviction only happens here immediately when no async
-            // colorization is pending.
-            if case .body(let chrome) = descriptor.codeBlockRole {
-                let bodyKey = codeBodyKey(for: block)
-                let fragmentID = block.fragment.id
-                let hotCodeStreamStore = environment.hotCodeStreamStore
-                let result = hotCodeStreamStore.finalize(
-                    bodyKey,
-                    rawCode: descriptor.content,
-                    font: descriptor.font,
-                    theme: themeSnapshot.theme,
-                    themeGeneration: themeSnapshot.generation,
-                    languageID: LanguageID(fenceInfo: chrome.language),
-                    highlightRegistry: environment.highlightRegistry,
-                    scale: scale,
-                    measure: { [self] d, w in measureTextSync(d, width: w) },
-                    eventObserver: environment.codeStreamObserver,
-                    onRecolor: { [residentStore] content in
-                        // `finalize`'s colorization can land across several bounded chunks (see
-                        // `HotCodeStreamStore.recolorChunkSize`) -- evicting or stamping the
-                        // stable `codeBodyIdentity` on anything but the LAST chunk would strand
-                        // the remaining lines uncolored (a later chunk's `deliverColorRuns` would
-                        // find its entry gone and silently drop) and let a still-partially-plain
-                        // bitmap be cached as if it were the identity's final, authoritative
-                        // raster. `isFullyColorized` is checked fresh on every delivery so only
-                        // the chunk that actually completes colorization treats itself as final.
-                        let isFinal = hotCodeStreamStore.isFullyColorized(bodyKey)
-                        // Only flatten+persist on the delivery that actually finishes colorization.
-                        // `composeFullImage` is O(sealed height) -- fine once per block, but calling
-                        // it on every intermediate chunked delivery would reintroduce exactly the
-                        // O(sealedHeight)-per-turn cost this bead removes from the recolor path.
-                        if isFinal, let composed = HotCodeStreamStore.composeFullImage(content, scale: scale) {
-                            residentStore.store(composed.image, size: composed.size, for: bodyKey, codeBodyIdentity: codeBodyIdentity)
-                        }
-                        codeStreamDelivery(fragmentID, content)
-                        if isFinal {
-                            hotCodeStreamStore.evict([bodyKey])
-                        }
-                    }
-                )
-                codeBodyContents[fragmentID] = result.content
-                // Runs once per `finalize()` call (fence close), not per line -- an O(sealed
-                // height) one-shot flatten here is fine, unlike on the hot append path.
-                guard let composed = HotCodeStreamStore.composeFullImage(result.content, scale: scale) else {
-                    return (result.height, nil)
-                }
-                // Only stamp the stable `codeBodyIdentity` when this synchronous result is
-                // already fully colorized -- a plain/partially-colored bitmap stored under the
-                // same identity as the eventual colorized one would let a scroll-out demote (see
-                // `FeedScrollView+Scroll.swift`) freeze it into the cache as a permanently "valid"
-                // hit for that identity, even though colorization never finished (the async
-                // delivery is dropped once the entry is evicted underneath it).
-                residentStore.store(
-                    composed.image, size: composed.size, for: bodyKey,
-                    codeBodyIdentity: result.needsAsyncColorization ? nil : codeBodyIdentity
-                )
-                if !result.needsAsyncColorization {
-                    hotCodeStreamStore.evict([bodyKey])
-                }
-                return (result.height, composed.image)
-            }
-            var localCache: [BlockKey: FreezeState] = [:]
-            // `freeze(_:)` always measures before rasterizing, but on a rasterize failure
-            // (degenerate size, e.g. a still-empty just-appended block) returns bare `.hot` with
-            // no size. Capture the measured size via the injected `measure` closure so the `.hot`
-            // fallback below can reuse it — a second `measureTextSync` call there would
-            // double-count this block's cost for the same update.
-            var measuredSize: CGSize?
-            let state = freeze(
-                block, scale: scale, cache: &localCache,
-                measure: { [self] descriptor, w in
-                    let s = measureTextSync(descriptor, width: w)
-                    measuredSize = s
-                    return s
-                },
+            guard let result = environment.streamingDeliveryCoordinator.measureAndMaybeFreeze(
+                environment: environment, itemID: itemID, block: block, themeSnapshot: themeSnapshot,
+                codeBodyIdentity: codeBodyIdentity, scale: scale,
+                measure: { [self] d, w in measureTextSync(d, width: w) },
                 rasterize: { [self] descriptor, layoutWidth, size, s in
                     _testHooks.blockDiffRasterizeCallCount += 1
                     return rasterizeText(
                         descriptor, layoutWidth: layoutWidth, outputSize: size, scale: s,
                         formulaCache: environment.formulaCache, fontProvider: environment.mathFontProvider
                     )
-                }
-            )
-            switch state {
-            case .frozen(let size, let bitmap):
-                residentStore.store(bitmap, size: size, for: block.key)
-                return (size.height, bitmap)
-            case .hot:
-                // Rasterization failed on a degenerate size — freeze() intentionally returns
-                // uncached .hot so a later call can retry; `measuredSize` was already captured
-                // above. No bitmap: RenderCell paints blank instead of a stale/wrong image for
-                // this fragment id until a later round rasterizes successfully.
-                return (measuredSize?.height ?? 0, nil)
+                },
+                codeStreamDelivery: codeStreamDelivery
+            ) else { return nil }
+            if let content = result.codeBodyContent {
+                codeBodyContents[block.fragment.id] = content
             }
+            return (result.height, result.bitmap)
         }
 
         // Hot-append path for the trailing volatile block — O(appended) cost via
@@ -706,37 +606,19 @@ extension FeedScrollView {
         // A code-block body streams instead through HotCodeStreamStore, whose per-line tiles and
         // adaptive defer replace the generic growing-plain-bitmap artifact.
         func measureAndRasterizeHot(_ block: Block) -> (height: CGFloat, bitmap: CGImage?)? {
-            guard case .text(let descriptor) = block.fragment.content else { return nil }
             _testHooks.blockDiffHotAppendCallCount += 1
-            if case .body(let chrome) = descriptor.codeBlockRole {
-                let fragmentID = block.fragment.id
-                let result = environment.hotCodeStreamStore.append(
-                    codeBodyKey(for: block),
-                    rawCode: descriptor.content,
-                    font: descriptor.font,
-                    theme: themeSnapshot.theme,
-                    themeGeneration: themeSnapshot.generation,
-                    languageID: LanguageID(fenceInfo: chrome.language),
-                    highlightRegistry: environment.highlightRegistry,
-                    scale: scale,
-                    measure: { [self] d, w in measureTextSync(d, width: w) },
-                    eventObserver: environment.codeStreamObserver,
-                    onRecolor: { content in codeStreamDelivery(fragmentID, content) }
-                )
-                codeBodyContents[fragmentID] = result.content
-                // No single bitmap to hand back (chunk list) -- `recordTextResult` reads
-                // `codeBodyContents` directly for this fragment's frame width instead.
-                return (result.height, nil)
+            guard let result = environment.streamingDeliveryCoordinator.measureAndRasterizeHot(
+                environment: environment, itemID: itemID, block: block,
+                themeSnapshot: themeSnapshot, scale: scale,
+                measure: { [self] d, w in measureTextSync(d, width: w) },
+                codeStreamDelivery: codeStreamDelivery
+            ) else { return nil }
+            // No single bitmap to hand back for a code body (chunk list) -- `recordTextResult`
+            // reads `codeBodyContents` directly for this fragment's frame width instead.
+            if let content = result.codeBodyContent {
+                codeBodyContents[block.fragment.id] = content
             }
-            let result = environment.hotBlockRasterizerStore.append(
-                descriptor, width: block.width, scale: scale, contentHash: block.contentHash, for: block.key,
-                formulaCache: environment.formulaCache, fontProvider: environment.mathFontProvider,
-                observer: environment.rasterDiagnosticsObserver
-            )
-            if let image = result.image {
-                residentStore.store(image, size: CGSize(width: block.width, height: result.height), for: block.key)
-            }
-            return (result.height, result.image)
+            return (result.height, result.bitmap)
         }
 
         // Synchronous measure+raster for a math block, mirroring `measureAndMaybeFreeze`'s role
@@ -745,46 +627,17 @@ extension FeedScrollView {
         // one frame, then jump when the formula lands).
         func measureAndRasterizeMathBlock(_ block: Block)
             -> (height: CGFloat, size: CGSize, bitmap: CGImage?)? {
-            guard case .mathBlock = block.fragment.content,
-                  case .mathBlock(let d) = newTable.nodes[block.fragment.id] else { return nil }
-            let mathLayout = layoutMathBlock(
-                rawTeX: d.rawTeX, font: d.font, color: d.color, width: block.width,
-                cache: environment.formulaCache,
-                allowFormula: d.lifecycle != .hot,
-                measure: { [self] desc, w in measureTextSync(desc, width: w) })
-            // Must match LayoutEngine's `.mathBlock` contentSize computation exactly (Section 3
-            // cross-site consistency) so the sync and async paths can never disagree.
-            let size: CGSize
-            switch mathLayout {
-            case .formula(_, _, let m): size = CGSize(width: max(m.width, block.width), height: m.height)
-            case .literal(_, let s):    size = s
-            }
-            let raster = rasterizeMathBlock(mathLayout, blockWidth: block.width,
-                                            scale: scale, fontProvider: environment.mathFontProvider)
-            // Persist into the resident tier under `block.key` -- exactly what the text helpers do.
-            // Without this the raster lives only in this round's `textBitmaps`; on the next token
-            // the now-sealed block is `.reused` (not re-measured), and `buildSyncMap`'s resident
-            // lookup finds nothing -- the formula blanks until the whole message stops streaming.
-            if let bitmap = raster.image {
-                residentStore.store(bitmap, size: size, for: block.key)
-            }
-            return (size.height, size, raster.image)
+            environment.streamingDeliveryCoordinator.measureAndRasterizeMathBlock(
+                environment: environment, newTable: newTable, block: block, scale: scale,
+                measure: { [self] desc, w in measureTextSync(desc, width: w) }
+            )
         }
 
         func submitHotTable(_ block: Block, isFinal: Bool) -> Bool {
-            guard case .table(let descriptor) = newTable.nodes[block.fragment.id] else { return false }
-            environment.hotTableRasterizerStore.submit(
-                HotTableRenderSnapshot(
-                    key: block.key, generation: 0, descriptor: descriptor, width: block.width,
-                    scale: scale, isFinal: isFinal
-                ),
-                renderer: { [formulaCache = environment.formulaCache, fontProvider = environment.mathFontProvider] snapshot, state in
-                    rasterizeHotTable(snapshot, state: state, formulaCache: formulaCache, fontProvider: fontProvider)
-                },
-                onDelivery: hotTableDelivery,
-                observer: environment.rasterDiagnosticsObserver
+            environment.streamingDeliveryCoordinator.submitHotTable(
+                environment: environment, newTable: newTable, block: block,
+                scale: scale, isFinal: isFinal, onDelivery: hotTableDelivery
             )
-            return true
         }
 
         var heights = [CGFloat](repeating: 0, count: newBlocks.count)
