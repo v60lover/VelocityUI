@@ -265,7 +265,7 @@ public actor RenderPipeline {
                                     )
                                 }
                                 if rekeyed.count == entry.artifacts.count {
-                                    return (index, entry.layout, fragments, rekeyed, true, 0)
+                                    return (index, entry.layout, textRasterFrames(fragments, artifacts: rekeyed), rekeyed, true, 0)
                                 }
                                 // Shape mismatch shouldn't happen for a genuine layoutHash match --
                                 // fall through to a full re-raster below for safety.
@@ -295,12 +295,12 @@ public actor RenderPipeline {
                             let allArtifacts = artifacts + tableArtifacts + mathArtifacts
                             await cache.set(
                                 CellEntry(
-                                    layout: entry.layout, fragments: fragments,
+                                    layout: entry.layout, fragments: textRasterFrames(fragments, artifacts: allArtifacts),
                                     artifacts: allArtifacts, rasterIdentity: currentIdentity
                                 ),
                                 for: key
                             )
-                            return (index, entry.layout, fragments, allArtifacts, true, retokenizeCount)
+                            return (index, entry.layout, textRasterFrames(fragments, artifacts: allArtifacts), allArtifacts, true, retokenizeCount)
                         }
                         // Guard before the expensive path — exits quickly on cancellation.
                         guard !Task.isCancelled else { return (index, .placeholder, [], [], false, 0) }
@@ -333,14 +333,14 @@ public actor RenderPipeline {
                         let allArtifacts = artifacts + tableArtifacts + mathArtifacts
                         await cache.set(
                             CellEntry(
-                                layout: layout, fragments: fragments, artifacts: allArtifacts,
+                                layout: layout, fragments: textRasterFrames(fragments, artifacts: allArtifacts), artifacts: allArtifacts,
                                 rasterIdentity: CodeBodyRasterIdentity(
                                     themeGeneration: themeSnapshot.generation, scale: capturedScale
                                 )
                             ),
                             for: key
                         )
-                        return (index, layout, fragments, allArtifacts, false, retokenizeCount)
+                        return (index, layout, textRasterFrames(fragments, artifacts: allArtifacts), allArtifacts, false, retokenizeCount)
                     }
                 }
                 // Consume results in completion order; spawn prefetch immediately per item.
@@ -461,18 +461,22 @@ public actor RenderPipeline {
                     guard !Task.isCancelled else { return }
 
                     let fragments: [Fragment]
+                    let layout: ResolvedLayout
+                    let hadEntry: Bool
                     if let entry = await MainActor.run(body: { workingRange.entry(at: index) }),
                        entry.layout.totalFrame.height > 0 {
                         fragments = entry.fragments
+                        layout = entry.layout
+                        hadEntry = true
                     } else {
                         guard !Task.isCancelled else { return }
-                        let layout = await measureNode(
+                        layout = await measureNode(
                             table, nodeIndex: 0, width: availableWidth,
                             textPool: pool, formulaCache: formulaCache
                         )
                         let measuredFragments = extractFragments(table: table, layout: layout)
-                        await MainActor.run { workingRange.commit(layout, measuredFragments, at: index) }
                         fragments = measuredFragments
+                        hadEntry = false
                     }
 
                     guard !Task.isCancelled else { return }
@@ -490,12 +494,24 @@ public actor RenderPipeline {
                         table: table, fragments: fragments, scale: scale,
                         formulaCache: formulaCache, fontProvider: fontProvider
                     )
+                    guard !Task.isCancelled else { return }
                     for artifact in textArtifacts + tableArtifacts + mathArtifacts {
                         bitmapStore.store(
                             artifact.image, size: artifact.size,
                             cost: artifact.image.bytesPerRow * artifact.image.height,
                             for: artifact.key, codeBodyIdentity: artifact.codeBodyIdentity
                         )
+                    }
+                    guard !Task.isCancelled else { return }
+                    let canvasFragments = textRasterFrames(fragments, artifacts: textArtifacts)
+                    await MainActor.run {
+                        guard !Task.isCancelled else { return }
+                        if let current = workingRange.entry(at: index) {
+                            guard sameFragmentSnapshot(current.fragments, fragments) else { return }
+                        } else if hadEntry {
+                            return
+                        }
+                        workingRange.commit(layout, canvasFragments, at: index)
                     }
                 }
             }

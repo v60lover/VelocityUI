@@ -1,8 +1,9 @@
 #if canImport(UIKit)
 import XCTest
+import UIKit
 @testable import VelocityUI
 
-/// Diagnostic witnesses for the multi-turn investigation, not acceptance tests for a fix.
+/// Multi-turn retention witnesses and text geometry regression tests.
 @MainActor
 final class MultiTurnStreamingResearchTests: XCTestCase {
     private struct Message: Identifiable, Sendable {
@@ -105,11 +106,181 @@ final class MultiTurnStreamingResearchTests: XCTestCase {
         await drainFeedWork(feed)
     }
 
-    private func settle(_ feed: FeedScrollView<Message>) async {
-        for _ in 0..<100 {
-            feed.layoutSubviews()
-            try? await Task.sleep(for: .milliseconds(20))
+    func testSecondAndThirdAnswersPreserveHeadingPixelsAndSelection() async throws {
+        let environment = RenderEnvironment()
+        let first = StreamingMarkdownController()
+        let second = StreamingMarkdownController()
+        let third = StreamingMarkdownController()
+        let feed = FeedScrollView<Message>(environment: environment, frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        feed.cellBuilder = { message in
+            switch message.id {
+            case 1: first.documentNode()
+            case 2: second.documentNode()
+            default: third.documentNode()
+            }
         }
+        first.append("## Title")
+        feed.items = [Message(id: 1, revision: 0)]
+        await settle(feed)
+        first.append(" extended")
+        feed.items = [Message(id: 1, revision: 1)]
+        feed.layoutSubviews()
+        first.append("\n\nSome following text.")
+        feed.items = [Message(id: 1, revision: 2)]
+        await settle(feed)
+        let sealedHeading = try headingSelection(feed)
+        try assertPaintedHeading(feed)
+        second.append("Second answer")
+        feed.items.append(Message(id: 2, revision: 0))
+        await settle(feed)
+        let secondHeading = try headingSelection(feed)
+        XCTAssertEqual(secondHeading, sealedHeading)
+        try assertPaintedHeading(feed)
+        third.append("Third answer")
+        feed.items.append(Message(id: 3, revision: 0))
+        await settle(feed)
+        try assertPaintedHeading(feed)
+        XCTAssertEqual(try headingSelection(feed), secondHeading)
+        await drainFeedWork(feed)
+    }
+
+    func testHeadingEvictionAndScrollReturnRepairsRenderedPixelsAndSelection() async throws {
+        let environment = RenderEnvironment()
+        let feed = FeedScrollView<Message>(environment: environment, frame: CGRect(x: 0, y: 0, width: 390, height: 200))
+        feed.cellBuilder = { message in
+            VStackNode {
+                TextNode(message.id == 1 ? "Title extended" : "Answer \(message.id)")
+                TextNode(String(repeating: "A text-only answer with several lines of content.\n", count: 8))
+            }
+        }
+        feed.items = (1...30).map { Message(id: $0, revision: 0) }
+        await waitForHeading(feed)
+        let original = try XCTUnwrap(feed._debugFragments(at: 0).first)
+        let originalImage = try XCTUnwrap(feed._debugPaintedBitmaps(at: 0)[original.id])
+        let originalSelection = try headingSelection(feed)
+        try assertPaintedHeading(feed)
+        let table = feed.tables[0]
+        let key = canonicalBlockKey(
+            boxedItemID: table.itemID, fragment: original,
+            logicalOrdinal: table.leafOrdinals()[original.id] ?? original.id
+        )
+        feed.contentOffset = CGPoint(x: 0, y: 2000)
+        feed.layoutSubviews()
+        XCTAssertNil(feed.visibleCells[0], "Scrolling out must recycle the heading cell")
+        await feed.pipeline.waitForCurrentPrefetch()
+        environment.visibleBlockStore.evict([key])
+        environment.frozenBitmapStore.evict([key])
+        XCTAssertNil(environment.visibleBlockStore.bitmap(for: key))
+        XCTAssertNil(environment.frozenBitmapStore.bitmap(for: key))
+        XCTAssertNotNil(feed.workingRange.entry(at: 0), "The return must repair retained layout")
+        let repairCount = feed._repairTaskSpawnCount
+        feed.contentOffset = .zero
+        feed.layoutSubviews()
+        await waitForHeading(feed)
+        XCTAssertGreaterThan(feed._repairTaskSpawnCount, repairCount)
+        let restored = try XCTUnwrap(feed._debugFragments(at: 0).first)
+        let repairedImage = try XCTUnwrap(feed._debugPaintedBitmaps(at: 0)[restored.id])
+        XCTAssertFalse(repairedImage === originalImage, "Return must paint newly repaired pixels")
+        XCTAssertEqual(restored.frame, original.frame)
+        XCTAssertEqual(try headingSelection(feed), originalSelection)
+        try assertPaintedHeading(feed)
+        await drainFeedWork(feed)
+    }
+
+    private func waitForHeading(_ feed: FeedScrollView<Message>) async {
+        let deadline = ContinuousClock.now.advanced(by: .seconds(10))
+        while ContinuousClock.now < deadline {
+            feed.layoutSubviews()
+            await feed.pipeline.waitForCurrentPrefetch()
+            if let repair = feed._repairTask { await repair.value }
+            feed.layoutSubviews()
+            if let fragment = feed._debugFragments(at: 0).first,
+               feed._debugPaintedBitmaps(at: 0)[fragment.id] != nil { return }
+            await Task.yield()
+        }
+        XCTFail("Heading did not commit and paint before the deadline")
+    }
+
+    private func headingSelection(_ feed: FeedScrollView<Message>) throws -> [CGRect] {
+        let fragment = try XCTUnwrap(feed._debugFragments(at: 0).first)
+        guard case .text(let descriptor) = fragment.content else {
+            XCTFail("Heading must be text")
+            return []
+        }
+        let session = TextSelectionSession(
+            itemIndex: 0, nodeIndex: fragment.id, descriptor: descriptor,
+            origin: fragment.frame.origin, wrapWidth: textWrapWidth(descriptor, columnWidth: 390),
+            scale: max(1, feed.traitCollection.displayScale), formulaCache: nil, fontProvider: nil
+        )
+        XCTAssertTrue(session.begin(at: CGPoint(x: fragment.frame.minX + 2, y: fragment.frame.minY + 8)))
+        session.extend(to: CGPoint(x: fragment.frame.maxX, y: fragment.frame.maxY))
+        XCTAssertEqual(session.copiedText, "Title extended")
+        return session.selectionRects
+    }
+
+    private func assertPaintedHeading(_ feed: FeedScrollView<Message>) throws {
+        let fragment = try XCTUnwrap(feed._debugFragments(at: 0).first)
+        let image = try XCTUnwrap(feed._debugPaintedBitmaps(at: 0)[fragment.id])
+        let scale = max(1, feed.traitCollection.displayScale)
+        XCTAssertEqual(CGFloat(image.width) / scale, fragment.frame.width, accuracy: 1 / scale)
+        XCTAssertEqual(CGFloat(image.height) / scale, fragment.frame.height, accuracy: 1 / scale)
+        let cell = try XCTUnwrap(feed.visibleCells[0])
+        let identity = try XCTUnwrap(cell.layerIdentityByFragmentID[fragment.id])
+        let layer = try XCTUnwrap(cell.sublayers[identity])
+        XCTAssertEqual(layer.frame, fragment.frame, "Mounted text layer must use committed canvas geometry")
+        print("TEXT_LAYER frame=\(layer.frame) bounds=\(layer.bounds) committed=\(fragment.frame) image=\(image.width)x\(image.height) children=\(layer.sublayers?.count ?? 0)")
+        let output = UIGraphicsImageRenderer(size: layer.bounds.size, format: {
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = scale
+            format.opaque = false
+            return format
+        }()).image { layer.render(in: $0.cgContext) }
+        let painted = try XCTUnwrap(output.cgImage)
+        print("TEXT_OUTPUT image=\(painted.width)x\(painted.height)")
+        let naturalInk = try alphaBounds(image)
+        let paintedInk = try alphaBounds(painted)
+        XCTAssertEqual(paintedInk.width, naturalInk.width, accuracy: 2)
+        XCTAssertEqual(paintedInk.height, naturalInk.height, accuracy: 2)
+        XCTAssertEqual(paintedInk.minX, naturalInk.minX, accuracy: 2)
+        XCTAssertEqual(paintedInk.minY, naturalInk.minY, accuracy: 2)
+    }
+
+    private func alphaBounds(_ image: CGImage) throws -> CGRect {
+        let width = image.width, height = image.height
+        let context = try XCTUnwrap(CGContext(
+            data: nil, width: width, height: height, bitsPerComponent: 8,
+            bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ))
+        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        let pixels = try XCTUnwrap(context.data).assumingMemoryBound(to: UInt8.self)
+        var minX = width, minY = height, maxX = -1, maxY = -1
+        for y in 0..<height {
+            for x in 0..<width where pixels[(y * width + x) * 4 + 3] > 32 {
+                minX = min(minX, x); minY = min(minY, y)
+                maxX = max(maxX, x); maxY = max(maxY, y)
+            }
+        }
+        XCTAssertGreaterThanOrEqual(maxX, minX, "Rendered heading must contain ink")
+        return CGRect(x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1)
+    }
+
+    private func settle(_ feed: FeedScrollView<Message>) async {
+        let deadline = ContinuousClock.now.advanced(by: .seconds(10))
+        while ContinuousClock.now < deadline {
+            feed.layoutSubviews()
+            await feed.pipeline.waitForCurrentPrefetch()
+            if let repair = feed._repairTask { await repair.value }
+            feed.layoutSubviews()
+            let committed = feed.items.indices.allSatisfy { !feed._debugFragments(at: $0).isEmpty }
+            let painted = feed.visibleCells.keys.allSatisfy { index in
+                let fragments = feed._debugFragments(at: index)
+                return fragments.contains { feed._debugPaintedBitmaps(at: index)[$0.id] != nil }
+            }
+            if committed && painted && !feed.visibleCells.isEmpty { return }
+            await Task.yield()
+        }
+        XCTFail("Feed did not commit and paint every answer before the deadline")
     }
 }
 #endif

@@ -35,6 +35,17 @@ public final class VisibleBlockStore: Sendable {
 
     public func size(for key: BlockKey) -> CGSize? { state.withLock { $0.entries[key]?.size } }
 
+    /// Reads pixels and their metadata together; later replacements cannot change this snapshot.
+    func artifact(for key: BlockKey) -> StoredBitmapArtifact? {
+        state.withLock { st in
+            guard let entry = st.entries[key] else { return nil }
+            return StoredBitmapArtifact(
+                image: entry.bitmap, size: entry.size, cost: entry.cost,
+                codeBodyIdentity: entry.codeBodyIdentity
+            )
+        }
+    }
+
     func codeBodyRaster(
         for key: BlockKey,
         identity: CodeBodyRasterIdentity
@@ -86,6 +97,12 @@ public final class VisibleBlockStore: Sendable {
             promoted.insert(key)
         }
         cache.evict(promoted)
+    }
+
+    /// Transfers the exact validated snapshot rather than looking up the key again.
+    func promote(_ artifact: StoredBitmapArtifact, for key: BlockKey, from cache: FrozenBitmapStore) {
+        store(artifact.image, size: artifact.size, for: key, codeBodyIdentity: artifact.codeBodyIdentity)
+        cache.evict(artifact, for: key)
     }
 
     /// Demotes leaving artifacts to the ordinary LRU cache without rasterizing them again.

@@ -118,20 +118,23 @@ final class MediaDispatcher {
                 // A hot paragraph paints from its live tiles (`buildCodeBodyContentMap`), not a
                 // stored bitmap -- not a miss.
                 if hotBlockRasterizerStore.content(for: key) != nil { continue }
-                if let image = raster(for: key, kind: .text) {
+                if let image = raster(for: key, kind: .text, expectedSize: fragment.frame.size, scale: scale) {
                     map[fragment.id] = image
                 } else {
                     missingRaster = true
                 }
             case .table, .mathBlock:
                 // Same resident/frozen lookup shape as non-code-body `.text` above — a table or
-                // math-block raster is one flat `CGImage`, not a per-line chunk list.
+                // math-block raster is one flat `CGImage`, not a per-line chunk list. Unlike
+                // `.text`, `fragment.frame` here is only the scroll clip viewport -- the raster's
+                // own size is `descriptor.naturalContentSize`, which can legitimately be wider
+                // (horizontal pan) -- so no size expectation is enforced.
                 let key = canonicalBlockKey(boxedItemID: itemID, fragment: fragment, logicalOrdinal: ordinals[fragment.id] ?? fragment.id)
                 let kind: RasterDiagnosticFragmentKind = {
                     if case .table = fragment.content { return .table }
                     return .mathBlock
                 }()
-                if let image = raster(for: key, kind: kind) {
+                if let image = raster(for: key, kind: kind, expectedSize: nil, scale: scale) {
                     map[fragment.id] = image
                 } else {
                     missingRaster = true
@@ -143,24 +146,37 @@ final class MediaDispatcher {
         return (map, missingRaster)
     }
 
-    private func raster(for key: BlockKey, kind: RasterDiagnosticFragmentKind) -> CGImage? {
-        if let image = visibleBlockStore.bitmap(for: key) {
-            rasterDiagnosticsObserver?.emit(.rasterHit(key: key, kind: kind, fromFrozenStore: false))
-            return image
+    /// Text layers resize pixels into their canvas frame, so validate actual pixel geometry.
+    /// Tables and math use independent clip viewports and do not impose this size constraint.
+    private func raster(
+        for key: BlockKey, kind: RasterDiagnosticFragmentKind, expectedSize: CGSize?, scale: CGFloat
+    ) -> CGImage? {
+        if let artifact = visibleBlockStore.artifact(for: key) {
+            if Self.isCompatible(artifact.image, expectedSize: expectedSize, scale: scale) {
+                rasterDiagnosticsObserver?.emit(.rasterHit(key: key, kind: kind, fromFrozenStore: false))
+                return artifact.image
+            }
         }
-        let wasFrozen = rasterDiagnosticsObserver.map { _ in frozenBitmapStore.bitmap(for: key) != nil } ?? false
-        visibleBlockStore.promote([key], from: frozenBitmapStore)
-        if let image = visibleBlockStore.bitmap(for: key) {
+        let frozen = frozenBitmapStore.artifact(for: key)
+        if let artifact = frozen,
+           Self.isCompatible(artifact.image, expectedSize: expectedSize, scale: scale) {
+            visibleBlockStore.promote(artifact, for: key, from: frozenBitmapStore)
             rasterDiagnosticsObserver?.emit(.rasterHit(key: key, kind: kind, fromFrozenStore: true))
-            return image
+            return artifact.image
         }
         rasterDiagnosticsObserver?.emit(.rasterMiss(
-            key: key,
-            kind: kind,
-            inVisibleStore: false,
-            inFrozenStore: wasFrozen
+            key: key, kind: kind,
+            inVisibleStore: false, inFrozenStore: frozen != nil
         ))
         return nil
+    }
+
+    private static func isCompatible(_ image: CGImage, expectedSize: CGSize?, scale: CGFloat) -> Bool {
+        guard let expectedSize else { return true }
+        let actual = textBitmapPointSize(image, scale: scale)
+        let tolerance = 1 / max(1, scale)
+        return abs(actual.width - expectedSize.width) <= tolerance
+            && abs(actual.height - expectedSize.height) <= tolerance
     }
 }
 #endif

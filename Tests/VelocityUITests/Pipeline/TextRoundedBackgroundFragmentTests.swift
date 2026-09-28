@@ -89,13 +89,7 @@ final class TextRoundedBackgroundFragmentTests: XCTestCase {
 
     // MARK: - Test 4: Multi-line user bubble rasterizes at its own wrap width, not the full column
 
-    /// Regression: a `.messageRole(.user)` bubble is measured at `column * 0.8 - padding`, but the
-    /// raster path passes ONE `layoutWidth` (the full column) for every fragment. Laying the bubble
-    /// text out at the full column wraps it to a different line count than measurement, so the
-    /// bitmap ends up a different size than the tight `frame`; `contentsGravity = .resize` then
-    /// stretches the glyphs (the "multi-line bubble text is vytyanutyy/blurry" bug). Asserts the
-    /// rasterized bitmap's point width matches the text fragment's frame width -- they diverge only
-    /// when the raster wraps at a wider width than the frame was measured at.
+    /// A bubble wraps inside its padding; its canvas can also contain glyph ink overhang.
     @MainActor
     func testMultiLineUserBubble_RastersAtWrapWidthNotFullColumn() async throws {
         // "Random text" x7 -- wraps to three lines inside an 0.8-column bubble, like the report.
@@ -121,12 +115,21 @@ final class TextRoundedBackgroundFragmentTests: XCTestCase {
         )
         let bitmap = try XCTUnwrap(image, "rasterizeTextFragment returned nil for a multi-line bubble")
 
-        XCTAssertEqual(size, textFragment.frame.size,
-            "declared raster size must equal the tight measured frame size")
-        // Point width == pixel width at scale 1. `inkGuard` (2pt) + a whole-pixel round-up is the
-        // only legitimate slack; a full-column layout would overshoot this by tens of points.
-        XCTAssertEqual(CGFloat(bitmap.width), textFragment.frame.width, accuracy: 3,
-            "bitmap must be as wide as the bubble frame -- a wider bitmap gets squashed by contentsGravity=.resize")
+        XCTAssertEqual(size, CGSize(width: bitmap.width, height: bitmap.height),
+            "Raster size must report the actual pixel canvas at scale 1")
+        let artifact = TextBitmapArtifact(
+            fragmentID: textFragment.id, key: BlockKey(itemID: "multiline-bubble", index: 0),
+            image: bitmap, size: size, codeBodyIdentity: nil
+        )
+        let canvas = textRasterFrames(fragments, artifacts: [artifact])[1]
+        XCTAssertEqual(canvas.frame.size, size)
+        XCTAssertEqual(canvas.frame.origin, textFragment.frame.origin)
+        XCTAssertEqual(CGFloat(bitmap.height), textFragment.frame.height, accuracy: 1,
+            "Wrapping must preserve the measured line count within pixel rounding")
+        XCTAssertEqual(textWrapWidth(descriptor, columnWidth: column),
+            column * CGFloat(descriptor.maxWidthFraction)
+                - (descriptor.backgroundChrome?.padding.leading ?? 0)
+                - (descriptor.backgroundChrome?.padding.trailing ?? 0))
     }
 }
 #endif

@@ -659,23 +659,16 @@ extension FeedScrollView {
         func recordTextResult(
             _ result: (height: CGFloat, bitmap: CGImage?), for block: Block, at index: Int
         ) {
-            heights[index] = result.height
-            // The frame width must equal the bitmap's own width, not the full cell width. Short
-            // text (a heading, a `---` rule) is rasterised tight to its glyphs, so a full-width
-            // frame makes contentsGravity=resize stretch that narrow bitmap sideways — the
-            // "heading in a stretched font" bug. Full-width bitmaps (wrapped prose, hot blocks
-            // rasterised at block.width) already match this, so it's a no-op for them. Mirrors the
-            // initial-layout path, which already frames text to its measured width.
-            //
-            // A code body (chunk list) or hot paragraph (tiles) has no single bitmap -- its width
-            // comes straight from the already-computed chunk content instead.
-            let frameWidth: CGFloat
-            if result.bitmap == nil, let content = codeBodyContents[block.fragment.id] {
-                frameWidth = content.totalSize.width
+            let canvasSize: CGSize
+            if let bitmap = result.bitmap {
+                canvasSize = textBitmapPointSize(bitmap, scale: scale)
+            } else if let content = codeBodyContents[block.fragment.id] {
+                canvasSize = content.totalSize
             } else {
-                frameWidth = result.bitmap.map { CGFloat($0.width) / scale } ?? width
+                canvasSize = CGSize(width: width, height: result.height)
             }
-            localFragmentFrames[index] = CGRect(x: 0, y: 0, width: frameWidth, height: result.height)
+            heights[index] = canvasSize.height
+            localFragmentFrames[index] = CGRect(origin: .zero, size: canvasSize)
             textBitmaps[block.fragment.id] = result.bitmap
         }
 

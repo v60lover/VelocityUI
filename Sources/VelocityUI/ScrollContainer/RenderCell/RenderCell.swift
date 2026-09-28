@@ -447,13 +447,7 @@ public final class RenderCell {
                     sub.contents = nil
                     appliedRasterIdentityByFragmentID.removeValue(forKey: fragment.id)
                 }
-                // An authoritative layout clears an absent bitmap after reclassification at the
-                // same id; incremental viewport maps deliberately preserve absent entries.
-                // INVARIANT: for text, `fragment.frame.size` MUST equal the bitmap's point size.
-                // `contentsGravity` is unset → defaults to `.resize`, so any width/height mismatch
-                // silently stretches the glyphs instead of failing (this was the "heading in a
-                // stretched font" bug; producers keep them equal — see FeedScrollView.recordTextResult).
-                // If a future mismatch slips in, set an explicit gravity or assert size-equality here.
+                // Resize layers use the actual bitmap canvas, including ink overhang.
                 sub.backgroundColor = nil
                 mediaFragmentIDs.remove(fragment.id)
                 placeholderPaintedFragmentIDs.remove(fragment.id)
@@ -652,6 +646,27 @@ public final class RenderCell {
         updateBlockViewport(
             fragments: fragments, viewportInCell: viewportInCell,
             synchronousContent: synchronousContent, codeBodyContent: [:]
+        )
+    }
+
+    /// A committed snapshot replaces geometry; ordinary viewport updates reuse the same storage.
+    func updateCommittedBlockViewport(
+        fragments: [Fragment],
+        viewportInCell: CGRect,
+        synchronousContent: [Int: CGImage],
+        codeBodyContent: [Int: CodeBodyLayerContent]
+    ) -> [Fragment] {
+        if sameFragmentSnapshot(fragments, blockFragments) {
+            return updateBlockViewport(
+                viewportInCell: viewportInCell,
+                synchronousContent: synchronousContent,
+                codeBodyContent: codeBodyContent,
+                contentUpdatePolicy: .incremental
+            )
+        }
+        return updateBlockViewport(
+            fragments: fragments, viewportInCell: viewportInCell,
+            synchronousContent: synchronousContent, codeBodyContent: codeBodyContent
         )
     }
 

@@ -122,7 +122,8 @@ extension FeedScrollView {
                     // paints nothing (background + header still show), the "scroll to a sealed code
                     // block, see only the card and its header" bug.
                     let codeMap = buildCodeBodyContentMap(for: entry.fragments, table: tables[index], ordinals: ordinals)
-                    let entering = keptCell.updateBlockViewport(
+                    let entering = keptCell.updateCommittedBlockViewport(
+                        fragments: entry.fragments,
                         viewportInCell: blockViewport(for: keptCell.layer.frame),
                         synchronousContent: syncMap, codeBodyContent: codeMap
                     )

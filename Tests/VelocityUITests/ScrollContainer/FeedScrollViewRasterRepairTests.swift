@@ -170,7 +170,9 @@ final class FeedScrollViewRasterRepairTests: XCTestCase {
         // Step 8: Poll until bitmap paints again (repair task rasterizes and stores it)
         await waitForBitmapPaint(feed, at: 0, fragmentId: 0)
 
-        // Step 9: Assert repair marker cleared
+        // Painting one item can precede completion of repairs for its neighbors.
+        await waitForRepairCompletion(feed)
+        feed.layoutSubviews()
         XCTAssertEqual(
             feed._pendingRasterRepairIndicesCount,
             0,

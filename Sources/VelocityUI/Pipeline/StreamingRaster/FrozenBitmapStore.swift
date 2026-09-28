@@ -254,6 +254,16 @@ public final class FrozenBitmapStore: Sendable {
         }
     }
 
+    /// Removes only the selected snapshot; a concurrent replacement keeps its cache entry.
+    func evict(_ artifact: StoredBitmapArtifact, for key: BlockKey) {
+        state.withLock { st in
+            guard let node = st.entries[key], node.bitmap === artifact.image,
+                  node.size == artifact.size, node.codeBodyIdentity == artifact.codeBodyIdentity else { return }
+            st.window.remove(key)
+            Self.remove(&st, key)
+        }
+    }
+
     // MARK: - Memory pressure
 
     /// Drops every cached bitmap outside the most recently declared working-range window.
