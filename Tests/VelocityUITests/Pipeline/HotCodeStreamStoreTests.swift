@@ -812,5 +812,109 @@ final class HotCodeStreamStoreTests: XCTestCase {
         )
     }
 
+    // MARK: - VelocityUI-ln1g.9.3: stranded-entry cap (VelocityUI-whsy)
+
+    private func appendMinimal(_ store: HotCodeStreamStore, _ key: BlockKey) {
+        _ = store.append(
+            key, rawCode: "x\n", font: font, theme: theme, themeGeneration: 0,
+            languageID: .swift, highlightRegistry: registry, scale: 1,
+            measure: measure, eventObserver: nil, onRecolor: { _ in }
+        )
+    }
+
+    func testUpdateWindow_EntryInsideWindow_NeverEvictedByCapSweep_EvenAsOldestAndStranded() {
+        let store = HotCodeStreamStore(strandedEntryCap: 1)
+        let protectedKey = BlockKey(itemID: "msg", index: 0)
+        let strandedA = BlockKey(itemID: "msg", index: 1)
+        let strandedB = BlockKey(itemID: "msg", index: 2)
+
+        // protectedKey is touched first (oldest by lastTouched) -- proves the window check
+        // wins over recency, not just "happens to be newest".
+        appendMinimal(store, protectedKey)
+        appendMinimal(store, strandedA)
+        appendMinimal(store, strandedB)
+
+        store.updateWindow([protectedKey])
+
+        XCTAssertNotNil(store.content(for: protectedKey), "an entry inside the declared window must never be evicted by the cap sweep, no matter how old")
+    }
+
+    func testUpdateWindow_StrandedEntriesBeyondCap_EvictedOldestFirst() {
+        let store = HotCodeStreamStore(strandedEntryCap: 1)
+        let keyA = BlockKey(itemID: "msg", index: 0)
+        let keyB = BlockKey(itemID: "msg", index: 1)
+        let keyC = BlockKey(itemID: "msg", index: 2)
+
+        appendMinimal(store, keyA)
+        appendMinimal(store, keyB)
+        appendMinimal(store, keyC)
+
+        store.updateWindow([]) // nothing protected -- all three are stranded
+
+        XCTAssertNil(store.content(for: keyA), "oldest stranded entry must be evicted first once the cap is exceeded")
+        XCTAssertNil(store.content(for: keyB), "second-oldest stranded entry must also be evicted -- only 1 may survive under cap 1")
+        XCTAssertNotNil(store.content(for: keyC), "most-recently-touched stranded entry must survive under the cap")
+    }
+
+    func testUpdateWindow_CapSweepEviction_CancelsInFlightParse_NoStaleRecolorDelivery() {
+        let store = HotCodeStreamStore(strandedEntryCap: 1)
+        let keyA = BlockKey(itemID: "msg", index: 0)
+        let keyB = BlockKey(itemID: "msg", index: 1)
+        var staleDeliveries = 0
+
+        _ = store.append(
+            keyA, rawCode: "let keyword = 1\n", font: font, theme: theme, themeGeneration: 0,
+            languageID: .swift, highlightRegistry: registry, scale: 1,
+            measure: measure, eventObserver: nil,
+            onRecolor: { _ in staleDeliveries += 1 }
+        )
+        appendMinimal(store, keyB)
+
+        store.updateWindow([]) // keyA is oldest and stranded -- evicted under cap 1
+
+        let exp = expectation(description: "keyB's own recolor still lands")
+        _ = store.append(
+            keyB, rawCode: "let keyword = 2\n", font: font, theme: theme, themeGeneration: 0,
+            languageID: .swift, highlightRegistry: registry, scale: 1,
+            measure: measure, eventObserver: nil,
+            onRecolor: { _ in exp.fulfill() }
+        )
+        wait(for: [exp], timeout: 5)
+
+        XCTAssertEqual(staleDeliveries, 0, "keyA's cancelled parse must never deliver after its cap-sweep eviction")
+    }
+
+    func testHandleMemoryPressure_DropsStrandedRegardlessOfCap_KeepsWindowedEntry() {
+        let store = HotCodeStreamStore(strandedEntryCap: 10) // cap never triggers via updateWindow
+        let windowed = BlockKey(itemID: "msg", index: 0)
+        let strandedA = BlockKey(itemID: "msg", index: 1)
+        let strandedB = BlockKey(itemID: "msg", index: 2)
+
+        appendMinimal(store, windowed)
+        appendMinimal(store, strandedA)
+        appendMinimal(store, strandedB)
+        store.updateWindow([windowed]) // below cap -- nothing evicted yet, just declares the window
+
+        store.handleMemoryPressure()
+
+        XCTAssertNil(store.content(for: strandedA), "memory pressure must drop stranded entries even when the cap alone would not have")
+        XCTAssertNil(store.content(for: strandedB), "memory pressure must drop stranded entries even when the cap alone would not have")
+        XCTAssertNotNil(store.content(for: windowed), "memory pressure must never drop an entry inside the declared window")
+    }
+
+    func testUpdateWindow_BelowCap_EvictsNothing() {
+        let store = HotCodeStreamStore(strandedEntryCap: 3)
+        let keyA = BlockKey(itemID: "msg", index: 0)
+        let keyB = BlockKey(itemID: "msg", index: 1)
+
+        appendMinimal(store, keyA)
+        appendMinimal(store, keyB)
+
+        store.updateWindow([]) // 2 stranded entries, cap is 3 -- nothing to evict
+
+        XCTAssertNotNil(store.content(for: keyA), "below the cap, nothing should be evicted")
+        XCTAssertNotNil(store.content(for: keyB), "below the cap, nothing should be evicted")
+    }
+
 }
 #endif

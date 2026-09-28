@@ -120,6 +120,9 @@ public final class HotCodeStreamStore {
         /// `evict`/`reset` can cancel it explicitly instead of leaving a superseded whole-prefix
         /// parse to burn CPU under a fast stream of line seals.
         var pendingDetachedTask: Task<[LineColorRuns], Never>?
+        /// Bumped from the store's monotonic `touchCounter` on every `append`/`finalize` --
+        /// an LRU-order proxy for `updateWindow`'s stranded-entry cap sweep (VelocityUI-whsy).
+        var lastTouched: Int = 0
 
         init(themeGeneration: Int, scale: CGFloat) {
             self.themeGeneration = themeGeneration
@@ -172,13 +175,28 @@ public final class HotCodeStreamStore {
 
     var entries: [BlockKey: State] = [:]
     let adaptiveDeferLineThreshold: Int
+    let strandedEntryCap: Int
+
+    /// Last-declared working-range block keys (see `updateWindow`). An entry whose key is in
+    /// this set is never evicted by the stranded-entry cap sweep, no matter how old.
+    private(set) var windowKeys: Set<BlockKey> = []
+    /// Monotonic counter bumped on every `append`/`finalize` -- cheaper than a full LRU linked
+    /// list for the handful of entries this store ever holds; ties break in insertion order.
+    private var touchCounter: Int = 0
 
     /// - Parameter adaptiveDeferLineThreshold: once a block's sealed line count exceeds this
     ///   value, intermediate per-line tree-sitter parses stop -- the block keeps streaming in
     ///   plain mono -- until `finalize(_:...)` runs exactly one final parse when the fence closes.
     ///   Default 300 matches this feature's acceptance criteria.
-    public init(adaptiveDeferLineThreshold: Int = 300) {
+    /// - Parameter strandedEntryCap: upper bound on how many entries OUTSIDE the declared window
+    ///   (`updateWindow`) may exist at once. A block that starts streaming, scrolls out of the
+    ///   working range before its fence seals, and is never removed would otherwise strand its
+    ///   tiles + composites for the life of the `RenderEnvironment` (VelocityUI-whsy). Default 3:
+    ///   generous for a brief multi-message overlap, small enough to bound a long chat. Entries
+    ///   inside the window are never counted against this cap.
+    public init(adaptiveDeferLineThreshold: Int = 300, strandedEntryCap: Int = 3) {
         self.adaptiveDeferLineThreshold = adaptiveDeferLineThreshold
+        self.strandedEntryCap = strandedEntryCap
     }
 
     func content(for key: BlockKey) -> CodeBodyLayerContent? {
@@ -214,6 +232,8 @@ public final class HotCodeStreamStore {
     ) -> (height: CGFloat, content: CodeBodyLayerContent) {
         let state = entries[key] ?? State(themeGeneration: themeGeneration, scale: scale)
         entries[key] = state
+        touchCounter += 1
+        state.lastTouched = touchCounter
         if state.themeGeneration != themeGeneration || state.scale != scale {
             state.reset(themeGeneration: themeGeneration, scale: scale)
         }
@@ -310,6 +330,8 @@ public final class HotCodeStreamStore {
     ) -> (height: CGFloat, content: CodeBodyLayerContent, needsAsyncColorization: Bool) {
         let state = entries[key] ?? State(themeGeneration: themeGeneration, scale: scale)
         entries[key] = state
+        touchCounter += 1
+        state.lastTouched = touchCounter
         if state.themeGeneration != themeGeneration || state.scale != scale {
             state.reset(themeGeneration: themeGeneration, scale: scale)
         }
@@ -382,6 +404,35 @@ public final class HotCodeStreamStore {
             entries[key]?.pendingDetachedTask?.cancel()
             entries.removeValue(forKey: key)
         }
+    }
+
+    /// Declares the current working-range block keys and evicts the least-recently-touched
+    /// stranded (outside-window) entries down to `strandedEntryCap`. An entry inside `keys` is
+    /// never evicted here, no matter how old -- a still-hot, still-near-viewport block must be
+    /// able to reconstruct its split sealed/tail delivery on immediate re-entry, or re-entry
+    /// regresses to the single stretched-bitmap fallback the o812 fix removed. Only entries that
+    /// scrolled out and were never removed nor sealed are at risk of stranding indefinitely
+    /// (VelocityUI-whsy); this bounds that risk without touching still-relevant entries.
+    ///
+    /// Cheap on the common path (one hot stream, or fewer entries than the cap): a single count
+    /// check, no allocation, no window-set work beyond the assignment.
+    public func updateWindow(_ keys: Set<BlockKey>) {
+        windowKeys = keys
+        guard entries.count > strandedEntryCap else { return }
+        let stranded = entries.keys.filter { !keys.contains($0) }
+        guard stranded.count > strandedEntryCap else { return }
+        let victims = stranded
+            .sorted { (entries[$0]?.lastTouched ?? 0) < (entries[$1]?.lastTouched ?? 0) }
+            .prefix(stranded.count - strandedEntryCap)
+        evict(Set(victims))
+    }
+
+    /// Drops every entry outside the most recently declared window immediately, regardless of
+    /// `strandedEntryCap` -- mirrors `FrozenBitmapStore.handleMemoryPressure()`. An entry inside
+    /// the window stays: it's still hot and still near the screen.
+    public func handleMemoryPressure() {
+        let stranded = entries.keys.filter { !windowKeys.contains($0) }
+        evict(Set(stranded))
     }
 
     /// Whether every sealed line tile for `key` has received its final off-main colorization --

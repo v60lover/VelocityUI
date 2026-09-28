@@ -67,6 +67,19 @@ extension FeedScrollView {
                 environment.hotBlockRasterizerStore.evict(leavingKeys)
             }
         }
+
+        // Bound stranded (off-window) HotCodeStreamStore entries: a block that streams, scrolls
+        // out before its fence seals, and is never removed must not strand its tiles + composites
+        // for the life of the RenderEnvironment (VelocityUI-whsy). Guarded by the entry count so
+        // the common single-hot-stream case pays nothing; only past the cap do we pay the same
+        // keepRange-iteration cost `rasterArtifactCount(in:)` already pays above.
+        if environment.hotCodeStreamStore.entries.count > environment.hotCodeStreamStore.strandedEntryCap {
+            var windowKeys: Set<BlockKey> = []
+            for index in keepRange where index < tables.count && index < items.count {
+                flatBlockKeys(for: tables[index], itemID: items[index].id, into: &windowKeys)
+            }
+            environment.hotCodeStreamStore.updateWindow(windowKeys)
+        }
         for index in _recycleBuffer {
             _pendingFragmentIndices.remove(index)
             if let cell = visibleCells.removeValue(forKey: index) {
