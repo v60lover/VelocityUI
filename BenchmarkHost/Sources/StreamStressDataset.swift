@@ -25,8 +25,9 @@ enum StreamStressDataset {
     ///    carrying an inline marker, well past the 8-line/128-byte cap.
     /// 4. Inline rollback — the five `rollback*` helpers below each leave an opener dangling past
     ///    the cap before it closes far later.
-    /// 5. Fence fast path — `StreamFixture.longCode` streams thousands of lines with the fence
-    ///    staying open the whole time.
+    /// 5. Fence fast path — several `StreamFixture.longCode` fences of a few hundred lines each,
+    ///    streamed back to back (each stays open only for its own duration), so residency can be
+    ///    compared per-block instead of one giant fence hiding whether older blocks are released.
     /// 6. Zero-copy handoff — exercised for free: any settled prefix in these turns is handed off
     ///    the same way `StreamingMarkdownText`'s normal path does.
     static func turns(seed: UInt64 = 1) -> [StreamDataset.StreamTurn] {
@@ -87,13 +88,24 @@ enum StreamStressDataset {
 
     // MARK: - Turn 2: fence fast path
 
+    /// Twelve separate fences of 200-300 lines each (~3000 lines total, same order of magnitude
+    /// as the old single 3000-line fence) instead of one giant block. Each fence closes before
+    /// the next opens, so it seals as its own `CodeBlockNode`/`blockID` -- this is what lets
+    /// `WorkingRange` evict scrolled-off blocks individually instead of holding one 3000-line
+    /// node resident for as long as the whole turn is on screen (VelocityUI-ln1g.9.2 follow-up:
+    /// per-node windowing only helps if there's more than one node to window).
     private static func turn2(rng: inout LCG) -> [String] {
         var chunks: [String] = []
-        chunks += literal("## One big reference implementation\n\n")
+        chunks += literal("## One big reference implementation, in stages\n\n")
         chunks += proseChunks(totalBytes: 300, rng: &rng)
         chunks.append("\n\n")
-        // ~100 KB fence, thousands of lines, stays open the whole time.
-        chunks += StreamFixture.longCode(lines: 3000).tokens
+        for stage in 0..<12 {
+            let lineCount = 200 + Int(rng.next() % 101) // 200...300
+            chunks += literal("### Stage \(stage + 1)\n\n")
+            chunks += proseChunks(totalBytes: 120, rng: &rng)
+            chunks.append("\n\n")
+            chunks += StreamFixture.longCode(lines: lineCount).tokens
+        }
         chunks += proseChunks(totalBytes: 200, rng: &rng)
         chunks.append("\n\n")
         return chunks
