@@ -916,5 +916,86 @@ final class HotCodeStreamStoreTests: XCTestCase {
         XCTAssertNotNil(store.content(for: keyB), "below the cap, nothing should be evicted")
     }
 
+    // MARK: - VelocityUI-ln1g.9.2: bounded chunk residency
+
+    func testDeliverColorRuns_ReleasesFrozenChunkTiles_KeepsHotTailTiles() {
+        let store = HotCodeStreamStore()
+        let key = BlockKey(itemID: "msg", index: 0)
+        let exp = expectation(description: "colorization completes")
+        var finalContent: CodeBodyLayerContent?
+
+        var rawCode = ""
+        for lineNumber in 0..<40 {
+            rawCode += "let v\(lineNumber) = \(lineNumber)\n"
+        }
+
+        _ = store.finalize(
+            key, rawCode: rawCode, font: font, theme: theme, themeGeneration: 0,
+            languageID: .swift, highlightRegistry: registry, scale: 1,
+            measure: measure, eventObserver: nil,
+            onRecolor: { [weak store] content in
+                guard let store else { return }
+                if store.isFullyColorized(key) {
+                    finalContent = content
+                    exp.fulfill()
+                }
+            }
+        )
+        wait(for: [exp], timeout: 5)
+
+        guard let content = finalContent else { return XCTFail("expected final colorized delivery") }
+
+        // Frozen chunks' per-line tiles are released after sealing and colorizing
+        XCTAssertEqual(store._tileIsResident(for: key, lineIndex: 0), false, "line 0 in first frozen chunk must have its tile released")
+        XCTAssertEqual(store._tileIsResident(for: key, lineIndex: 15), false, "line 15 in first frozen chunk must have its tile released")
+
+        // Hot tail tiles (if any) remain resident
+        if let hotStart = store._hotChunkStartIndex(for: key), hotStart < 40 {
+            XCTAssertEqual(store._tileIsResident(for: key, lineIndex: hotStart), true, "hot chunk's lines must keep their tiles resident")
+        }
+
+        // Composite is valid (frozen chunks composed correctly despite tile release)
+        let composed = composedSealed(content, scale: 1)
+        XCTAssertNotNil(composed, "composed sealed image must exist")
+        if let img = composed {
+            XCTAssertGreaterThan(img.width, 0)
+            XCTAssertGreaterThan(img.height, 0)
+        }
+    }
+
+    func testCodeBodyChunk_IdentityMatchesThemeScaleAndLineRange() {
+        let store = HotCodeStreamStore()
+        let key = BlockKey(itemID: "msg", index: 0)
+        let themeGen = 7
+        let scale: CGFloat = 2
+
+        var rawCode = ""
+        for lineNumber in 0..<20 {
+            rawCode += "let v\(lineNumber) = \(lineNumber)\n"
+        }
+
+        let result = store.append(
+            key, rawCode: rawCode, font: font, theme: theme, themeGeneration: themeGen,
+            languageID: .swift, highlightRegistry: registry, scale: scale,
+            measure: measure, eventObserver: nil, onRecolor: { _ in }
+        )
+
+        guard !result.content.chunks.isEmpty else { return XCTFail("expected at least one frozen chunk") }
+        let firstChunk = result.content.chunks[0]
+
+        guard let identity = firstChunk.identity else { return XCTFail("expected first chunk to have identity") }
+
+        XCTAssertEqual(
+            identity.contentIdentity,
+            CodeBodyRasterIdentity(themeGeneration: themeGen, scale: scale),
+            "chunk identity must match the block's theme generation and scale"
+        )
+        XCTAssertEqual(
+            identity.tileRange,
+            TileRange(lowerBound: 0, upperBound: 16),
+            "first chunk's tile range must match its line range (chunkLineBudget)"
+        )
+    }
+
 }
 #endif

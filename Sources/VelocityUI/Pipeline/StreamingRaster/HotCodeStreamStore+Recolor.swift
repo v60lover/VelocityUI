@@ -88,6 +88,27 @@ extension HotCodeStreamStore {
         state.coloredLineCount = chunkEnd
 
         Self.recompositeChunks(in: start..<chunkEnd, state: state, scale: scale)
+
+        // Every index below `hotChunkStartIndex` just recomposited above is now frozen into
+        // `sealedChunks` and fully colorized (`coloredLineCount` only advances forward, and a
+        // frozen chunk is never rebuilt once its whole range is colorized) -- its own raw tile is
+        // a pure duplicate of pixels already baked into that chunk's composite, and nothing will
+        // read `state.tiles` at that index again. Releasing it bounds a long-streaming block's
+        // resident per-line pixel count to the chunk budget + the still-hot tail, not the total
+        // sealed line count (VelocityUI-ln1g.9.2). Indices still >= hotChunkStartIndex are left
+        // alone -- the hot chunk composite is rebuilt from their live tiles on every future append.
+        //
+        // `hotChunkStartIndex` and `coloredLineCount` advance independently -- sealing runs off
+        // raw append progress while this runs off parse/colorize progress -- so `hotChunkStartIndex`
+        // can be behind `start` here. `min(chunkEnd, hotChunkStartIndex)` alone can then land below
+        // `start`, and `start..<releaseEnd` would crash (lowerBound > upperBound); guard it.
+        let releaseEnd = min(chunkEnd, state.hotChunkStartIndex)
+        if releaseEnd > start {
+            for index in start..<releaseEnd {
+                state.tiles[index] = nil
+            }
+        }
+
         onRecolor(CodeBodyLayerContent(
             chunks: state.allChunks,
             tailImage: state.lastTailImage,

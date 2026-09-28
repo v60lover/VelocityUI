@@ -6,6 +6,16 @@ import UIKit
 extension HotCodeStreamStore {
     // MARK: - Pure helpers
 
+    /// `CodeBodyRasterIdentity` used directly as `TileIdentity`'s `Token` (`ln1g.7`), paired with
+    /// the chunk's own line range -- built fresh from `state` rather than cached, since it's just
+    /// two `Int`s/a `CGFloat` and a range, cheaper than threading it through every call site.
+    static func chunkIdentity(_ state: State, range: Range<Int>, scale: CGFloat) -> TileIdentity<CodeBodyRasterIdentity> {
+        TileIdentity(
+            contentIdentity: CodeBodyRasterIdentity(themeGeneration: state.themeGeneration, scale: scale),
+            tileRange: TileRange(lowerBound: range.lowerBound, upperBound: range.upperBound)
+        )
+    }
+
     /// Splits `rawCode` at its final `\n` into complete (sealed) lines and the unterminated tail.
     /// A trailing `\n` with nothing after it yields an empty tail; `"\n"` alone yields one sealed
     /// empty line, not zero -- distinguished from `rawCode` containing no `\n` at all, which
@@ -131,15 +141,20 @@ extension HotCodeStreamStore {
     /// nothing changed since the last call).
     static func updateChunks(_ state: State, scale: CGFloat) {
         while state.tiles.count - state.hotChunkStartIndex >= chunkLineBudget {
-            let end = state.hotChunkStartIndex + chunkLineBudget
-            let localTiles = Array(state.tiles[state.hotChunkStartIndex..<end])
-            let localHeights = Array(state.tileHeights[state.hotChunkStartIndex..<end])
+            let start = state.hotChunkStartIndex
+            let end = start + chunkLineBudget
+            let localTiles = Array(state.tiles[start..<end])
+            let localHeights = Array(state.tileHeights[start..<end])
             let localHeight = localHeights.reduce(0, +)
             let image = recomposite(
                 from: 0, tiles: localTiles, tileHeights: localHeights, sealedHeight: localHeight,
                 previousComposite: nil, tailImage: nil, tailHeight: 0, maxWidth: state.maxWidth, scale: scale
             )
-            state.sealedChunks.append(CodeBodyChunk(image: image, size: CGSize(width: state.maxWidth, height: localHeight)))
+            state.sealedChunks.append(CodeBodyChunk(
+                image: image,
+                size: CGSize(width: state.maxWidth, height: localHeight),
+                identity: chunkIdentity(state, range: start..<end, scale: scale)
+            ))
             state.hotChunkStartIndex = end
         }
         let hotTiles = Array(state.tiles[state.hotChunkStartIndex...])
@@ -173,7 +188,11 @@ extension HotCodeStreamStore {
                     from: 0, tiles: localTiles, tileHeights: localHeights, sealedHeight: localHeight,
                     previousComposite: nil, tailImage: nil, tailHeight: 0, maxWidth: state.maxWidth, scale: scale
                 )
-                state.sealedChunks[chunkIndex] = CodeBodyChunk(image: image, size: CGSize(width: state.maxWidth, height: localHeight))
+                state.sealedChunks[chunkIndex] = CodeBodyChunk(
+                    image: image,
+                    size: CGSize(width: state.maxWidth, height: localHeight),
+                    identity: chunkIdentity(state, range: chunkStart..<chunkEnd, scale: scale)
+                )
             }
         }
         guard range.upperBound > state.hotChunkStartIndex else { return }

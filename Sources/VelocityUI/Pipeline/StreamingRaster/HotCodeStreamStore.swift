@@ -17,9 +17,22 @@ public enum CodeStreamEventKind: Sendable, Equatable {
 /// One frozen, never-redrawn-again composite covering a contiguous run of sealed lines (at most
 /// `HotCodeStreamStore.chunkLineBudget`, except the still-growing last chunk). `CGImage` is
 /// immutable after creation; this value only transports its pixels across tasks.
+///
+/// `identity` tags the chunk with the block's theme/scale (`CodeBodyRasterIdentity` used
+/// directly as `TileIdentity`'s `Token`, per `ln1g.7`) and its own line range -- metadata for a
+/// future per-tile consumer, not a cache key this type reads itself today. `CodeBodyChunk` is
+/// also reused by `HotBlockRasterizer` for plain (non-code) hot-block tiles, which have no
+/// code-raster identity to report -- `nil` there, never fabricated.
 struct CodeBodyChunk: @unchecked Sendable {
     let image: CGImage?
     let size: CGSize
+    let identity: TileIdentity<CodeBodyRasterIdentity>?
+
+    init(image: CGImage?, size: CGSize, identity: TileIdentity<CodeBodyRasterIdentity>? = nil) {
+        self.image = image
+        self.size = size
+        self.identity = identity
+    }
 }
 
 /// `CGImage` is immutable after creation; this value only transports its pixels across tasks.
@@ -158,7 +171,15 @@ public final class HotCodeStreamStore {
         /// delivery-ready chunk list in top-to-bottom order.
         var allChunks: [CodeBodyChunk] {
             guard hotChunkHeight > 0 else { return sealedChunks }
-            return sealedChunks + [CodeBodyChunk(image: hotChunkComposite, size: CGSize(width: maxWidth, height: hotChunkHeight))]
+            let hotChunk = CodeBodyChunk(
+                image: hotChunkComposite,
+                size: CGSize(width: maxWidth, height: hotChunkHeight),
+                identity: TileIdentity(
+                    contentIdentity: CodeBodyRasterIdentity(themeGeneration: themeGeneration, scale: scale),
+                    tileRange: TileRange(lowerBound: hotChunkStartIndex, upperBound: tiles.count)
+                )
+            )
+            return sealedChunks + [hotChunk]
         }
     }
 
