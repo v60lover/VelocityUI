@@ -60,11 +60,11 @@ enum StreamStressDataset {
 
         // Pending-line fast path: one huge single line, no newline until it ends.
         chunks += literal("Here's the single-line version, written as one continuous stream of thought: ")
-        chunks += longLine(totalBytes: 10 * 1024, rng: &rng)
+        chunks += longLine(totalBytes: 15 * 1024, rng: &rng)
 
         // Inline window forced-freeze: many lines, each carrying an inline marker.
         chunks += literal("## Now the same idea, broken into styled lines\n\n")
-        chunks += inlineWindowStressParagraph(totalBytes: 10 * 1024, rng: &rng)
+        chunks += inlineWindowStressParagraph(totalBytes: 15 * 1024, rng: &rng)
 
         // Inline rollback traps.
         chunks += literal("## A few things that look ambiguous until they resolve\n\n")
