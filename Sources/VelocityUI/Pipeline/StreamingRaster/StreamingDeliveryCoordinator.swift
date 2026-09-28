@@ -258,12 +258,15 @@ public final class StreamingDeliveryCoordinator {
         // of a fresh measure/rasterize. catchUpAndFinalize first re-appends the descriptor's
         // current content so a block that grew further this round is caught up before the
         // seal check. Always tears down the entry so a stale hot rasterizer never lingers.
-        if let sealed = environment.hotBlockRasterizerStore.catchUpAndFinalize(
+        if let sealed = environment.hotBlockRasterizerStore.catchUpAndSeal(
             block.key, descriptor: descriptor, width: block.width, scale: scale, contentHash: block.contentHash,
             formulaCache: environment.formulaCache, fontProvider: environment.mathFontProvider
         ) {
-            environment.visibleBlockStore.store(sealed.image, size: sealed.size, for: block.key)
-            return (sealed.size.height, sealed.image, nil)
+            environment.storeSealed(sealed, for: block.key)
+            switch sealed {
+            case .bitmap(let size, let image): return (size.height, image, nil)
+            case .tiles(let tiles): return (tiles.grid.blockHeight, nil, tiles.content)
+            }
         }
         // A code block body that was never hot in this session (e.g. loaded already-sealed
         // from history) never touched HotBlockRasterizerStore above -- it needs the real

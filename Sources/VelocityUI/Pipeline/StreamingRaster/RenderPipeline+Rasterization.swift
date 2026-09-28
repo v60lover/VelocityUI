@@ -16,6 +16,36 @@ struct TextBitmapArtifact: @unchecked Sendable {
     let size: CGSize
     /// `CGImage` is immutable; this optional identity is present only for code-body rasters.
     let codeBodyIdentity: CodeBodyRasterIdentity?
+    /// Set when `image` is one tile of a tall paragraph, not the whole block.
+    let tile: TextTileSlice?
+
+    init(
+        fragmentID: Int, key: BlockKey, image: CGImage, size: CGSize,
+        codeBodyIdentity: CodeBodyRasterIdentity?, tile: TextTileSlice? = nil
+    ) {
+        self.fragmentID = fragmentID
+        self.key = key
+        self.image = image
+        self.size = size
+        self.codeBodyIdentity = codeBodyIdentity
+        self.tile = tile
+    }
+
+    /// Where `FrozenBitmapStore` keeps this bitmap: the block key, or its tile key.
+    var storageKey: BlockKey { tile.map { key.tile($0.index) } ?? key }
+
+    func rekeyed(to newKey: BlockKey) -> TextBitmapArtifact {
+        TextBitmapArtifact(
+            fragmentID: fragmentID, key: newKey, image: image, size: size,
+            codeBodyIdentity: codeBodyIdentity, tile: tile
+        )
+    }
+}
+
+/// A tile artifact's position, plus the whole-block canvas its fragment frame should match.
+struct TextTileSlice: Sendable {
+    let index: Int
+    let blockSize: CGSize
 }
 
 #if canImport(UIKit)
@@ -79,7 +109,8 @@ nonisolated func rasterizeTextArtifacts(
     themeSnapshot: HighlightThemeSnapshot,
     reusableFrom: FrozenBitmapStore?,
     formulaCache: FormulaCache? = nil,
-    fontProvider: KaTeXFontProvider? = nil
+    fontProvider: KaTeXFontProvider? = nil,
+    tileDemand: TextTileDemand = .leading
 ) -> (artifacts: [TextBitmapArtifact], codeBodyRetokenizeCount: Int) {
     let itemID = table.itemID
     let ordinals = table.leafOrdinals()
@@ -88,11 +119,19 @@ nonisolated func rasterizeTextArtifacts(
         scale: scale
     )
     var retokenizeCount = 0
-    let artifacts: [TextBitmapArtifact] = fragments.compactMap { fragment in
-        guard case .text(let descriptor) = fragment.content else { return nil }
+    let artifacts: [TextBitmapArtifact] = fragments.flatMap { fragment -> [TextBitmapArtifact] in
+        guard case .text(let descriptor) = fragment.content else { return [] }
         let key = canonicalBlockKey(boxedItemID: itemID, fragment: fragment, logicalOrdinal: ordinals[fragment.id] ?? fragment.id)
         let isCodeBody: Bool
         if case .body = descriptor.codeBlockRole { isCodeBody = true } else { isCodeBody = false }
+        // A tall paragraph is drawn tile by tile, only the demanded tiles not already stored.
+        if !isCodeBody, let grid = TextTileGrid(blockHeight: fragment.frame.height, scale: scale), descriptor.ruleColor == nil {
+            return rasterizeTiledTextArtifacts(
+                descriptor, fragment: fragment, key: key, grid: grid, layoutWidth: layoutWidth, scale: scale,
+                indices: tileDemand.indices(forFragment: fragment.id, grid: grid).filter { reusableFrom?.bitmap(for: key.tile($0)) == nil },
+                formulaCache: formulaCache, fontProvider: fontProvider
+            )
+        }
         let existing: (image: CGImage, size: CGSize)? = isCodeBody
             ? reusableFrom?.codeBodyRaster(for: key, identity: codeBodyIdentity)
             : nil
@@ -103,14 +142,37 @@ nonisolated func rasterizeTextArtifacts(
             existingBodyRaster: existing,
             formulaCache: formulaCache, fontProvider: fontProvider
         )
-        guard let image else { return nil }
+        guard let image else { return [] }
         if retokenized { retokenizeCount += 1 }
-        return TextBitmapArtifact(
+        return [TextBitmapArtifact(
             fragmentID: fragment.id, key: key, image: image, size: size,
             codeBodyIdentity: isCodeBody ? codeBodyIdentity : nil
-        )
+        )]
     }
     return (artifacts, retokenizeCount)
+}
+
+/// Tile artifacts of one tall paragraph for `indices`. Empty when nothing is demanded or the
+/// tile draw fails; the reader then reports the tiles missing and repair retries.
+private nonisolated func rasterizeTiledTextArtifacts(
+    _ descriptor: TextDescriptor, fragment: Fragment, key: BlockKey, grid: TextTileGrid,
+    layoutWidth: CGFloat, scale: CGFloat, indices: [Int],
+    formulaCache: FormulaCache?, fontProvider: KaTeXFontProvider?
+) -> [TextBitmapArtifact] {
+    guard !indices.isEmpty,
+          let raster = rasterizeTextTiles(
+              descriptor, layoutWidth: textWrapWidth(descriptor, columnWidth: layoutWidth),
+              outputSize: fragment.frame.size, scale: scale, grid: grid, tileIndices: indices,
+              formulaCache: formulaCache, fontProvider: fontProvider
+          )
+    else { return [] }
+    return raster.tiles.map { tile in
+        TextBitmapArtifact(
+            fragmentID: fragment.id, key: key, image: tile.image,
+            size: textBitmapPointSize(tile.image, scale: scale), codeBodyIdentity: nil,
+            tile: TextTileSlice(index: tile.index, blockSize: raster.canvasSize)
+        )
+    }
 }
 
 /// Rasterizes every `.table` fragment into one BGRA8888 premultiplied `CGImage`, mirroring

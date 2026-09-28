@@ -41,12 +41,37 @@ extension FeedScrollView {
             table: table,
             ordinals: ordinals,
             scale: max(1, traitCollection.displayScale),
-            viewport: blockViewport(for: resolvedFrames[index])
+            viewport: blockViewport(for: resolvedFrames[index]),
+            tileViewport: tileViewport(for: resolvedFrames[index])
         )
         if result.missingRaster {
             _pendingRasterRepairIndices.insert(index)
         }
         return result.map
+    }
+
+    /// Tall-paragraph tile demand: the visible bounds plus half a screen each side, in cell
+    /// coordinates. Narrower than `blockViewport` so only about two screens of tiles stay resident.
+    func tileViewport(for cellFrame: CGRect) -> CGRect {
+        CGRect(
+            x: 0, y: contentOffset.y - cellFrame.minY - bounds.height / 2,
+            width: cellFrame.width, height: bounds.height * 2
+        )
+    }
+
+    /// Missing tile indices per tall-paragraph fragment id, for the repair batch of item `index`.
+    func missingTileDemand(_ fragments: [Fragment], table: NodeTable, at index: Int) -> [Int: [Int]] {
+        guard resolvedFrames.indices.contains(index) else { return [:] }
+        let window = tileViewport(for: resolvedFrames[index])
+        let scale = max(1, traitCollection.displayScale)
+        let ordinals = table.leafOrdinals()
+        var demand: [Int: [Int]] = [:]
+        for fragment in fragments {
+            guard let grid = MediaDispatcher.tileGrid(for: fragment, scale: scale) else { continue }
+            let key = canonicalBlockKey(boxedItemID: table.itemID, fragment: fragment, logicalOrdinal: ordinals[fragment.id] ?? fragment.id)
+            demand[fragment.id] = mediaDispatcher.missingTiles(for: fragment, key: key, grid: grid, window: window)
+        }
+        return demand
     }
 
     func demandedRasterFragments(_ fragments: [Fragment], at index: Int) -> [Fragment] {
@@ -95,9 +120,14 @@ extension FeedScrollView {
         if count > 0 { observer.emit(.placeholderExposure(visibleCellCount: count)) }
     }
 
-    func buildCodeBodyContentMap(for fragments: [Fragment], table: NodeTable, ordinals: [Int: Int]) -> [Int: CodeBodyLayerContent] {
+    /// `index` (the item index being mounted) scopes a tall paragraph's tiles to the viewport;
+    /// without it only tiles already resident are shown.
+    func buildCodeBodyContentMap(
+        for fragments: [Fragment], table: NodeTable, ordinals: [Int: Int], index: Int? = nil
+    ) -> [Int: CodeBodyLayerContent] {
         var map: [Int: CodeBodyLayerContent] = [:]
         let itemID = table.itemID
+        let scale = max(1, traitCollection.displayScale)
         for fragment in fragments {
             guard case .text(let descriptor) = fragment.content else { continue }
             let key = canonicalBlockKey(boxedItemID: itemID, fragment: fragment, logicalOrdinal: ordinals[fragment.id] ?? fragment.id)
@@ -105,6 +135,12 @@ extension FeedScrollView {
                 // A hot paragraph's live tiles -- `MediaDispatcher.buildSyncMap` skips this key.
                 if let tiles = environment.hotBlockRasterizerStore.content(for: key) {
                     map[fragment.id] = tiles
+                } else if let grid = MediaDispatcher.tileGrid(for: fragment, scale: scale) {
+                    let window = index.flatMap { resolvedFrames.indices.contains($0) ? tileViewport(for: resolvedFrames[$0]) : nil }
+                    map[fragment.id] = mediaDispatcher.tiledContent(
+                        key: key, grid: grid, canvasWidth: fragment.frame.width,
+                        window: window.map { (fragment, $0) }
+                    )
                 }
                 continue
             }

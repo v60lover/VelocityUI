@@ -53,23 +53,13 @@ public final class HotBlockRasterizerStore {
     /// the block grew further after this round closed, and the caller must fall back to
     /// a full re-measure.
     func finalize(_ key: BlockKey, expectedContentHash: Int) -> (size: CGSize, image: CGImage)? {
-        guard let entry = entries.removeValue(forKey: key) else { return nil }
+        guard let entry = takeEntry(key) else { return nil }
         guard entry.contentHash == expectedContentHash else { return nil }
         return entry.rasterizer.finish()
     }
 
-    /// Catches the live hot rasterizer for `key` up to `descriptor`'s current content,
-    /// then seals it — an incremental tile append instead of a full `freeze()` re-measure.
-    /// Returns `nil` without appending when `key` has no live entry. `formulaCache`/
-    /// `fontProvider` forward to the catch-up `append`, same DI contract as above.
-    func catchUpAndFinalize(
-        _ key: BlockKey, descriptor: TextDescriptor, width: CGFloat, scale: CGFloat, contentHash: Int,
-        formulaCache: FormulaCache? = nil, fontProvider: KaTeXFontProvider? = nil
-    ) -> (size: CGSize, image: CGImage)? {
-        guard entries[key] != nil else { return nil }
-        _ = append(descriptor, width: width, scale: scale, contentHash: contentHash, for: key, formulaCache: formulaCache, fontProvider: fontProvider)
-        return finalize(key, expectedContentHash: contentHash)
-    }
+    /// Removes and returns `key`'s entry; shared by `finalize` and `seal`.
+    func takeEntry(_ key: BlockKey) -> Entry? { entries.removeValue(forKey: key) }
 
     /// Tears down every hot rasterizer for a key that scrolled out of the working range — mirrors
     /// `FrozenBitmapStore.evict(_ keysThatLeft:)`, called at the same sweep site.

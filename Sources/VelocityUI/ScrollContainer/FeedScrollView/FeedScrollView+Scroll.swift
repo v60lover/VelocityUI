@@ -121,7 +121,7 @@ extension FeedScrollView {
                     // codeBodyContent map. Without it the body mounts with an empty chunk list and
                     // paints nothing (background + header still show), the "scroll to a sealed code
                     // block, see only the card and its header" bug.
-                    let codeMap = buildCodeBodyContentMap(for: entry.fragments, table: tables[index], ordinals: ordinals)
+                    let codeMap = buildCodeBodyContentMap(for: entry.fragments, table: tables[index], ordinals: ordinals, index: index)
                     let entering = keptCell.updateCommittedBlockViewport(
                         fragments: entry.fragments,
                         viewportInCell: blockViewport(for: keptCell.layer.frame),
@@ -147,7 +147,7 @@ extension FeedScrollView {
                 cell.layer.frame = frame
                 let ordinals = table.leafOrdinals()
                 let syncMap = buildSyncMap(for: entry.fragments, table: table, ordinals: ordinals, index: index)
-                let codeMap = buildCodeBodyContentMap(for: entry.fragments, table: table, ordinals: ordinals)
+                let codeMap = buildCodeBodyContentMap(for: entry.fragments, table: table, ordinals: ordinals, index: index)
                 let entering = cell.updateBlockViewport(
                     fragments: entry.fragments,
                     viewportInCell: blockViewport(for: frame),
@@ -182,7 +182,7 @@ extension FeedScrollView {
                 cell.layer.frame = mountFrame
                 let ordinals = table.leafOrdinals()
                 let syncMap = buildSyncMap(for: entry.fragments, table: table, ordinals: ordinals, index: index)
-                let codeMap = buildCodeBodyContentMap(for: entry.fragments, table: table, ordinals: ordinals)
+                let codeMap = buildCodeBodyContentMap(for: entry.fragments, table: table, ordinals: ordinals, index: index)
                 let entering = cell.updateBlockViewport(
                     fragments: entry.fragments,
                     viewportInCell: blockViewport(for: mountFrame),
@@ -374,9 +374,12 @@ extension FeedScrollView {
 
         let indices = _pendingRasterRepairIndices
         var fragmentIDsByIndex: [Int: Set<Int>] = [:]
+        var tileDemandByIndex: [Int: [Int: [Int]]] = [:]
         for index in indices {
-            guard let entry = workingRange.entry(at: index) else { continue }
-            fragmentIDsByIndex[index] = Set(demandedRasterFragments(entry.fragments, at: index).map(\.id))
+            guard let entry = workingRange.entry(at: index), index < tables.count else { continue }
+            let demanded = demandedRasterFragments(entry.fragments, at: index)
+            fragmentIDsByIndex[index] = Set(demanded.map(\.id))
+            tileDemandByIndex[index] = missingTileDemand(demanded, table: tables[index], at: index)
         }
         let capturedTables = tables
         let capturedWidth = measureWidth(for: bounds.width)
@@ -401,7 +404,8 @@ extension FeedScrollView {
                 tables: capturedTables,
                 availableWidth: capturedWidth,
                 scale: capturedScale,
-                fragmentIDsByIndex: fragmentIDsByIndex
+                fragmentIDsByIndex: fragmentIDsByIndex,
+                tileDemandByIndex: tileDemandByIndex
             )
             guard let self else { return }
             if let observer, let candidateKeys {
@@ -428,10 +432,13 @@ extension FeedScrollView {
             guard index < tables.count, let entry = workingRange.entry(at: index) else { return [] }
             let table = tables[index]
             let ordinals = table.leafOrdinals()
+            let scale = max(1, traitCollection.displayScale)
             return demandedRasterFragments(entry.fragments, at: index).compactMap { fragment in
                 switch fragment.content {
                 case .text(let descriptor):
                     guard case .none = descriptor.codeBlockRole else { return nil }
+                    // Tall paragraphs are stored per tile, never under the block key.
+                    if MediaDispatcher.tileGrid(for: fragment, scale: scale) != nil { return nil }
                 case .table, .mathBlock:
                     break
                 default:

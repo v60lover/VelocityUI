@@ -11,11 +11,10 @@ import SwaTexRender
 /// Anything else resets through one canonical `rasterizeText`. One instance per hot block,
 /// owned by `HotBlockRasterizerStore`.
 final class HotBlockRasterizer {
-    static let defaultMaxTileByteCost = 1 << 20
-
     let measurer = HotBlockMeasurer()
-    /// Byte ceiling for one tile's bitmap (`rasterByteCost`); fixes the tile's row count.
-    let maxTileByteCost: Int
+    /// Byte ceiling for one tile's bitmap (`rasterByteCost`); fixes the tile's row count. `nil`
+    /// uses the shared `TextTileGrid` height, which is what sealed and cold tiles use too.
+    let maxTileByteCost: Int?
 
     /// Current tiles, top to bottom. Tile `k` covers block points
     /// `[k * tilePointHeight, min((k + 1) * tilePointHeight, height))`.
@@ -38,8 +37,8 @@ final class HotBlockRasterizer {
     /// Stored test-only observability state -- see HotBlockRasterizer+TestHooks.swift.
     let _testHooks = HotBlockRasterizerTestHooks()
 
-    init(maxTileByteCost: Int = HotBlockRasterizer.defaultMaxTileByteCost) {
-        self.maxTileByteCost = max(1, maxTileByteCost)
+    init(maxTileByteCost: Int? = nil) {
+        self.maxTileByteCost = maxTileByteCost.map { max(1, $0) }
     }
 
     /// Appends `descriptor`'s current content (its full text so far -- `HotBlockMeasurer`
@@ -97,15 +96,23 @@ final class HotBlockRasterizer {
         composedImage = nil
         self.scale = scale
         leadingBar = bar
+        if resetTall(descriptor, size: size, scale: scale, formulaCache: formulaCache, fontProvider: fontProvider) {
+            recordTailMetrics(resetContent: descriptor.content)
+            return
+        }
         guard let image = rasterizeText(descriptor, size: size, scale: scale, formulaCache: formulaCache, fontProvider: fontProvider) else { return }
         composedImage = image
         canvasPixelWidth = image.width
         lastRedrawnPixelArea = image.width * image.height
 
-        let rowCost = max(1, rasterByteCost(bytesPerRow: image.bytesPerRow, height: 1))
-        let maxRows = max(1, maxTileByteCost / rowCost)
         // A non-integral scale can't put tile seams on whole pixel rows: one tile, always reset.
-        tilePointHeight = Self.isIntegral(scale) ? max(1, (CGFloat(maxRows) / scale).rounded(.down)) : size.height
+        if let maxTileByteCost {
+            let rowCost = max(1, rasterByteCost(bytesPerRow: image.bytesPerRow, height: 1))
+            let maxRows = max(1, maxTileByteCost / rowCost)
+            tilePointHeight = Self.isIntegral(scale) ? max(1, (CGFloat(maxRows) / scale).rounded(.down)) : size.height
+        } else {
+            tilePointHeight = TextTileGrid.standardPointHeight(scale: scale) ?? size.height
+        }
         var cropped: [CGImage] = []
         for k in 0..<tileCount(forHeight: size.height) {
             let rows = pixelRows(ofTile: k, imageHeight: image.height)
@@ -116,6 +123,27 @@ final class HotBlockRasterizer {
         }
         tiles = cropped
         recordTailMetrics(resetContent: descriptor.content)
+    }
+
+    /// A tall block draws its tiles one by one, so no full-height image (which cropped tiles
+    /// would keep alive) is ever allocated. `false` when the block should reset whole instead.
+    private func resetTall(
+        _ descriptor: TextDescriptor, size: CGSize, scale: CGFloat,
+        formulaCache: FormulaCache?, fontProvider: KaTeXFontProvider?
+    ) -> Bool {
+        guard maxTileByteCost == nil, let grid = TextTileGrid(blockHeight: size.height, scale: scale),
+              let raster = rasterizeTextTiles(
+                  descriptor, layoutWidth: size.width, outputSize: size, scale: scale, grid: grid,
+                  tileIndices: Array(0..<grid.count), inkGuard: 0,
+                  formulaCache: formulaCache, fontProvider: fontProvider
+              ),
+              raster.tiles.count == grid.count, let first = raster.tiles.first
+        else { return false }
+        tilePointHeight = grid.pointHeight
+        canvasPixelWidth = first.image.width
+        tiles = raster.tiles.map(\.image)
+        lastRedrawnPixelArea = tiles.reduce(0) { $0 + $1.width * $1.height }
+        return true
     }
 
     /// The tiles as stacked-chunk layer content -- the transport `RenderCell.reconcileChunkLayers`
@@ -156,6 +184,17 @@ final class HotBlockRasterizer {
         return (lastSize, composed)
     }
 
+    /// The tiles as-is, without composing, when the block is tall enough that the store should
+    /// keep tiles and the tile grid is the standard one (so cold repair agrees on tile `k`).
+    /// `nil` otherwise -- the caller falls back to `finish()`.
+    func sealedTiles() -> (grid: TextTileGrid, tiles: [CGImage], canvasWidth: CGFloat)? {
+        guard maxTileByteCost == nil, !tiles.isEmpty,
+              let grid = TextTileGrid(blockHeight: lastSize.height, scale: scale),
+              grid.pointHeight == tilePointHeight, grid.count == tiles.count
+        else { return nil }
+        return (grid, tiles, CGFloat(canvasPixelWidth) / scale)
+    }
+
     // MARK: - Tile geometry
 
     func tileCount(forHeight height: CGFloat) -> Int {
@@ -174,12 +213,9 @@ final class HotBlockRasterizer {
         return TileRange(lowerBound: top, upperBound: max(top, bottom))
     }
 
-    /// A renderer can round a width of `canvasPixelWidth / scale` points up by one pixel; crop it
-    /// back so every tile and composite has exactly the reset image's width.
+    /// Crops a renderer's one-pixel-wide overshoot back to the reset image's width.
     func trimmedToCanvas(_ image: CGImage) -> CGImage? {
-        if image.width == canvasPixelWidth { return image }
-        guard image.width > canvasPixelWidth else { return nil }
-        return image.cropping(to: CGRect(x: 0, y: 0, width: canvasPixelWidth, height: image.height))
+        TextTileRenderer.trimmed(image, toWidth: canvasPixelWidth)
     }
 
     static func isIntegral(_ scale: CGFloat) -> Bool {

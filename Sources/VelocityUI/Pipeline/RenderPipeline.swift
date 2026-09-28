@@ -258,11 +258,7 @@ public actor RenderPipeline {
                                         boxedItemID: itemID, fragment: fragment,
                                         logicalOrdinal: ordinals[fragment.id] ?? fragment.id
                                     )
-                                    return TextBitmapArtifact(
-                                        fragmentID: artifact.fragmentID, key: newKey,
-                                        image: artifact.image, size: artifact.size,
-                                        codeBodyIdentity: artifact.codeBodyIdentity
-                                    )
+                                    return artifact.rekeyed(to: newKey)
                                 }
                                 if rekeyed.count == entry.artifacts.count {
                                     return (index, entry.layout, textRasterFrames(fragments, artifacts: rekeyed), rekeyed, true, 0)
@@ -402,7 +398,7 @@ public actor RenderPipeline {
                         artifact.image,
                         size: artifact.size,
                         cost: artifact.image.bytesPerRow * artifact.image.height,
-                        for: artifact.key,
+                        for: artifact.storageKey,
                         codeBodyIdentity: artifact.codeBodyIdentity
                     )
                 }
@@ -451,7 +447,8 @@ public actor RenderPipeline {
         tables: [NodeTable],
         availableWidth: CGFloat,
         scale: CGFloat,
-        fragmentIDsByIndex: [Int: Set<Int>]?
+        fragmentIDsByIndex: [Int: Set<Int>]?,
+        tileDemandByIndex: [Int: [Int: [Int]]] = [:]
     ) async {
         let toRepair = indices.subtracting(inFlightRepairIndices)
         guard !toRepair.isEmpty else { return }
@@ -506,7 +503,8 @@ public actor RenderPipeline {
                     let (textArtifacts, _) = rasterizeTextArtifacts(
                         table: table, fragments: demanded, layoutWidth: availableWidth, scale: scale,
                         highlightRegistry: registry, themeSnapshot: themeSnapshot,
-                        reusableFrom: bitmapStore, formulaCache: formulaCache, fontProvider: fontProvider
+                        reusableFrom: bitmapStore, formulaCache: formulaCache, fontProvider: fontProvider,
+                        tileDemand: fragmentIDsByIndex == nil ? .leading : .tiles(tileDemandByIndex[index] ?? [:])
                     )
                     let tableArtifacts = rasterizeTableArtifacts(
                         table: table, fragments: demanded, scale: scale,
@@ -521,7 +519,7 @@ public actor RenderPipeline {
                         bitmapStore.store(
                             artifact.image, size: artifact.size,
                             cost: artifact.image.bytesPerRow * artifact.image.height,
-                            for: artifact.key, codeBodyIdentity: artifact.codeBodyIdentity
+                            for: artifact.storageKey, codeBodyIdentity: artifact.codeBodyIdentity
                         )
                     }
                     guard !Task.isCancelled else { return }

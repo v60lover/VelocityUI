@@ -111,7 +111,7 @@ extension FeedScrollView {
                 cell.layer.frame = resolvedFrames[index]
                 let ordinals = tables[index].leafOrdinals()
                 let syncMap = buildSyncMap(for: entry.fragments, table: tables[index], ordinals: ordinals, index: index)
-                let codeMap = buildCodeBodyContentMap(for: entry.fragments, table: tables[index], ordinals: ordinals)
+                let codeMap = buildCodeBodyContentMap(for: entry.fragments, table: tables[index], ordinals: ordinals, index: index)
                 let entering = cell.updateBlockViewport(
                     fragments: entry.fragments,
                     viewportInCell: blockViewport(for: cell.layer.frame),

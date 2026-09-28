@@ -471,7 +471,9 @@ extension FeedScrollView {
         // overwrite-merge is safe.
         var syncMap = buildSyncMap(for: result.fragments, table: inputs.newTable, ordinals: inputs.newTable.leafOrdinals(), index: nextIdx)
         for (id, bitmap) in result.textBitmaps { syncMap[id] = bitmap }
-        let codeMap = result.codeBodyContents
+        let codeMap = mergingTiledContent(
+            into: result.codeBodyContents, fragments: result.fragments, table: inputs.newTable, index: nextIdx
+        )
         let revealRegions = revealRegions(previous: inputs.previousFragments, new: result.fragments)
         let entering = cell.updateBlockViewport(
             fragments: result.fragments,
@@ -713,7 +715,7 @@ extension FeedScrollView {
                 } else {
                     readKey = block.key
                 }
-                if let sealed = environment.hotBlockRasterizerStore.catchUpAndFinalize(
+                if let sealed = environment.hotBlockRasterizerStore.catchUpAndSeal(
                        block.key,
                        descriptor: descriptor,
                        width: block.width,
@@ -722,10 +724,18 @@ extension FeedScrollView {
                        formulaCache: environment.formulaCache,
                        fontProvider: environment.mathFontProvider
                    ) {
-                    residentStore.store(sealed.image, size: sealed.size, for: block.key)
-                    recordTextResult(
-                        (sealed.size.height, sealed.image), for: block, at: match.newIndex
-                    )
+                    environment.storeSealed(sealed, for: block.key)
+                    switch sealed {
+                    case .bitmap(let size, let image):
+                        recordTextResult((size.height, image), for: block, at: match.newIndex)
+                    case .tiles(let tiles):
+                        codeBodyContents[block.fragment.id] = tiles.content
+                        recordTextResult((tiles.grid.blockHeight, nil), for: block, at: match.newIndex)
+                    }
+                } else if let tiledHeight = tiledSealedHeight(for: block, previousFragmentByID[previousBlocks[match.previousIndex].fragment.id], scale: scale) {
+                    // A tall sealed paragraph lives as tiles; its height comes from the previous
+                    // fragment and its pixels from the reader, never a re-measure or full raster.
+                    recordTextResult((tiledHeight, nil), for: block, at: match.newIndex)
                 } else {
                     if residentStore.bitmap(for: readKey) == nil {
                         residentStore.promote([readKey], from: store)
@@ -1193,7 +1203,9 @@ extension FeedScrollView {
 
         var syncMap = buildSyncMap(for: result.fragments, table: newTable, ordinals: newTable.leafOrdinals(), index: lastIdx)
         for (id, bitmap) in result.textBitmaps { syncMap[id] = bitmap }
-        let codeMap = result.codeBodyContents
+        let codeMap = mergingTiledContent(
+            into: result.codeBodyContents, fragments: result.fragments, table: newTable, index: lastIdx
+        )
         let entering = cell.updateBlockViewport(
             fragments: result.fragments,
             viewportInCell: blockViewport(for: cell.layer.frame),

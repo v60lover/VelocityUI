@@ -55,6 +55,8 @@ public final class FrozenBitmapStore: Sendable {
     struct State {
         /// Sole strong owner of every `Node`.
         var entries: [BlockKey: Node] = [:]
+        /// Tile indices stored per block, so block-level evict/admit reach every tile in O(tiles).
+        var tilesByBlock: [BlockKey: Set<Int>] = [:]
         /// Oldest = next eviction victim.
         weak var head: Node?
         /// Most-recently-used.
@@ -196,6 +198,7 @@ public final class FrozenBitmapStore: Sendable {
                     codeBodyIdentity: codeBodyIdentity
                 )
                 st.entries[key] = node
+                if let tile = key.tileIndex { st.tilesByBlock[key.wholeBlock, default: []].insert(tile) }
                 st.currentByteTotal += cost
                 Self.appendAtTail(&st, node)
             }
@@ -227,6 +230,9 @@ public final class FrozenBitmapStore: Sendable {
                 if let node = st.entries[key] {
                     Self.touch(&st, node)
                 }
+                for tile in st.tilesByBlock[key] ?? [] {
+                    if let node = st.entries[key.tile(tile)] { Self.touch(&st, node) }
+                }
             }
         }
     }
@@ -235,7 +241,7 @@ public final class FrozenBitmapStore: Sendable {
     public func evict(outside keys: Set<BlockKey>) {
         state.withLock { st in
             st.window = keys
-            let toRemove = st.entries.keys.filter { !keys.contains($0) }
+            let toRemove = st.entries.keys.filter { !keys.contains($0.wholeBlock) }
             for key in toRemove {
                 Self.remove(&st, key)
             }
@@ -250,6 +256,7 @@ public final class FrozenBitmapStore: Sendable {
             st.window.subtract(keysThatLeft)
             for key in keysThatLeft {
                 Self.remove(&st, key)
+                for tile in st.tilesByBlock[key] ?? [] { Self.remove(&st, key.tile(tile)) }
             }
         }
     }
@@ -270,7 +277,7 @@ public final class FrozenBitmapStore: Sendable {
     /// If no window has ever been declared, this drops everything.
     public func handleMemoryPressure() {
         state.withLock { st in
-            let toRemove = st.entries.keys.filter { !st.window.contains($0) }
+            let toRemove = st.entries.keys.filter { !st.window.contains($0.wholeBlock) }
             for key in toRemove {
                 Self.remove(&st, key)
             }
@@ -317,8 +324,31 @@ public final class FrozenBitmapStore: Sendable {
 
     private static func remove(_ st: inout State, _ key: BlockKey) {
         guard let node = st.entries.removeValue(forKey: key) else { return }
+        if let tile = key.tileIndex {
+            let block = key.wholeBlock
+            st.tilesByBlock[block]?.remove(tile)
+            if st.tilesByBlock[block]?.isEmpty == true { st.tilesByBlock.removeValue(forKey: block) }
+        }
         st.currentByteTotal -= node.cost
         unlink(&st, node)
+    }
+
+    /// The oldest node to evict. Storing a tile first spends the same block's older tiles, so one
+    /// giant paragraph cannot push its neighbours out; other blocks go only when it has none left.
+    /// `nil` once only `protecting` remains at the head.
+    private static func nextVictim(_ st: State, protecting: BlockKey) -> Node? {
+        if protecting.tileIndex != nil {
+            let block = protecting.wholeBlock
+            var node = st.head
+            while let candidate = node {
+                if candidate.key != protecting, candidate.key.tileIndex != nil, candidate.key.wholeBlock == block {
+                    return candidate
+                }
+                node = candidate.next
+            }
+        }
+        guard let head = st.head, head.key != protecting else { return nil }
+        return head
     }
 
     /// `protecting` is the key just stored this call — never evicted, even if it alone
@@ -327,7 +357,7 @@ public final class FrozenBitmapStore: Sendable {
         _ st: inout State, budget: Int, protecting: BlockKey
     ) {
         while st.currentByteTotal > budget {
-            guard let victim = st.head, victim.key != protecting else { break }
+            guard let victim = nextVictim(st, protecting: protecting) else { break }
             remove(&st, victim.key)
         }
     }
@@ -337,7 +367,7 @@ public final class FrozenBitmapStore: Sendable {
     ) -> [RasterDiagnosticsEvent] {
         var events: [RasterDiagnosticsEvent] = []
         while st.currentByteTotal > budget {
-            guard let victim = st.head, victim.key != protecting else { break }
+            guard let victim = nextVictim(st, protecting: protecting) else { break }
             let key = victim.key
             let cost = victim.cost
             remove(&st, victim.key)

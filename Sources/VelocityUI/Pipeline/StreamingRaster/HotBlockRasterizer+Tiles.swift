@@ -16,14 +16,6 @@ struct TailMetrics {
     var paragraphHasStrongCharacter = false
 }
 
-/// One line fragment in block coordinates, ready to draw.
-struct PlacedLine {
-    let line: NSTextLineFragment
-    let origin: CGPoint
-    let minY: CGFloat
-    let maxY: CGFloat
-}
-
 extension HotBlockRasterizer {
     /// Re-renders every tile from the dirty band down; returns `nil` when the tail can't be drawn
     /// incrementally (line lookup failed, a line outgrew the canvas) so the caller resets.
@@ -49,82 +41,21 @@ extension HotBlockRasterizer {
         return (newTiles, redrawnRows)
     }
 
-    /// Every line whose bottom reaches below `top`, found without walking from the document start:
-    /// hit-test the layout fragment at `top`, enumerate forward, binary-search each fragment's
-    /// lines. A giant single-fragment paragraph yields only its lines near the tail.
     private func collectLines(reaching top: CGFloat) -> [PlacedLine]? {
-        let lm = measurer.layoutManager
-        guard let start = lm.textLayoutFragment(for: CGPoint(x: 0, y: max(0, top))) else { return nil }
-        var lines: [PlacedLine] = []
-        var walked = 0
-        var fitsCanvas = true
-        lm.enumerateTextLayoutFragments(from: start.rangeInElement.location, options: [.ensuresLayout]) { fragment in
-            walked += 1
-            let frame = fragment.layoutFragmentFrame
-            // `rasterizeText` would widen the canvas for this fragment; tiles can't follow.
-            if (frame.maxX * scale).rounded(.up) > CGFloat(canvasPixelWidth) {
-                fitsCanvas = false
-                return false
-            }
-            let fragmentLines = fragment.textLineFragments
-            var index = Self.firstLine(in: fragmentLines, originY: frame.minY, below: top)
-            while index < fragmentLines.count {
-                let line = fragmentLines[index]
-                let bounds = line.typographicBounds
-                lines.append(PlacedLine(
-                    line: line,
-                    origin: CGPoint(x: frame.minX + bounds.minX, y: frame.minY + bounds.minY),
-                    minY: frame.minY + bounds.minY,
-                    maxY: frame.minY + bounds.maxY
-                ))
-                index += 1
-            }
-            return true
-        }
-        _testHooks.lastWalkedFragmentCount = walked
-        return fitsCanvas ? lines : nil
+        guard let found = TextTileRenderer.collectLines(
+            in: measurer.layoutManager, reaching: top, scale: scale, canvasPixelWidth: canvasPixelWidth
+        ) else { return nil }
+        _testHooks.lastWalkedFragmentCount = found.walkedFragments
+        return found.lines
     }
 
-    private static func firstLine(in lines: [NSTextLineFragment], originY: CGFloat, below top: CGFloat) -> Int {
-        var low = 0
-        var high = lines.count
-        while low < high {
-            let mid = (low + high) / 2
-            if originY + lines[mid].typographicBounds.maxY > top { high = mid } else { low = mid + 1 }
-        }
-        return low
-    }
-
-    /// Draws tile `k` whole with the same renderer format and draw ops as `rasterizeText`, shifted
-    /// by the tile's whole-pixel top, so its pixels equal the matching rows of a fresh render.
-    /// Exception: a bitmap glyph (emoji) cut by a canvas edge resamples ±1 per channel.
     private func renderTile(_ k: Int, height: CGFloat, lines: [PlacedLine], bar: LeadingBar?) -> CGImage? {
-        let bandTop = CGFloat(k) * tilePointHeight
-        let bandHeight = bandHeight(ofTile: k, height: height)
-        let bandBottom = bandTop + bandHeight
-        let slack = tail.lineSlack
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = scale
-        format.opaque = false
-        let renderer = UIGraphicsImageRenderer(
-            size: CGSize(width: CGFloat(canvasPixelWidth) / scale, height: bandHeight), format: format
-        )
-        var drawn = 0
-        let image = renderer.image { ctx in
-            let cg = ctx.cgContext
-            cg.translateBy(x: 0, y: -bandTop)
-            if let bar {
-                cg.setFillColor(red: bar.color.red, green: bar.color.green, blue: bar.color.blue, alpha: bar.color.alpha)
-                cg.fill(CGRect(x: 0, y: bandTop, width: bar.width, height: bandHeight))
-            }
-            // An extra line is harmless: it only inks pixels a fresh render inks too.
-            for placed in lines where placed.maxY + slack > bandTop && placed.minY - slack < bandBottom {
-                placed.line.draw(at: placed.origin, in: cg)
-                drawn += 1
-            }
-        }
-        _testHooks.lastRedrawnFragmentCount += drawn
-        return image.cgImage.flatMap(trimmedToCanvas)
+        let grid = TextTileGrid(pointHeight: tilePointHeight, scale: scale, blockHeight: height)
+        guard let tile = TextTileRenderer.renderTile(
+            k, grid: grid, lines: lines, slack: tail.lineSlack, bar: bar, canvasPixelWidth: canvasPixelWidth
+        ) else { return nil }
+        _testHooks.lastRedrawnFragmentCount += tile.drawnLines
+        return tile.image
     }
 
     // MARK: - Tail metrics

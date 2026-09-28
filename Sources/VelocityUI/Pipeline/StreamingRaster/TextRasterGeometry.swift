@@ -9,7 +9,7 @@ nonisolated func textBitmapPointSize(_ image: CGImage, scale: CGFloat) -> CGSize
 
 /// Retains measured glyph origins and wrapping while giving resize layers the actual canvas.
 nonisolated func textRasterFrames(_ fragments: [Fragment], artifacts: [TextBitmapArtifact]) -> [Fragment] {
-    let sizes = Dictionary(artifacts.map { ($0.fragmentID, $0.size) }, uniquingKeysWith: { _, new in new })
+    let sizes = Dictionary(artifacts.map { ($0.fragmentID, $0.tile?.blockSize ?? $0.size) }, uniquingKeysWith: { _, new in new })
     return fragments.map { fragment in
         guard case .text(let descriptor) = fragment.content else { return fragment }
         if case .body = descriptor.codeBlockRole { return fragment }

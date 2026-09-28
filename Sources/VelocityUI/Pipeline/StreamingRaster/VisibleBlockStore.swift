@@ -17,6 +17,8 @@ public final class VisibleBlockStore: Sendable {
 
     struct State {
         var entries: [BlockKey: Entry] = [:]
+        /// Tile indices held per block; see `FrozenBitmapStore.State.tilesByBlock`.
+        var tilesByBlock: [BlockKey: Set<Int>] = [:]
         var currentByteTotal = 0
     }
 
@@ -77,6 +79,7 @@ public final class VisibleBlockStore: Sendable {
             if let old = st.entries.updateValue(entry, forKey: key) {
                 st.currentByteTotal -= old.cost
             }
+            if let tile = key.tileIndex { st.tilesByBlock[key.wholeBlock, default: []].insert(tile) }
             st.currentByteTotal += entry.cost
         }
     }
@@ -109,10 +112,8 @@ public final class VisibleBlockStore: Sendable {
     public func demote(_ keys: Set<BlockKey>, to cache: FrozenBitmapStore) {
         guard !keys.isEmpty else { return }
         let entries = state.withLock { st -> [(BlockKey, Entry)] in
-            keys.compactMap { key in
-                guard let entry = st.entries.removeValue(forKey: key) else { return nil }
-                st.currentByteTotal -= entry.cost
-                return (key, entry)
+            keys.flatMap { key in
+                Self.removeAll(&st, ofBlock: key)
             }
         }
         for (key, entry) in entries {
@@ -129,12 +130,21 @@ public final class VisibleBlockStore: Sendable {
     public func evict(_ keys: Set<BlockKey>) {
         guard !keys.isEmpty else { return }
         state.withLock { st in
-            for key in keys {
-                if let entry = st.entries.removeValue(forKey: key) {
-                    st.currentByteTotal -= entry.cost
-                }
-            }
+            for key in keys { _ = Self.removeAll(&st, ofBlock: key) }
         }
+    }
+
+    /// Removes `key`'s own entry and every tile entry of that block; returns what was removed.
+    private static func removeAll(_ st: inout State, ofBlock key: BlockKey) -> [(BlockKey, Entry)] {
+        var removed: [(BlockKey, Entry)] = []
+        var all = [key]
+        all += (st.tilesByBlock.removeValue(forKey: key) ?? []).map { key.tile($0) }
+        for candidate in all {
+            guard let entry = st.entries.removeValue(forKey: candidate) else { continue }
+            st.currentByteTotal -= entry.cost
+            removed.append((candidate, entry))
+        }
+        return removed
     }
 
     private static func cost(of bitmap: CGImage) -> Int {

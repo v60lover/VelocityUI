@@ -12,9 +12,9 @@ import CoreGraphics
 @MainActor
 final class MediaDispatcher {
     private let imageActor: ImageActor
-    private let visibleBlockStore: VisibleBlockStore
-    private let frozenBitmapStore: FrozenBitmapStore
-    private let hotBlockRasterizerStore: HotBlockRasterizerStore
+    let visibleBlockStore: VisibleBlockStore
+    let frozenBitmapStore: FrozenBitmapStore
+    let hotBlockRasterizerStore: HotBlockRasterizerStore
     private let contentDeliveryObserver: (@Sendable (RenderCell.ContentTransitionKind) -> Void)?
     private let rasterDiagnosticsObserver: RasterDiagnosticsObserver?
 
@@ -96,7 +96,8 @@ final class MediaDispatcher {
     /// synchronous lookup — no rasterization, no `await`.
     func buildSyncMap(
         for fragments: [Fragment], table: NodeTable, ordinals: [Int: Int], scale: CGFloat,
-        viewport: CGRect? = nil
+        viewport: CGRect? = nil,
+        tileViewport: CGRect? = nil
     ) -> (map: [Int: CGImage], missingRaster: Bool) {
         var map: [Int: CGImage] = [:]
         var missingRaster = false
@@ -120,6 +121,15 @@ final class MediaDispatcher {
                 // A hot paragraph paints from its live tiles (`buildCodeBodyContentMap`), not a
                 // stored bitmap -- not a miss.
                 if hotBlockRasterizerStore.content(for: key) != nil { continue }
+                // A tall paragraph paints from tiles (`tiledContent`), never one bitmap; it is
+                // missing only when a tile its window needs is in neither tier.
+                if let grid = Self.tileGrid(for: fragment, scale: scale) {
+                    if let window = tileViewport ?? viewport,
+                       !missingTiles(for: fragment, key: key, grid: grid, window: window).isEmpty {
+                        missingRaster = true
+                    }
+                    continue
+                }
                 if let image = raster(for: key, kind: .text, expectedSize: fragment.frame.size, scale: scale) {
                     map[fragment.id] = image
                 } else {

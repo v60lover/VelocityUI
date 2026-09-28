@@ -291,22 +291,10 @@ public nonisolated func rasterizeText(
     TextRasterizeDebugCounter.increment()
     guard outputSize.width > 0, outputSize.height > 0, layoutWidth > 0 else { return nil }
 
-    let storage = NSTextContentStorage()
-    let container = NSTextContainer(size: CGSize(width: layoutWidth, height: .greatestFiniteMagnitude))
-    // Zero TextKit's legacy 5pt-per-side inset so wrap width and glyph origin match
-    // TextMeasurementContext (which also zeroes it) -- otherwise render wraps/insets 10pt tighter
-    // than measurement predicted.
-    container.lineFragmentPadding = 0
-    container.lineBreakMode = NSLineBreakMode(rawValue: descriptor.lineBreakMode) ?? .byWordWrapping
-    container.maximumNumberOfLines = descriptor.lineLimit ?? 0
-    let lm = NSTextLayoutManager()
-    lm.textContainer = container
-    storage.addTextLayoutManager(lm)
-    storage.performEditingTransaction {
-        storage.attributedString = descriptor.attributedString(
-            formulaCache: formulaCache, fontProvider: fontProvider, scale: scale
-        )
-    }
+    let layout = makeTextKitLayout(
+        descriptor, layoutWidth: layoutWidth, scale: scale, formulaCache: formulaCache, fontProvider: fontProvider
+    )
+    let lm = layout.manager
 
     let format = UIGraphicsImageRendererFormat()
     format.scale = scale
@@ -319,13 +307,7 @@ public nonisolated func rasterizeText(
     // wrapper for the hot-block (wrapping) text path, which redraws only a tail fragment against
     // a retained image and can't tolerate the canvas growing out from under it. Round up to a
     // whole device pixel so CoreGraphics can't shave a hair rounding down.
-    var widestLine: CGFloat = 0
-    lm.enumerateTextLayoutFragments(from: lm.documentRange.location, options: [.ensuresLayout]) { fragment in
-        widestLine = max(widestLine, fragment.layoutFragmentFrame.maxX)
-        return true
-    }
-    let canvasWidth = max(outputSize.width, widestLine + inkGuard)
-    let safeWidth = scale > 0 ? (canvasWidth * scale).rounded(.up) / scale : canvasWidth
+    let safeWidth = textCanvasWidth(lm, outputWidth: outputSize.width, inkGuard: inkGuard, scale: scale)
     let renderSize = CGSize(width: safeWidth, height: outputSize.height)
 
     let renderer = UIGraphicsImageRenderer(size: renderSize, format: format)

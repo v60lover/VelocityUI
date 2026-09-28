@@ -22,11 +22,14 @@ public struct BlockKey: Hashable, Sendable {
     nonisolated(unsafe) public let itemID: AnyHashable
     public let index: Int
     public let blockID: BlockID?
+    /// Set only on a raster tile's storage key (see `tile(_:)`); `nil` for a block's own key.
+    let tileIndex: Int?
 
     public init<ID: Hashable & Sendable>(itemID: ID, index: Int) {
         self.itemID = AnyHashable(itemID)
         self.index = index
         self.blockID = nil
+        self.tileIndex = nil
     }
 
     /// Same as above but keyed by a stable `BlockID` instead of position.
@@ -35,6 +38,7 @@ public struct BlockKey: Hashable, Sendable {
         self.itemID = AnyHashable(itemID)
         self.index = 0
         self.blockID = blockID
+        self.tileIndex = nil
     }
 
     /// Reuses the itemID already boxed by `NodeTable.init`.
@@ -42,10 +46,24 @@ public struct BlockKey: Hashable, Sendable {
         self.itemID = boxedItemID
         self.index = blockID == nil ? index : 0
         self.blockID = blockID
+        self.tileIndex = nil
     }
 
+    private init(copying other: BlockKey, tileIndex: Int?) {
+        self.itemID = other.itemID
+        self.index = other.index
+        self.blockID = other.blockID
+        self.tileIndex = tileIndex
+    }
+
+    /// Storage key of tile `k` of this block's raster.
+    func tile(_ k: Int) -> BlockKey { BlockKey(copying: self, tileIndex: k) }
+
+    /// This key with any tile index removed.
+    var wholeBlock: BlockKey { tileIndex == nil ? self : BlockKey(copying: self, tileIndex: nil) }
+
     public static func == (lhs: BlockKey, rhs: BlockKey) -> Bool {
-        guard lhs.itemID == rhs.itemID else { return false }
+        guard lhs.itemID == rhs.itemID, lhs.tileIndex == rhs.tileIndex else { return false }
         switch (lhs.blockID, rhs.blockID) {
         case let (.some(lhs), .some(rhs)): return lhs == rhs
         case (.none, .none): return lhs.index == rhs.index
@@ -55,6 +73,7 @@ public struct BlockKey: Hashable, Sendable {
 
     public func hash(into hasher: inout Hasher) {
         hasher.combine(itemID)
+        hasher.combine(tileIndex)
         if let blockID {
             hasher.combine(1)
             hasher.combine(blockID)
