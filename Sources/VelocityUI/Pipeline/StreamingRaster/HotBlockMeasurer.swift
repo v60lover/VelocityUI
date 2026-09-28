@@ -51,6 +51,7 @@ final class HotBlockMeasurer {
     private var lastContent: String = ""
     private var lastWidth: CGFloat = -1
     private var lastAttributes: AttributeFingerprint?
+    private var lastRuns: [TextRun] = []
 
     init() {
         container = NSTextContainer(size: CGSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude))
@@ -81,9 +82,30 @@ final class HotBlockMeasurer {
         guard let lastAttributes,
               lastAttributes == AttributeFingerprint(descriptor),
               width == lastWidth,
-              !hasAttachmentOrDivergentStyleRun(descriptor)
+              !hasAttachmentOrDivergentStyleRun(descriptor),
+              runsExtend(lastRuns, to: descriptor.runs, previousLength: (lastContent as NSString).length)
         else { return false }
         return descriptor.content.hasPrefix(lastContent)
+    }
+
+    /// True if `new` styles the already-stored prefix exactly like `old` did: every old run kept,
+    /// only the last one allowed to grow. The storage keeps the prefix's attributes, and
+    /// `HotBlockRasterizer` draws from it, so a restyled prefix must take the full path.
+    private func runsExtend(_ old: [TextRun], to new: [TextRun], previousLength: Int) -> Bool {
+        guard old.isEmpty == new.isEmpty else { return false }
+        guard let oldLast = old.last else { return true }
+        guard new.count >= old.count, new[..<(old.count - 1)].elementsEqual(old[..<(old.count - 1)]) else { return false }
+        let grown = new[old.count - 1]
+        guard Self.sameStyle(grown, oldLast), grown.length >= oldLast.length else { return false }
+        // Old runs under-covered the old content: that remainder was stored in base style.
+        let coverage = old.reduce(0) { $0 + $1.length }
+        return coverage >= previousLength || (new.count == old.count && grown.length == oldLast.length)
+    }
+
+    private static func sameStyle(_ a: TextRun, _ b: TextRun) -> Bool {
+        a.font == b.font && a.color == b.color && a.underlineStyle == b.underlineStyle
+            && a.strikethroughStyle == b.strikethroughStyle && a.backgroundColor == b.backgroundColor
+            && a.linkURL == b.linkURL && a.mathSource == b.mathSource
     }
 
     /// Measures `descriptor` at `width`, taking the O(appended) path when
@@ -108,11 +130,11 @@ final class HotBlockMeasurer {
             // TextKit2 treating it as a change and invalidating everything, silently
             // reintroducing the O(block) cost this type exists to avoid.
             //
-            // Safe to build with the flat base-font attributes: `isAppendOnly` already ruled
-            // out any attachment-bearing or divergently-styled run for this descriptor.
-            let attributes = descriptor.makeAttributes()
-            let delta = String(descriptor.content.dropFirst(lastContent.count))
-            let attributedDelta = NSAttributedString(string: delta, attributes: attributes)
+            // Run-aware (color/underline/background/link), so the storage `HotBlockRasterizer`
+            // draws from matches a fresh render. `isAppendOnly` ruled out math/divergent-font runs.
+            let attributedDelta = descriptor.appendedAttributedString(
+                fromUTF16Offset: (lastContent as NSString).length
+            )
             contentStorage.performEditingTransaction {
                 storage.replaceCharacters(in: NSRange(location: storage.length, length: 0), with: attributedDelta)
             }
@@ -135,6 +157,7 @@ final class HotBlockMeasurer {
         lastContent = descriptor.content
         lastWidth = width
         lastAttributes = AttributeFingerprint(descriptor)
+        lastRuns = descriptor.runs
 
         return (height, appended)
     }

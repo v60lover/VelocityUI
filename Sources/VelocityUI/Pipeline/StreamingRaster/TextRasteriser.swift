@@ -236,7 +236,7 @@ extension TextDescriptor {
 extension TextRun {
     /// This run's own font/color/underline/strike/background/link, plus `base`'s shared
     /// kerning and paragraph style.
-    fileprivate func makeAttributes(base: TextDescriptor) -> [NSAttributedString.Key: Any] {
+    func makeAttributes(base: TextDescriptor) -> [NSAttributedString.Key: Any] {
         var attrs: [NSAttributedString.Key: Any] = [
             .font: base.resolvedFont(for: font),
             .foregroundColor: UIColor(

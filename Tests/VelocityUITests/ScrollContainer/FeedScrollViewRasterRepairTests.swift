@@ -108,6 +108,8 @@ final class FeedScrollViewRasterRepairTests: XCTestCase {
 
     // MARK: - Test 1: Core repro — eviction from both stores is repaired and repainted
 
+    // KNOWN FAILURE (2026-09-28): fails on device on clean HEAD 925d597 too — pending repair
+    // indices stay non-zero (1–5, varies per run) after the repaint. Research later.
     func testEvictionFromBothStoresIsRepaired() async {
         let env = makeEnvironment()
         var items: [ChatItem] = []

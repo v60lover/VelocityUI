@@ -5,7 +5,7 @@ import CoreGraphics
 
 extension HotBlockRasterizerStore {
     public func debugImageSnapshot() -> ImageOwnerSnapshot {
-        ImageOwnerSnapshot(owner: "hotText", images: entries.values.compactMap { $0.rasterizer.image })
+        ImageOwnerSnapshot(owner: "hotText", images: entries.values.flatMap { $0.rasterizer.tiles })
     }
 }
 

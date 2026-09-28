@@ -321,6 +321,7 @@ public final class FeedScrollView<Item: Identifiable & Sendable>: UIScrollView, 
             imageActor: environment.imageActor,
             visibleBlockStore: environment.visibleBlockStore,
             frozenBitmapStore: environment.frozenBitmapStore,
+            hotBlockRasterizerStore: environment.hotBlockRasterizerStore,
             contentDeliveryObserver: environment.contentDeliveryObserver,
             rasterDiagnosticsObserver: environment.rasterDiagnosticsObserver
         )

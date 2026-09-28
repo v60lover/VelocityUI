@@ -91,10 +91,15 @@ extension FeedScrollView {
         var map: [Int: CodeBodyLayerContent] = [:]
         let itemID = table.itemID
         for fragment in fragments {
-            guard case .text(let descriptor) = fragment.content,
-                  case .body = descriptor.codeBlockRole
-            else { continue }
+            guard case .text(let descriptor) = fragment.content else { continue }
             let key = canonicalBlockKey(boxedItemID: itemID, fragment: fragment, logicalOrdinal: ordinals[fragment.id] ?? fragment.id)
+            guard case .body = descriptor.codeBlockRole else {
+                // A hot paragraph's live tiles -- `MediaDispatcher.buildSyncMap` skips this key.
+                if let tiles = environment.hotBlockRasterizerStore.content(for: key) {
+                    map[fragment.id] = tiles
+                }
+                continue
+            }
             if let content = environment.hotCodeStreamStore.content(for: key) {
                 map[fragment.id] = content
                 continue

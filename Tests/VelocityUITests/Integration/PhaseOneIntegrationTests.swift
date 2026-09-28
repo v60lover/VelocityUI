@@ -147,6 +147,8 @@ final class PhaseOneIntegrationTests: XCTestCase {
     ///   3. Warmup: 500ms minimum + drain until WR has entries for items 0-4
     ///   4. Scroll sweep: 100 offsets simulating 120Hz cadence; yield every 5 steps
     ///   5. Content arrival: wait up to 10s for first cell's contentLayer.opacity == 1
+    // KNOWN FAILURE (2026-09-28): fails on device on clean HEAD 925d597 too — the test image
+    // never loads (log: "CGImageSourceCreateThumbnailAtIndex failed"). Research later.
     func testPhaseOneFlowEndToEnd() async throws {
         let itemCount = 200
         let visibleWindow = 5
@@ -481,6 +483,8 @@ final class PhaseOneIntegrationTests: XCTestCase {
     ///     the guard is a safety net, not the primary defence.
     ///   - No crash / DEBUG assertion failure (existing RenderCell DEBUG invariant checks fire).
     ///   - After settling at offset 0, at least one cell eventually shows decoded content.
+    // KNOWN FAILURE (2026-09-28): fails on device on clean HEAD 925d597 too — the test image
+    // never loads (log: "CGImageSourceCreateThumbnailAtIndex failed"). Research later.
     func testRecycleInvariantFastScroll() async throws {
         let itemCount = 100
 

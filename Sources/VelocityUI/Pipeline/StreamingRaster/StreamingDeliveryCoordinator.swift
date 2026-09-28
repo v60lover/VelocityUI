@@ -111,12 +111,9 @@ public final class StreamingDeliveryCoordinator {
             fontProvider: environment.mathFontProvider,
             observer: environment.rasterDiagnosticsObserver
         )
-        if let image = result.image {
-            environment.visibleBlockStore.store(
-                image, size: CGSize(width: width, height: result.height), for: block.key
-            )
-        }
-        let frameWidth = result.image.map { CGFloat($0.width) / scale } ?? width
+        // Hot text stays in the rasterizer's tiles (not VisibleBlockStore) until it seals --
+        // storing a full-height image per token is exactly the O(block) cost tiles remove.
+        let frameWidth = result.content?.totalSize.width ?? width
         let frame = CGRect(
             x: prior.frame.minX, y: prior.frame.minY,
             width: frameWidth, height: result.height
@@ -126,8 +123,8 @@ public final class StreamingDeliveryCoordinator {
             id: nodeIndex, blockID: block.blockID, content: .text(descriptor), frame: frame
         )
         let height = prior.frame.minY + result.height
-        let bitmaps = result.image.map { [nodeIndex: $0] } ?? [:]
-        return (height, fragments, bitmaps, [:])
+        let tiles = result.content.map { [nodeIndex: $0] } ?? [:]
+        return (height, fragments, [:], tiles)
     }
 
     /// Relocated from `FeedScrollView.applyInPlaceBlockDiff`'s local `submitHotTable`
@@ -193,8 +190,8 @@ public final class StreamingDeliveryCoordinator {
     /// because `codeBodyKey` needs `itemID` to build a `BlockKey`, same as
     /// `applyRetainedHotTableTail`/`applyRetainedHotTextTail`.
     ///
-    /// `codeBodyContent` is non-nil only on the code-body branch -- the caller's `codeBodyContents`
-    /// accumulator is per-diff-call local state owned by `FeedScrollView`, not this coordinator, so
+    /// `codeBodyContent` carries a code body's chunks or a hot paragraph's tiles -- the caller's
+    /// `codeBodyContents` accumulator is per-diff-call local state owned by `FeedScrollView`, not this coordinator, so
     /// it can't move here; the caller writes it in when this returns non-nil.
     /// `_testHooks.blockDiffHotAppendCallCount` likewise stays a FeedScrollView-side concern -- the
     /// caller bumps it before delegating.
@@ -231,10 +228,8 @@ public final class StreamingDeliveryCoordinator {
             formulaCache: environment.formulaCache, fontProvider: environment.mathFontProvider,
             observer: environment.rasterDiagnosticsObserver
         )
-        if let image = result.image {
-            environment.visibleBlockStore.store(image, size: CGSize(width: block.width, height: result.height), for: block.key)
-        }
-        return (result.height, result.image, nil)
+        // Tiles travel through `codeBodyContent`, same transport as a code body's chunks.
+        return (result.height, nil, result.content)
     }
 
     /// Relocated from `FeedScrollView.applyInPlaceBlockDiff`'s local `measureAndMaybeFreeze`

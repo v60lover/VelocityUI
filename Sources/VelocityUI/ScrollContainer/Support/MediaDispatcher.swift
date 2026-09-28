@@ -14,6 +14,7 @@ final class MediaDispatcher {
     private let imageActor: ImageActor
     private let visibleBlockStore: VisibleBlockStore
     private let frozenBitmapStore: FrozenBitmapStore
+    private let hotBlockRasterizerStore: HotBlockRasterizerStore
     private let contentDeliveryObserver: (@Sendable (RenderCell.ContentTransitionKind) -> Void)?
     private let rasterDiagnosticsObserver: RasterDiagnosticsObserver?
 
@@ -21,12 +22,14 @@ final class MediaDispatcher {
         imageActor: ImageActor,
         visibleBlockStore: VisibleBlockStore,
         frozenBitmapStore: FrozenBitmapStore,
+        hotBlockRasterizerStore: HotBlockRasterizerStore,
         contentDeliveryObserver: (@Sendable (RenderCell.ContentTransitionKind) -> Void)?,
         rasterDiagnosticsObserver: RasterDiagnosticsObserver?
     ) {
         self.imageActor = imageActor
         self.visibleBlockStore = visibleBlockStore
         self.frozenBitmapStore = frozenBitmapStore
+        self.hotBlockRasterizerStore = hotBlockRasterizerStore
         self.contentDeliveryObserver = contentDeliveryObserver
         self.rasterDiagnosticsObserver = rasterDiagnosticsObserver
     }
@@ -86,8 +89,8 @@ final class MediaDispatcher {
     /// Scale caveat: if preload ran at a different displayScale, cachedImage returns nil and the
     /// fragment silently falls back to the async path.
     ///
-    /// `missingRaster` is `true` when a raster-REQUIRED fragment (non-code-body `.text`, `.table`,
-    /// or `.mathBlock`) misses BOTH `VisibleBlockStore` and `FrozenBitmapStore` — a WorkingRange
+    /// `missingRaster` is `true` when a raster-REQUIRED fragment (non-code-body `.text` without live
+    /// hot tiles, `.table`, or `.mathBlock`) misses BOTH `VisibleBlockStore` and `FrozenBitmapStore` — a WorkingRange
     /// hit proves layout/fragment metadata survived, not that the pixels did. The caller enqueues
     /// an async repair for this signal (VelocityUI-8otc.6.3); this method itself stays a pure,
     /// synchronous lookup — no rasterization, no `await`.
@@ -112,6 +115,9 @@ final class MediaDispatcher {
             case .text(let descriptor):
                 if case .body = descriptor.codeBlockRole { continue }
                 let key = canonicalBlockKey(boxedItemID: itemID, fragment: fragment, logicalOrdinal: ordinals[fragment.id] ?? fragment.id)
+                // A hot paragraph paints from its live tiles (`buildCodeBodyContentMap`), not a
+                // stored bitmap -- not a miss.
+                if hotBlockRasterizerStore.content(for: key) != nil { continue }
                 if let image = raster(for: key, kind: .text) {
                     map[fragment.id] = image
                 } else {

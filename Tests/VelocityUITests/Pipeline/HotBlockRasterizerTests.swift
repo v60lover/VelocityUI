@@ -17,9 +17,9 @@ import UIKit
 /// | Invariant (ledger's Testable criteria)                                          | Assertion |
 /// |-----------------------------------------------------------------------------------|-----------|
 /// | First call (no prior state) produces a full rasterize                            | `testFirstCall_ProducesFullRasterize_MatchingRasterizeText` |
-/// | Per-token glyph-rasterized line count stays flat as the fence grows               | `testFlatRedrawnFragmentCount_CodeFenceStream`: self-calibrating equal-to-first-observed `_debugLastRedrawnFragmentCount`, per token-kind |
+/// | Per-token drawn line count stays bounded as the fence grows                       | `testBoundedRedrawnFragmentCount_CodeFenceStream`: `_debugLastRedrawnFragmentCount`/`_debugLastWalkedFragmentCount` under a fixed ceiling |
 /// | Composite seam correct under a ligature-font + emoji-at-seam case                 | `testLigatureAndEmojiAtSeam`: pixel-identical to a fresh single-shot `rasterizeText` of the final string |
-/// | Retained top region is cropped, not scaled, when stableTopY > 0                   | `testMultiFragmentBlit_GrowingLastLineMatchesGroundTruth`: pixel-identical to a fresh single-shot `rasterizeText` of the final string |
+/// | Kept tiles above a growing last line stay pixel-exact                             | `testMultiFragmentBlit_GrowingLastLineMatchesGroundTruth`: pixel-identical to a fresh single-shot `rasterizeText` of the final string |
 /// | `finish()` is `nil` before any append, returns the last composite after           | `testFinish_NilBeforeAppend_ReturnsLastCompositeAfter` |
 /// | `HotBlockRasterizerStore.append` creates-then-reuses one entry per key            | `testStoreAppend_CreatesThenReusesEntryPerKey` |
 /// | `finalize` returns `nil` for a missing key                                        | `testStoreFinalize_ReturnsNilForMissingKey` |
@@ -67,6 +67,15 @@ final class HotBlockRasterizerTests: XCTestCase {
         return Data(bytes: data, count: w * h * 4)
     }
 
+    /// Appends, then composes the tiles into one image via `finish()` -- the shape the old
+    /// single-image `append` returned.
+    private func appendComposed(
+        _ rasterizer: HotBlockRasterizer, _ descriptor: TextDescriptor, width: CGFloat, scale: CGFloat
+    ) -> (height: CGFloat, image: CGImage?) {
+        let height = rasterizer.append(descriptor, width: width, scale: scale).height
+        return (height, rasterizer.finish()?.image)
+    }
+
     // MARK: - Acceptance: first call is a full rasterize matching rasterizeText
 
     /// `HotBlockRasterizer.append` on a fresh instance (no prior `image`) has no composite to
@@ -78,7 +87,7 @@ final class HotBlockRasterizerTests: XCTestCase {
         let width: CGFloat = 220
         let scale: CGFloat = 2
 
-        let (height, image) = rasterizer.append(descriptor, width: width, scale: scale)
+        let (height, image) = appendComposed(rasterizer, descriptor, width: width, scale: scale)
         guard let image else { return XCTFail("expected a non-nil image on the first append call") }
         XCTAssertGreaterThan(height, 0, "precondition: non-empty content must measure a positive height")
 
@@ -91,63 +100,40 @@ final class HotBlockRasterizerTests: XCTestCase {
         XCTAssertEqual(pixelBytes(of: image), pixelBytes(of: groundTruth),
             "first call has no prior composite to build on, so it must be pixel-identical to a full rasterizeText pass")
 
-        // Supporting smoke check: the debug counter must reflect "this was a full rasterize"
-        // (every fragment counted as redrawn), not a composite with a stable prefix.
-        XCTAssertGreaterThan(rasterizer._debugLastRedrawnFragmentCount, 0,
-            "first call must report at least one redrawn fragment (the whole block)")
+        XCTAssertFalse(rasterizer._debugLastAppendWasIncremental,
+            "first call has no tiles to build on, so it must take the reset path")
     }
 
-    // MARK: - Acceptance: flat per-token redrawn-fragment count (direction (b) core claim)
+    // MARK: - Acceptance: bounded per-token redrawn-line count
 
-    /// Streams 60 "sealed paragraph" tokens (occasionally forcing an internal wrap) into ONE
-    /// production `HotBlockRasterizer`, mirroring `HotBlockRasterizerSpikeTests
-    /// .testStableOriginAndFlatReLayout_CodeFenceStream`'s pattern, reading
-    /// `_debugLastRedrawnFragmentCount` after each call. Flatness is self-calibrating: the first
-    /// wrapping token and first plain token (after call 1, which always full-rasterizes) each
-    /// establish a constant, and every LATER token of that kind must match it EXACTLY — this only
-    /// fails on a genuine cost regression, not an arbitrarily-tight guessed ceiling.
-    func testFlatRedrawnFragmentCount_CodeFenceStream() {
-        let rasterizer = HotBlockRasterizer()
+    /// Streams 60 paragraph tokens (every fifth wraps) into ONE rasterizer with small tiles. Each
+    /// token re-renders only the tiles under the tail, so the line fragments drawn stay bounded by
+    /// the tile height -- not by how many lines the block already has.
+    func testBoundedRedrawnFragmentCount_CodeFenceStream() {
         let width: CGFloat = 220
+        // ~60 pixel rows per tile at scale 1: a few 15pt lines.
+        let rasterizer = HotBlockRasterizer(maxTileByteCost: Int(width) * 4 * 60)
         let tokenCount = 60
         var accumulated = ""
-
-        var wrappingConstant: Int?
-        var plainConstant: Int?
+        var maxDrawn = 0
 
         for t in 0..<tokenCount {
-            let isWrapping = t % 5 == 0
-            let body = isWrapping
+            let body = t % 5 == 0
                 ? "line \(t) with enough words to wrap once inside this narrow column "
                 : "line \(t) short"
             accumulated += body + "\n"
-
-            let descriptor = makeDescriptor(content: accumulated)
-            _ = rasterizer.append(descriptor, width: width, scale: 1)
-
-            // The very first call always takes the full-rasterize branch (no prior composite to
-            // redraw against) — it isn't part of either kind's steady-state constant.
+            _ = rasterizer.append(makeDescriptor(content: accumulated), width: width, scale: 1)
             guard t > 0 else { continue }
 
-            let count = rasterizer._debugLastRedrawnFragmentCount
-            if isWrapping {
-                if let expected = wrappingConstant {
-                    XCTAssertEqual(count, expected, "token \(t): wrapping-token redrawn-fragment count drifted from the first-observed constant \(expected) — cost is changing with N")
-                } else {
-                    wrappingConstant = count
-                }
-            } else {
-                if let expected = plainConstant {
-                    XCTAssertEqual(count, expected, "token \(t): plain-token redrawn-fragment count drifted from the first-observed constant \(expected) — cost is changing with N")
-                } else {
-                    plainConstant = count
-                }
-            }
+            XCTAssertTrue(rasterizer._debugLastAppendWasIncremental, "token \(t): a pure append must not reset")
+            let drawn = rasterizer._debugLastRedrawnFragmentCount
+            XCTAssertLessThanOrEqual(drawn, 24, "token \(t): drew \(drawn) lines -- cost is growing with N")
+            XCTAssertLessThanOrEqual(rasterizer._debugLastWalkedFragmentCount, 8,
+                "token \(t): walked \(rasterizer._debugLastWalkedFragmentCount) layout fragments -- the walk must start near the tail")
+            maxDrawn = max(maxDrawn, drawn)
         }
-
-        XCTAssertNotNil(wrappingConstant, "precondition: at least one later wrapping token must have run")
-        XCTAssertNotNil(plainConstant, "precondition: at least one later plain token must have run")
-        print("[x4q0] code-fence stream: \(tokenCount) tokens. Observed flat constants — wrapping: \(wrappingConstant ?? -1), plain: \(plainConstant ?? -1)")
+        XCTAssertGreaterThan(rasterizer.tiles.count, 4, "precondition: the block must span many tiles")
+        print("[ln1g.9.1] code-fence stream: \(tokenCount) tokens, \(rasterizer.tiles.count) tiles, max lines drawn per token: \(maxDrawn)")
     }
 
     // MARK: - Acceptance: composite seam correct under ligature font + emoji-at-seam
@@ -175,7 +161,7 @@ final class HotBlockRasterizerTests: XCTestCase {
         for part in parts {
             accumulated += part
             let descriptor = makeDescriptor(content: accumulated, fontSize: fontSize)
-            let (height, image) = rasterizer.append(descriptor, width: width, scale: 1)
+            let (height, image) = appendComposed(rasterizer, descriptor, width: width, scale: 1)
             lastHeight = height
             lastImage = image
         }
@@ -212,14 +198,14 @@ final class HotBlockRasterizerTests: XCTestCase {
         XCTAssertNil(rasterizer.finish(), "finish() before any append call must return nil")
 
         let d1 = makeDescriptor(content: "first line\n")
-        let (h1, img1) = rasterizer.append(d1, width: 200, scale: 1)
+        let (h1, img1) = appendComposed(rasterizer, d1, width: 200, scale: 1)
         guard let img1 else { return XCTFail("expected a non-nil image after the first append") }
         guard let f1 = rasterizer.finish() else { return XCTFail("finish() must be non-nil after a successful append") }
         XCTAssertEqual(f1.size, CGSize(width: 200, height: h1))
         XCTAssertEqual(pixelBytes(of: f1.image), pixelBytes(of: img1))
 
         let d2 = makeDescriptor(content: "first line\nsecond line grows the block\n")
-        let (h2, img2) = rasterizer.append(d2, width: 200, scale: 1)
+        let (h2, img2) = appendComposed(rasterizer, d2, width: 200, scale: 1)
         guard let img2 else { return XCTFail("expected a non-nil image after the second append") }
         guard let f2 = rasterizer.finish() else { return XCTFail("finish() must be non-nil after the second append") }
         XCTAssertEqual(f2.size, CGSize(width: 200, height: h2))
@@ -258,7 +244,7 @@ final class HotBlockRasterizerTests: XCTestCase {
         for content in parts {
             finalContent = content
             let descriptor = makeDescriptor(content: content)
-            let (height, image) = rasterizer.append(descriptor, width: width, scale: scale)
+            let (height, image) = appendComposed(rasterizer, descriptor, width: width, scale: scale)
             lastHeight = height
             lastImage = image
         }
@@ -296,12 +282,13 @@ final class HotBlockRasterizerTests: XCTestCase {
         let width: CGFloat = 200
 
         let d1 = makeDescriptor(content: "hello")
-        let (h1, img1) = store.append(d1, width: width, scale: 1, contentHash: 1, for: key)
-        XCTAssertNotNil(img1, "first append for a new key must create an entry and produce an image")
+        let (h1, tiles1) = store.append(d1, width: width, scale: 1, contentHash: 1, for: key)
+        XCTAssertNotNil(tiles1, "first append for a new key must create an entry and produce tiles")
 
         let d2 = makeDescriptor(content: "hello world, this grew")
-        let (h2, img2) = store.append(d2, width: width, scale: 1, contentHash: 2, for: key)
-        XCTAssertNotNil(img2, "second append for the SAME key must succeed using the existing entry")
+        let (h2, tiles2) = store.append(d2, width: width, scale: 1, contentHash: 2, for: key)
+        XCTAssertNotNil(tiles2, "second append for the SAME key must succeed using the existing entry")
+        XCTAssertNotNil(store.content(for: key), "content(for:) must expose the live tiles for a remount")
         XCTAssertGreaterThanOrEqual(h2, h1, "growing content for the same key must extend, not restart, the accumulated height")
 
         guard let sealed = store.finalize(key, expectedContentHash: 2) else {
@@ -350,14 +337,15 @@ final class HotBlockRasterizerTests: XCTestCase {
         let store = HotBlockRasterizerStore()
         let key = BlockKey(itemID: "msg", index: 0)
         let descriptor = makeDescriptor(content: "closing content")
-        let (height, image) = store.append(descriptor, width: 200, scale: 1, contentHash: 7, for: key)
-        XCTAssertNotNil(image)
+        let (height, tiles) = store.append(descriptor, width: 200, scale: 1, contentHash: 7, for: key)
+        XCTAssertEqual(tiles?.chunks.count, 1, "a one-line block fits one tile")
+        guard let image = tiles?.chunks.first?.image else { return XCTFail("expected one tile image") }
 
         guard let sealed = store.finalize(key, expectedContentHash: 7) else {
             return XCTFail("finalize with a matching hash must return the cached bitmap+size")
         }
         XCTAssertEqual(sealed.size, CGSize(width: 200, height: height))
-        XCTAssertEqual(pixelBytes(of: sealed.image), pixelBytes(of: image!))
+        XCTAssertEqual(pixelBytes(of: sealed.image), pixelBytes(of: image))
 
         XCTAssertNil(store.finalize(key, expectedContentHash: 7), "a second finalize call for the same key must return nil — proves the entry is really gone, not just logically sealed")
     }
@@ -410,8 +398,8 @@ final class HotBlockRasterizerTests: XCTestCase {
         XCTAssertEqual(descriptorBefore.appearanceHash, descriptorAfter.appearanceHash, "sealed descriptor's appearanceHash must not change")
 
         let width: CGFloat = 300
-        let (heightBefore, imageBefore) = HotBlockRasterizer().append(descriptorBefore, width: width, scale: 2)
-        let (heightAfter, imageAfter) = HotBlockRasterizer().append(descriptorAfter, width: width, scale: 2)
+        let (heightBefore, imageBefore) = appendComposed(HotBlockRasterizer(), descriptorBefore, width: width, scale: 2)
+        let (heightAfter, imageAfter) = appendComposed(HotBlockRasterizer(), descriptorAfter, width: width, scale: 2)
         guard let imageBefore, let imageAfter else {
             return XCTFail("both independent rasterize calls must succeed")
         }

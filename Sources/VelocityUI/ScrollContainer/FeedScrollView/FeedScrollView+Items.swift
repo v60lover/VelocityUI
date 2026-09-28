@@ -613,8 +613,8 @@ extension FeedScrollView {
                 measure: { [self] d, w in measureTextSync(d, width: w) },
                 codeStreamDelivery: codeStreamDelivery
             ) else { return nil }
-            // No single bitmap to hand back for a code body (chunk list) -- `recordTextResult`
-            // reads `codeBodyContents` directly for this fragment's frame width instead.
+            // No single bitmap to hand back for a code body (chunk list) or hot paragraph (tiles)
+            // -- `recordTextResult` reads `codeBodyContents` for this fragment's frame width instead.
             if let content = result.codeBodyContent {
                 codeBodyContents[block.fragment.id] = content
             }
@@ -667,11 +667,10 @@ extension FeedScrollView {
             // rasterised at block.width) already match this, so it's a no-op for them. Mirrors the
             // initial-layout path, which already frames text to its measured width.
             //
-            // A code body has no single bitmap (its sealed portion is a chunk list) -- its width
+            // A code body (chunk list) or hot paragraph (tiles) has no single bitmap -- its width
             // comes straight from the already-computed chunk content instead.
             let frameWidth: CGFloat
-            if case .text(let descriptor) = block.fragment.content, case .body = descriptor.codeBlockRole,
-               let content = codeBodyContents[block.fragment.id] {
+            if result.bitmap == nil, let content = codeBodyContents[block.fragment.id] {
                 frameWidth = content.totalSize.width
             } else {
                 frameWidth = result.bitmap.map { CGFloat($0.width) / scale } ?? width

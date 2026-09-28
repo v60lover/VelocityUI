@@ -224,7 +224,9 @@ public final class RenderCell {
             default:
                 return false
             }
-            return sublayers[layerIdentity(for: fragment)]?.contents == nil
+            let identity = layerIdentity(for: fragment)
+            let hasTiles = codeChunkSublayers[identity]?.contains { $0.contents != nil } ?? false
+            return sublayers[identity]?.contents == nil && !hasTiles
         }
     }
 
@@ -425,14 +427,23 @@ public final class RenderCell {
                     continue
                 }
                 codeTailSublayers.removeValue(forKey: identity)?.removeFromSuperlayer()
-                codeChunkSublayers.removeValue(forKey: identity)?.forEach { $0.removeFromSuperlayer() }
                 codeBodyClipLayer.removeValue(forKey: identity)?.removeFromSuperlayer()
                 codeBodyContentWidth.removeValue(forKey: identity)
-                codeBodyContentByFragmentID.removeValue(forKey: fragment.id)
                 if let image = synchronousContent[fragment.id] {
+                    codeChunkSublayers.removeValue(forKey: identity)?.forEach { $0.removeFromSuperlayer() }
+                    codeBodyContentByFragmentID.removeValue(forKey: fragment.id)
                     sub.contents = image
                     appliedRasterIdentityByFragmentID[fragment.id] = ObjectIdentifier(image)
+                } else if let tiles = codeBodyContent[fragment.id] {
+                    // A hot paragraph's tiles, stacked inside this fragment's own layer so its
+                    // reveal mask still covers them; unchanged tiles keep their layer untouched.
+                    sub.contents = nil
+                    appliedRasterIdentityByFragmentID.removeValue(forKey: fragment.id)
+                    codeBodyContentByFragmentID[fragment.id] = tiles
+                    reconcileChunkLayers(identity: identity, chunks: tiles.chunks, into: sub, origin: .zero)
                 } else if contentUpdatePolicy == .authoritative {
+                    codeChunkSublayers.removeValue(forKey: identity)?.forEach { $0.removeFromSuperlayer() }
+                    codeBodyContentByFragmentID.removeValue(forKey: fragment.id)
                     sub.contents = nil
                     appliedRasterIdentityByFragmentID.removeValue(forKey: fragment.id)
                 }
@@ -595,7 +606,7 @@ public final class RenderCell {
         let hasPaintedText = fragments.contains { fragment in
             if case .text(let descriptor) = fragment.content {
                 if case .body = descriptor.codeBlockRole { return codeBodyContent[fragment.id] != nil }
-                return synchronousContent[fragment.id] != nil
+                return synchronousContent[fragment.id] != nil || codeBodyContent[fragment.id] != nil
             }
             return false
         }

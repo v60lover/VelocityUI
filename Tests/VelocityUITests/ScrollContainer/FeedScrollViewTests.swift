@@ -345,6 +345,8 @@ final class FeedScrollViewTests: XCTestCase {
 
     /// Verifies the full pipeline: item with image URL → cell mount → pipeline measures →
     /// media fetch Task → applyContent → contentLayer.opacity == 1.
+    // KNOWN FAILURE (2026-09-28): fails on device on clean HEAD 925d597 too — the test image
+    // never loads (log: "CGImageSourceCreateThumbnailAtIndex failed"). Research later.
     func testImageContentArrivesAfterMount() async throws {
         let url = try writeTempJPEG(width: 60, height: 60)
         defer { try? FileManager.default.removeItem(at: url) }
@@ -418,6 +420,8 @@ final class FeedScrollViewTests: XCTestCase {
     /// workingRange.invalidateAll() fires but knownHeights[A.id] survives, so A's new
     /// index (1) is not in estimatedIndices. Without the union fix, refineKnownFrames
     /// skips index 1 entirely and A's cell stays at opacity 0 indefinitely.
+    // KNOWN FAILURE (2026-09-28): fails on device on clean HEAD 925d597 too — the test image
+    // never loads (log: "CGImageSourceCreateThumbnailAtIndex failed"). Research later.
     func testPrependWithWRInvalidationDrainsKnownHeightPendingIndex() async throws {
         let url = try writeTempJPEG(width: 60, height: 60)
         defer { try? FileManager.default.removeItem(at: url) }
@@ -633,6 +637,8 @@ final class FeedScrollViewTests: XCTestCase {
     /// preserves sublayers/opacity) → `prepareForReuse(for: sameID)` sees `isSameItem=true` and
     /// skips the opacity reset → `applyLayout([])` (WR miss) prunes sublayers inside contentLayer
     /// but never touches `contentLayer.opacity`.
+    // KNOWN FAILURE (2026-09-28): fails on device on clean HEAD 925d597 too — the test image
+    // never loads (log: "CGImageSourceCreateThumbnailAtIndex failed"). Research later.
     func testSameItemRemountPreservesContentsUntilNewImageArrives() async throws {
         let url1 = try writeTempJPEG(width: 60, height: 60)
         let url2 = try writeTempJPEG(width: 90, height: 90)
@@ -721,6 +727,8 @@ final class FeedScrollViewTests: XCTestCase {
     }
     // MARK: - 14. Media change preserves cell identity (no recycle on .media URL swap)
 
+    // KNOWN FAILURE (2026-09-28): fails on device on clean HEAD 925d597 too — the test image
+    // never loads (log: "CGImageSourceCreateThumbnailAtIndex failed"). Research later.
     func testMediaChangeDoesNotRecycleVisibleCell() async throws {
         let url1 = try writeTempJPEG(width: 60, height: 60)
         let url2 = try writeTempJPEG(width: 60, height: 60)
@@ -844,6 +852,8 @@ final class FeedScrollViewTests: XCTestCase {
 
     // MARK: - 15. Appearance change preserves cell identity (no recycle on .appearance)
 
+    // KNOWN FAILURE (2026-09-28): fails on device on clean HEAD 925d597 too — the test image
+    // never loads (log: "CGImageSourceCreateThumbnailAtIndex failed"). Research later.
     func testAppearanceChangeDoesNotRecycleVisibleCell() async throws {
         let url = try writeTempJPEG(width: 60, height: 60)
         defer { try? FileManager.default.removeItem(at: url) }
@@ -1398,6 +1408,8 @@ final class FeedScrollViewTests: XCTestCase {
     ///
     /// Also asserts `_debugApplyContentCount == 0` (applyContent bypassed) and
     /// `placeholderLayer.opacity == 0` (full-coverage sync map reveals contentLayer inline).
+    // KNOWN FAILURE (2026-09-28): fails on device on clean HEAD 925d597 too — the test image
+    // never loads (log: "CGImageSourceCreateThumbnailAtIndex failed"). Research later.
     func testSyncPaintSetsContentsWithinRefineKnownFrames() async throws {
         let url = try writeTempJPEG(width: 60, height: 60)
         defer { try? FileManager.default.removeItem(at: url) }
@@ -1705,6 +1717,8 @@ final class FeedScrollViewTests: XCTestCase {
     /// delivery — carrying the correct `ContentTransitionKind` for both physics-fallback paths:
     /// a cell with no placeholder data (gray-tint path) and a cell with a valid BlurHash
     /// (decode-guaranteed thumbnail-placeholder path).
+    // KNOWN FAILURE (2026-09-28): fails on device on clean HEAD 925d597 too — the test image
+    // never loads (log: "CGImageSourceCreateThumbnailAtIndex failed"). Research later.
     func testContentDeliveryObserverFiresWithCorrectTransitionKind() async throws {
         let grayURL = try writeTempJPEG(width: 60, height: 60)
         let thumbnailURL = try writeTempJPEG(width: 60, height: 60)

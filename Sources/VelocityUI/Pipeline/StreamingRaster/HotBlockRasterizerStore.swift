@@ -20,24 +20,32 @@ public final class HotBlockRasterizerStore {
     public init() {}
 
     /// Appends `descriptor`'s current content to the hot rasterizer owned by `key`,
-    /// creating one on first call for that key. `formulaCache`/`fontProvider` should be
+    /// creating one on first call for that key. Returns the block's pixels as tiles
+    /// (`HotBlockRasterizer.content`). `formulaCache`/`fontProvider` should be
     /// `RenderEnvironment.formulaCache`/`.mathFontProvider` — same instances the sealed path
     /// uses — so hot and sealed inline-math renders agree.
     func append(
         _ descriptor: TextDescriptor, width: CGFloat, scale: CGFloat, contentHash: Int, for key: BlockKey,
         formulaCache: FormulaCache? = nil, fontProvider: KaTeXFontProvider? = nil,
         observer: RasterDiagnosticsObserver? = nil
-    ) -> (height: CGFloat, image: CGImage?) {
+    ) -> (height: CGFloat, content: CodeBodyLayerContent?) {
         let rasterizer = entries[key]?.rasterizer ?? HotBlockRasterizer()
         let result = rasterizer.append(descriptor, width: width, scale: scale, formulaCache: formulaCache, fontProvider: fontProvider)
         entries[key] = Entry(rasterizer: rasterizer, contentHash: contentHash)
-        if let observer, let image = result.image {
+        if let observer, result.content != nil, rasterizer.canvasPixelWidth > 0 {
             observer.emit(.rasterWork(
-                key: key, kind: .text, pixelWidth: image.width, pixelHeight: image.height,
-                copiedPixelArea: rasterizer.lastCopiedPixelArea
+                key: key, kind: .text, pixelWidth: rasterizer.canvasPixelWidth,
+                pixelHeight: rasterizer.lastRedrawnPixelArea / rasterizer.canvasPixelWidth,
+                copiedPixelArea: 0
             ))
         }
         return result
+    }
+
+    /// The live tiles for `key`, or `nil` when it has no hot rasterizer — lets a remount paint
+    /// the hot block without another append.
+    func content(for key: BlockKey) -> CodeBodyLayerContent? {
+        entries[key]?.rasterizer.content
     }
 
     /// Seals `key`'s hot rasterizer: always removes the entry. Returns the final bitmap
@@ -51,7 +59,7 @@ public final class HotBlockRasterizerStore {
     }
 
     /// Catches the live hot rasterizer for `key` up to `descriptor`'s current content,
-    /// then seals it — an incremental blit instead of a full `freeze()` re-measure.
+    /// then seals it — an incremental tile append instead of a full `freeze()` re-measure.
     /// Returns `nil` without appending when `key` has no live entry. `formulaCache`/
     /// `fontProvider` forward to the catch-up `append`, same DI contract as above.
     func catchUpAndFinalize(
