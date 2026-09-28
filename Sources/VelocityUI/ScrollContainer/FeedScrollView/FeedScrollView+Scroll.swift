@@ -373,6 +373,11 @@ extension FeedScrollView {
         guard _repairTask == nil, !_pendingRasterRepairIndices.isEmpty else { return }
 
         let indices = _pendingRasterRepairIndices
+        var fragmentIDsByIndex: [Int: Set<Int>] = [:]
+        for index in indices {
+            guard let entry = workingRange.entry(at: index) else { continue }
+            fragmentIDsByIndex[index] = Set(demandedRasterFragments(entry.fragments, at: index).map(\.id))
+        }
         let capturedTables = tables
         let capturedWidth = measureWidth(for: bounds.width)
         let capturedScale = max(1, traitCollection.displayScale)
@@ -395,7 +400,8 @@ extension FeedScrollView {
                 workingRange: workingRange,
                 tables: capturedTables,
                 availableWidth: capturedWidth,
-                scale: capturedScale
+                scale: capturedScale,
+                fragmentIDsByIndex: fragmentIDsByIndex
             )
             guard let self else { return }
             if let observer, let candidateKeys {
@@ -422,7 +428,7 @@ extension FeedScrollView {
             guard index < tables.count, let entry = workingRange.entry(at: index) else { return [] }
             let table = tables[index]
             let ordinals = table.leafOrdinals()
-            return entry.fragments.compactMap { fragment in
+            return demandedRasterFragments(entry.fragments, at: index).compactMap { fragment in
                 switch fragment.content {
                 case .text(let descriptor):
                     guard case .none = descriptor.codeBlockRole else { return nil }

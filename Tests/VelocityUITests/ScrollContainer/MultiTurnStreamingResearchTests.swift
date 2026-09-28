@@ -1,6 +1,7 @@
 #if canImport(UIKit)
 import XCTest
 import UIKit
+import os
 @testable import VelocityUI
 
 /// Multi-turn retention witnesses and text geometry regression tests.
@@ -78,31 +79,173 @@ final class MultiTurnStreamingResearchTests: XCTestCase {
         XCTAssertFalse(result.missingRaster, "Diagnostic witness: an evicted body is not reported as missing")
     }
 
-    func testAddingSecondAnswerCachesWholePreviousTextAnswer() async throws {
-        let environment = RenderEnvironment()
+    func testAppendingAnswersPreservesOldGeometryWithoutColdRasterWork() async throws {
+        let events = OSAllocatedUnfairLock<[RasterDiagnosticsEvent]>(initialState: [])
+        let observer = RasterDiagnosticsObserver { event in
+            events.withLock { $0.append(event) }
+        }
+        let environment = RenderEnvironment(rasterDiagnosticsObserver: observer)
         let first = StreamingMarkdownController()
         let second = StreamingMarkdownController()
+        let third = StreamingMarkdownController()
         let feed = FeedScrollView<Message>(environment: environment, frame: CGRect(x: 0, y: 0, width: 390, height: 844))
-        feed.cellBuilder = { message in (message.id == 1 ? first : second).documentNode() }
+        feed.cellBuilder = { message in
+            switch message.id {
+            case 1: first.documentNode()
+            case 2: second.documentNode()
+            default: third.documentNode()
+            }
+        }
         first.append("First paragraph")
         feed.items = [Message(id: 1, revision: 0)]
         await settle(feed)
-        for index in 1...35 {
-            first.append("\n\nParagraph \(index): " + String(repeating: "text without external images. ", count: 12))
-            feed.items = [Message(id: 1, revision: index)]
+        for revision in 1...35 {
+            first.append("\n\nParagraph \(revision): " + String(repeating: "text without external images. ", count: 12))
+            feed.items = [Message(id: 1, revision: revision)]
             feed.layoutSubviews()
         }
+        await settle(feed)
+        await feed.pipeline.waitForCurrentPrefetch()
+        let originalFrame = try XCTUnwrap(feed._debugResolvedFrame(at: 0))
+        let originalFragments = feed._debugFragments(at: 0)
+        XCTAssertGreaterThan(originalFragments.count, 30)
         let previousKey = CacheKey(layoutHash: feed.tables[0].layoutHash, width: 390)
-        let before = environment.layoutCache.cachedEntry(for: previousKey)?.artifacts.count ?? 0
+        events.withLock { $0.removeAll() }
+
         second.append("Second answer")
         feed.items = [Message(id: 1, revision: 35), Message(id: 2, revision: 0)]
         await settle(feed)
+        third.append("Third answer")
+        feed.items.append(Message(id: 3, revision: 0))
+        await settle(feed)
+
         let currentKey = CacheKey(layoutHash: feed.tables[0].layoutHash, width: 390)
-        let artifacts = try XCTUnwrap(environment.layoutCache.cachedEntry(for: currentKey)?.artifacts)
-        let bytes = artifacts.reduce(0) { $0 + $1.image.bytesPerRow * $1.image.height }
-        print("MULTITURN_TRANSITION beforeArtifacts=\(before) afterArtifacts=\(artifacts.count) retainedBytes=\(bytes) viewportHeight=844")
-        XCTAssertEqual(before, 0)
-        XCTAssertGreaterThan(artifacts.count, 30)
+        let afterArtifacts = environment.layoutCache.cachedEntry(for: currentKey)?.artifacts.count ?? 0
+        let appendEvents = events.withLock { $0 }
+        let oldLayoutResolutions = appendEvents.compactMap { event -> Bool? in
+            guard case .layoutResolved(index: 0, recomputed: let recomputed) = event else { return nil }
+            return recomputed
+        }
+        let oldRasterWork = appendEvents.contains { event in
+            switch event {
+            case .rasterWork(let key, _, _, _, _), .measureCalls(let key, _, _), .rasterMiss(let key, _, _, _):
+                return key.itemID == AnyHashable(1)
+            default:
+                return false
+            }
+        }
+
+        XCTAssertEqual(feed._debugResolvedFrame(at: 0), originalFrame,
+            "Appending later messages must keep the old answer's committed frame")
+        XCTAssertEqual(feed._debugFragments(at: 0).map(\.frame), originalFragments.map(\.frame),
+            "Appending later messages must keep every old paragraph frame")
+        XCTAssertTrue(oldLayoutResolutions.isEmpty,
+            "An unchanged old answer must not be submitted for cold layout resolution")
+        XCTAssertFalse(oldRasterWork,
+            "Appending later answers must not cold-measure or rerasterize the old answer")
+        XCTAssertLessThan(afterArtifacts, 5,
+            "The old answer must not acquire a full set of cached raster artifacts")
+        XCTAssertEqual(previousKey, currentKey)
+        print("MULTITURN_APPEND oldParagraphs=\(originalFragments.count) cachedArtifacts=\(afterArtifacts) oldLayoutEvents=\(oldLayoutResolutions.count) oldRasterWork=\(oldRasterWork)")
+        await drainFeedWork(feed)
+    }
+
+    func testReturningToOldAnswerRepairsOnlyViewportDemandAfterEviction() async throws {
+        let events = OSAllocatedUnfairLock<[RasterDiagnosticsEvent]>(initialState: [])
+        let observer = RasterDiagnosticsObserver { event in
+            events.withLock { $0.append(event) }
+        }
+        let environment = RenderEnvironment(rasterDiagnosticsObserver: observer)
+        let feed = FeedScrollView<Message>(environment: environment, frame: CGRect(x: 0, y: 0, width: 390, height: 240))
+        feed.cellBuilder = { message in
+            if message.id == 1 {
+                VStackNode {
+                    for paragraph in 0..<36 {
+                        TextNode("Paragraph \(paragraph): " + String(repeating: "stable text content. ", count: 8))
+                    }
+                }
+            } else {
+                TextNode("Answer \(message.id)")
+            }
+        }
+        feed.items = (1...3).map { Message(id: $0, revision: 0) }
+        await settle(feed)
+
+        let oldFrame = try XCTUnwrap(feed._debugResolvedFrame(at: 0))
+        let oldFragments = feed._debugFragments(at: 0)
+        XCTAssertGreaterThan(oldFragments.count, 30)
+        let table = feed.tables[0]
+        let ordinals = table.leafOrdinals()
+        let oldKeys = Set(oldFragments.map {
+            canonicalBlockKey(
+                boxedItemID: table.itemID, fragment: $0,
+                logicalOrdinal: ordinals[$0.id] ?? $0.id
+            )
+        })
+        let oldRasterBytes = oldKeys.reduce(into: 0) { total, key in
+            if let image = environment.visibleBlockStore.bitmap(for: key)
+                ?? environment.frozenBitmapStore.bitmap(for: key) {
+                total += image.bytesPerRow * image.height
+            }
+        }
+
+        let finalFrame = try XCTUnwrap(feed._debugResolvedFrame(at: 2))
+        feed.contentOffset = CGPoint(
+            x: 0,
+            y: max(oldFrame.maxY + 1, finalFrame.maxY - feed.bounds.height)
+        )
+        feed.layoutSubviews()
+        await feed.pipeline.waitForCurrentPrefetch()
+        XCTAssertLessThan(oldFrame.maxY, feed.contentOffset.y,
+            "The old answer must be outside viewport demand before eviction")
+        environment.visibleBlockStore.evict(oldKeys)
+        environment.frozenBitmapStore.evict(oldKeys)
+        XCTAssertTrue(oldKeys.allSatisfy {
+            environment.visibleBlockStore.bitmap(for: $0) == nil
+                && environment.frozenBitmapStore.bitmap(for: $0) == nil
+        }, "Precondition: old paragraph pixels must be absent from both bitmap stores")
+
+        events.withLock { $0.removeAll() }
+        feed.contentOffset = .zero
+        feed.layoutSubviews()
+        await waitForHeading(feed)
+        if let repair = feed._repairTask { await repair.value }
+        await feed.pipeline.waitForCurrentPrefetch()
+        feed.layoutSubviews()
+
+        let demand = CGRect(x: 0, y: -feed.bounds.height, width: feed.bounds.width, height: feed.bounds.height * 3)
+        let demandedKeys = Set(oldFragments.filter { $0.frame.intersects(demand) }.map {
+            canonicalBlockKey(
+                boxedItemID: table.itemID, fragment: $0,
+                logicalOrdinal: ordinals[$0.id] ?? $0.id
+            )
+        })
+        let repairKeys = events.withLock { recorded in
+            recorded.reduce(into: Set<BlockKey>()) { keys, event in
+                switch event {
+                case .repairStarted(_, let candidates), .repairFinished(_, let candidates, _, _):
+                    keys.formUnion(candidates.filter { $0.itemID == AnyHashable(1) })
+                default:
+                    break
+                }
+            }
+        }
+        let restoredKeys = Set(oldKeys.filter {
+            environment.frozenBitmapStore.bitmap(for: $0) != nil
+                || environment.visibleBlockStore.bitmap(for: $0) != nil
+        })
+
+        XCTAssertEqual(feed._debugResolvedFrame(at: 0), oldFrame,
+            "Returning to the old answer must reuse its committed geometry")
+        XCTAssertFalse(repairKeys.isEmpty, "Evicted visible paragraphs must request raster repair")
+        XCTAssertTrue(repairKeys.isSubset(of: demandedKeys),
+            "Repair candidates for the old answer must stay inside the one-screen prefetch demand")
+        XCTAssertFalse(restoredKeys.isEmpty, "At least the returned viewport's missing paragraphs must be restored")
+        XCTAssertTrue(restoredKeys.isSubset(of: demandedKeys),
+            "Raster repair must not restore offscreen paragraphs outside viewport demand")
+        XCTAssertNotNil(feed._debugPaintedBitmaps(at: 0)[oldFragments[0].id],
+            "The returned answer must paint its first paragraph from repaired pixels")
+        print("MULTITURN_RETURN oldRasterBytes=\(oldRasterBytes) evictedKeys=\(oldKeys.count) repairKeys=\(repairKeys.count) restoredKeys=\(restoredKeys.count) demandedKeys=\(demandedKeys.count)")
         await drainFeedWork(feed)
     }
 

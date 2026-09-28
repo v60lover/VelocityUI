@@ -114,6 +114,7 @@ public final class FeedScrollView<Item: Identifiable & Sendable>: UIScrollView, 
     /// NodeTables in display order. Parallel to `items`.
     var tables: [NodeTable] = []
     var documentRevisions: [Item.ID: UInt64] = [:]
+    var documentTableIdentities: [Item.ID: (node: RetainedDocumentNode, layoutHash: Int, appearanceHash: Int)] = [:]
     var documentChangeStarts: [Item.ID: Int] = [:]
     var forceTableRebuild = false
     /// Absolute frames in scroll-content coordinates. Parallel to `items`.
@@ -395,6 +396,7 @@ public final class FeedScrollView<Item: Identifiable & Sendable>: UIScrollView, 
         // so clear the cache to force every item back through flatten() at the new category.
         tableCache.removeAll(keepingCapacity: true)
         documentRevisions.removeAll(keepingCapacity: true)
+        documentTableIdentities.removeAll(keepingCapacity: true)
         environment.streamingDeliveryCoordinator.resetRevisions()
         forceTableRebuild = true
         itemsDidChange(from: items)

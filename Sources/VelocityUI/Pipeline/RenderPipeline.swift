@@ -439,6 +439,20 @@ public actor RenderPipeline {
         availableWidth: CGFloat,
         scale: CGFloat
     ) async {
+        await repairArtifacts(
+            indices: indices, workingRange: workingRange, tables: tables,
+            availableWidth: availableWidth, scale: scale, fragmentIDsByIndex: nil
+        )
+    }
+
+    func repairArtifacts(
+        indices: Set<Int>,
+        workingRange: WorkingRange,
+        tables: [NodeTable],
+        availableWidth: CGFloat,
+        scale: CGFloat,
+        fragmentIDsByIndex: [Int: Set<Int>]?
+    ) async {
         let toRepair = indices.subtracting(inFlightRepairIndices)
         guard !toRepair.isEmpty else { return }
         inFlightRepairIndices.formUnion(toRepair)
@@ -481,17 +495,25 @@ public actor RenderPipeline {
 
                     guard !Task.isCancelled else { return }
 
+                    let demanded: [Fragment]
+                    if let fragmentIDsByIndex {
+                        let ids = fragmentIDsByIndex[index] ?? []
+                        demanded = fragments.filter { ids.contains($0.id) }
+                    } else {
+                        demanded = fragments
+                    }
+
                     let (textArtifacts, _) = rasterizeTextArtifacts(
-                        table: table, fragments: fragments, layoutWidth: availableWidth, scale: scale,
+                        table: table, fragments: demanded, layoutWidth: availableWidth, scale: scale,
                         highlightRegistry: registry, themeSnapshot: themeSnapshot,
                         reusableFrom: bitmapStore, formulaCache: formulaCache, fontProvider: fontProvider
                     )
                     let tableArtifacts = rasterizeTableArtifacts(
-                        table: table, fragments: fragments, scale: scale,
+                        table: table, fragments: demanded, scale: scale,
                         formulaCache: formulaCache, fontProvider: fontProvider
                     )
                     let mathArtifacts = rasterizeMathArtifacts(
-                        table: table, fragments: fragments, scale: scale,
+                        table: table, fragments: demanded, scale: scale,
                         formulaCache: formulaCache, fontProvider: fontProvider
                     )
                     guard !Task.isCancelled else { return }

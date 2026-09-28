@@ -95,12 +95,14 @@ final class MediaDispatcher {
     /// an async repair for this signal (VelocityUI-8otc.6.3); this method itself stays a pure,
     /// synchronous lookup — no rasterization, no `await`.
     func buildSyncMap(
-        for fragments: [Fragment], table: NodeTable, ordinals: [Int: Int], scale: CGFloat
+        for fragments: [Fragment], table: NodeTable, ordinals: [Int: Int], scale: CGFloat,
+        viewport: CGRect? = nil
     ) -> (map: [Int: CGImage], missingRaster: Bool) {
         var map: [Int: CGImage] = [:]
         var missingRaster = false
         let itemID = table.itemID
         for fragment in fragments {
+            if let viewport, !fragment.frame.intersects(viewport) { continue }
             switch fragment.content {
             case .image(let descriptor):
                 guard let url = descriptor.url else { continue }

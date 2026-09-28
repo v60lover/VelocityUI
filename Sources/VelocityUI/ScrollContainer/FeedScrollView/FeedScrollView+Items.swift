@@ -20,7 +20,7 @@ extension FeedScrollView {
         let nextSnapshot = LayoutSnapshot(tables: nextTables)
         let changeSet = differ.diff(prev: snapshot, next: nextSnapshot)
 
-        guard changeSet.hasChanges else {
+        guard changeSet.hasChanges || changeSet.survived.contains(where: { $0.prevIdx != $0.nextIdx }) else {
             snapshot = nextSnapshot
             tables = nextTables
             return
@@ -32,6 +32,7 @@ extension FeedScrollView {
         commitSnapshot(nextSnapshot, nextTables: nextTables, oldFrames: oldFrames, survivors: survivors)
 
         if plan.canDeferInvalidation,
+           changeSet.added.isEmpty,
            changeSet.layoutChanged.allSatisfy({ visibleCells[$0.prevIdx] == nil }),
            changeSet.survived.allSatisfy({ $0.prevIdx == $0.nextIdx }),
            changeSet.appearanceChanged.isEmpty, changeSet.mediaChanged.isEmpty {
@@ -82,7 +83,16 @@ extension FeedScrollView {
                 let root = builder(item)
                 if let document = unwrapTransparentModifiers(root) as? RetainedDocumentNode {
                     let previousRevision = documentRevisions[item.id]
-                    if let previousTable, let previousRevision, document.revision > previousRevision,
+                    let identity = documentTableIdentities[item.id]
+                    if !forceTableRebuild, let previousTable,
+                       identity?.node.documentID == document.documentID,
+                       identity?.layoutHash == root.layoutHash,
+                       identity?.appearanceHash == root.appearanceHash {
+                        nextTables.append(previousTable)
+                    } else if !forceTableRebuild, let previousTable, let previousRevision,
+                       identity?.node.documentID == document.documentID,
+                       identity?.node.alignment == document.alignment, identity?.node.spacing == document.spacing,
+                       document.revision > previousRevision,
                        let suffix = document.changedSuffix(since: previousRevision),
                        let patched = previousTable.replacingStreamingSuffix(
                            revision: document.revision, startBlock: suffix.startBlock, blocks: suffix.blocks,
@@ -94,17 +104,21 @@ extension FeedScrollView {
                         nextTables.append(flatten(root, itemID: item.id, contentSizeCategory: contentSizeCategory))
                     }
                     documentRevisions[item.id] = document.revision
+                    documentTableIdentities[item.id] = (document, root.layoutHash, root.appearanceHash)
                     environment.streamingDeliveryCoordinator.noteDocumentRevision(
                         itemID: item.id, revision: document.revision
                     )
                     continue
                 }
+                documentTableIdentities.removeValue(forKey: item.id)
+                documentRevisions.removeValue(forKey: item.id)
                 nextTables.append(flatten(root, itemID: item.id, contentSizeCategory: contentSizeCategory))
             }
         }
         if !documentRevisions.isEmpty {
             let activeIDs = Set(items.lazy.map(\.id))
             documentRevisions = documentRevisions.filter { activeIDs.contains($0.key) }
+            documentTableIdentities = documentTableIdentities.filter { activeIDs.contains($0.key) }
         }
         return nextTables
     }
@@ -141,6 +155,7 @@ extension FeedScrollView {
         let survivors: [(prevIdx: Int, nextIdx: Int)]
         let needsFullInvalidation: Bool
         let canDeferInvalidation: Bool
+        let preservesAppendSlots: Bool
         let blockDiffInputs: [Int: (previousTable: NodeTable, newTable: NodeTable, previousFragments: [Fragment])]
     }
 
@@ -149,22 +164,19 @@ extension FeedScrollView {
     private func decideInvalidation(
         changeSet: ChangeSet, survivors: [(prevIdx: Int, nextIdx: Int)]
     ) -> DiffPlan {
-        // Invalidate WorkingRange when any layout-impacting change exists.
+        let indicesUnchanged = survivors.allSatisfy { $0.prevIdx == $0.nextIdx }
+        let preservesAppendSlots = !changeSet.added.isEmpty && changeSet.removed.isEmpty
+            && changeSet.appearanceChanged.isEmpty && changeSet.mediaChanged.isEmpty
+            && indicesUnchanged && changeSet.added.allSatisfy { $0.nextIdx >= tables.count }
         let needsFullInvalidation = !changeSet.layoutChanged.isEmpty ||
                                     !changeSet.removed.isEmpty ||
-                                    !changeSet.added.isEmpty
+                                    !changeSet.added.isEmpty || !indicesUnchanged
 
-        // VelocityUI-socg C4: a pure streaming update (every layoutChanged entry is a same-position,
-        // currently-visible survivor — no add/remove) is a candidate to SKIP full-window invalidation
-        // and patch WorkingRange directly for the block-diff-resolved indices instead (post-loop
-        // commit below). This only checks eligibility — the fast path is taken only if every
-        // layoutChanged entry's block diff actually succeeds, decided after the loop. Off-screen
-        // layoutChanged entries are excluded here because applyInPlaceBlockDiff only runs for visible
-        // cells below — an off-screen entry would never get patched and would go stale forever.
+        // Stable indices let block diff patch visible edits without dropping unchanged geometry.
+        // Offscreen edits are invalidated individually because they cannot use the visible-cell diff.
         let canDeferInvalidation = needsFullInvalidation
-            && changeSet.removed.isEmpty && changeSet.added.isEmpty
-            && !changeSet.layoutChanged.isEmpty
-            && changeSet.layoutChanged.allSatisfy { $0.prevIdx == $0.nextIdx }
+            && changeSet.removed.isEmpty && indicesUnchanged
+            && (preservesAppendSlots || (changeSet.added.isEmpty && !changeSet.layoutChanged.isEmpty))
 
         // Capture per-block diff inputs for every layout-changed survivor BEFORE
         // workingRange.invalidateAll() wipes the ring buffer — the old fragments are only
@@ -191,6 +203,8 @@ extension FeedScrollView {
                 for e in changeSet.layoutChanged where visibleCells[e.prevIdx] == nil {
                     workingRange.invalidate(at: e.prevIdx)
                 }
+                // New slots need a fresh batch even if the warm range did not move.
+                if preservesAppendSlots { _pendingPipelineInvalidation = true }
             } else {
                 workingRange.invalidateAll()
                 _pendingPipelineInvalidation = true
@@ -201,6 +215,7 @@ extension FeedScrollView {
             survivors: survivors,
             needsFullInvalidation: needsFullInvalidation,
             canDeferInvalidation: canDeferInvalidation,
+            preservesAppendSlots: preservesAppendSlots,
             blockDiffInputs: blockDiffInputs
         )
     }
@@ -363,9 +378,13 @@ extension FeedScrollView {
                 for (nextIdx, commit) in blockDiffWorkingRangeCommits {
                     workingRange.commit(commit.layout, commit.fragments, at: nextIdx)
                 }
-                tookInPlaceFastPath = true
+                tookInPlaceFastPath = !plan.preservesAppendSlots
             } else {
-                workingRange.invalidateAll()
+                if plan.preservesAppendSlots {
+                    for entry in changeSet.layoutChanged { workingRange.invalidate(at: entry.nextIdx) }
+                } else {
+                    workingRange.invalidateAll()
+                }
                 _pendingPipelineInvalidation = true
             }
         }

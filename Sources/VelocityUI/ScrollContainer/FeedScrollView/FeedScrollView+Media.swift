@@ -35,16 +35,24 @@ extension FeedScrollView {
     /// `_pendingRasterRepairIndices` set so `requestRasterRepairIfNeeded()` can schedule an async
     /// repair. Purely a Set insert — no rasterization, no `await`, on this synchronous call path.
     func buildSyncMap(for fragments: [Fragment], table: NodeTable, ordinals: [Int: Int], index: Int) -> [Int: CGImage] {
+        guard resolvedFrames.indices.contains(index) else { return [:] }
         let result = mediaDispatcher.buildSyncMap(
             for: fragments,
             table: table,
             ordinals: ordinals,
-            scale: max(1, traitCollection.displayScale)
+            scale: max(1, traitCollection.displayScale),
+            viewport: blockViewport(for: resolvedFrames[index])
         )
         if result.missingRaster {
             _pendingRasterRepairIndices.insert(index)
         }
         return result.map
+    }
+
+    func demandedRasterFragments(_ fragments: [Fragment], at index: Int) -> [Fragment] {
+        guard resolvedFrames.indices.contains(index) else { return [] }
+        let viewport = blockViewport(for: resolvedFrames[index])
+        return fragments.filter { $0.frame.intersects(viewport) }
     }
 
     func reportMissingRasterLayers(
