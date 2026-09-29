@@ -32,6 +32,15 @@ packages:
   Rill:
     url: https://github.com/joydle/rill.git
     from: 1.0.0
+  SwiftStreamingMarkdown:
+    url: https://github.com/microsoft/SwiftStreamingMarkdown
+    branch: main
+  MarkdownDisplayView:
+    url: https://github.com/zjc19891106/MarkdownDisplayView.git
+    from: 2.1.1
+  MarkdownView:
+    url: https://github.com/SteinX/MarkdownView
+    exactVersion: 1.0.0
   Texture:
     path: Vendor/Texture
   VelocityUI:
@@ -50,6 +59,12 @@ targets:
         product: NukeUI
       - package: Rill
         product: RillUI
+      - package: SwiftStreamingMarkdown
+        product: SwiftStreamingMarkdown
+      - package: MarkdownDisplayView
+        product: MarkdownDisplayView
+      - package: MarkdownView
+        product: STXMarkdownView
       - package: Texture
         product: AsyncDisplayKit
       - package: VelocityUI

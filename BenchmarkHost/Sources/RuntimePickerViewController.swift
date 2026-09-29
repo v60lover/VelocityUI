@@ -36,7 +36,10 @@ final class RuntimePickerViewController: UITableViewController {
     private static let largeStressCodeRowTitle = "VelocityUI — Streaming Text (large stress — code)"
     private static let fullStressVelocityRowTitle = "VelocityUI — Full stream stress"
     private static let fullStressRillRowTitle = "Rill — Full stream stress"
-    private static let streamRowCount = 7
+    private static let swiftStreamingMarkdownRowTitle = "SwiftStreamingMarkdown — Full stream stress"
+    private static let markdownDisplayViewRowTitle = "MarkdownDisplayView — Full stream stress"
+    private static let stxMarkdownViewRowTitle = "STXMarkdownView — Full stream stress"
+    private static let streamRowCount = 10
     private static let streamRowSubtitles = [
         "Canned transcript, auto-plays",
         "Same, with scroll-gated update deferral",
@@ -45,8 +48,11 @@ final class RuntimePickerViewController: UITableViewController {
         "One 3000-line code fence",
         "All StreamStressDataset turns, 40 tokens/s by default",
         "Same turns and token cadence as VelocityUI",
+        "Same turns and cadence, SwiftUI snapshots",
+        "Same turns and cadence, UIKit + TextKit 2",
+        "Same turns and cadence, UIKit + TextKit 1",
     ]
-    private static let streamRowIcons = ["text.append", "hand.draw", "bolt.fill", "chart.bar.doc.horizontal", "curlybraces", "text.book.closed", "text.book.closed"]
+    private static let streamRowIcons = ["text.append", "hand.draw", "bolt.fill", "chart.bar.doc.horizontal", "curlybraces", "text.book.closed", "text.book.closed", "text.book.closed", "text.book.closed", "text.book.closed"]
 
     /// VelocityUI-0c5's `.grid(columns:spacing:)` DSL — same shape as the `Scenarios` section
     /// above (live-only, not part of the `runtimes` matrix `makeRuntimeVC` drives generically):
@@ -110,6 +116,8 @@ final class RuntimePickerViewController: UITableViewController {
                 Self.streamRowTitle, Self.streamDeferralRowTitle, Self.liveLLMRowTitle,
                 Self.largeStressTextRowTitle, Self.largeStressCodeRowTitle,
                 Self.fullStressVelocityRowTitle, Self.fullStressRillRowTitle,
+                Self.swiftStreamingMarkdownRowTitle, Self.markdownDisplayViewRowTitle,
+                Self.stxMarkdownViewRowTitle,
             ][row]
             content.secondaryText = Self.streamRowSubtitles[row]
             content.image = UIImage(systemName: Self.streamRowIcons[row])
@@ -133,9 +141,16 @@ final class RuntimePickerViewController: UITableViewController {
         case 1 where indexPath.row == 2:
             let vc = LiveLLMViewController()
             navigationController?.pushViewController(vc, animated: true)
-        case 1 where indexPath.row == 6:
-            let vc = RillStreamBenchmarkViewController(
+        case 1 where indexPath.row >= 6:
+            let backends: [() -> any MarkdownStreamBackend] = [
+                { RillStreamBackend() },
+                { SwiftStreamingMarkdownBackend() },
+                { MarkdownDisplayViewBackend() },
+                { STXMarkdownViewBackend() },
+            ]
+            let vc = MarkdownStreamBenchmarkViewController(
                 harness: harness,
+                backend: backends[indexPath.row - 6](),
                 turns: StreamStressDataset.turns(),
                 tokensPerSecond: LaunchArguments().streamTokensPerSecond
             )
