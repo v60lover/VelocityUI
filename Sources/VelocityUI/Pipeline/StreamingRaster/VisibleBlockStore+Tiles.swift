@@ -24,12 +24,17 @@ extension VisibleBlockStore {
             return moved
         }
         for (key, entry) in leaving {
-            cache.store(entry.bitmap, size: entry.size, cost: entry.cost, for: key, codeBodyIdentity: nil)
+            cache.store(entry.bitmap, size: entry.size, cost: entry.cost, for: key, codeBodyIdentity: entry.codeBodyIdentity)
         }
     }
 
     /// Tile keys resident for `block`, ascending.
     func residentTileIndices(of block: BlockKey) -> [Int] {
         state.withLock { ($0.tilesByBlock[block] ?? []).sorted() }
+    }
+
+    /// Point size of any resident tile of `block`, else `nil`.
+    func anyTileSize(of block: BlockKey) -> CGSize? {
+        state.withLock { st in st.tilesByBlock[block]?.first.flatMap { st.entries[block.tile($0)]?.size } }
     }
 }

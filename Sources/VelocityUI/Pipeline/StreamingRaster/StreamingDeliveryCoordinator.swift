@@ -3,6 +3,9 @@
 #if canImport(UIKit)
 import UIKit
 
+/// Stores a sealed tall code body as tiles and returns the tile content to mount in its place.
+typealias CodeBodySealHandler = @MainActor (Int, BlockKey, CodeBodyRasterIdentity, CodeBodyLayerContent) -> CodeBodyLayerContent
+
 /// Owns per-feed streaming document revisions and, as dependent beads land, the measurement
 /// and raster scheduling `FeedScrollView` used to perform inline (VelocityUI-ln1g.5).
 ///
@@ -251,7 +254,8 @@ public final class StreamingDeliveryCoordinator {
         codeBodyIdentity: CodeBodyRasterIdentity, scale: CGFloat,
         measure: @escaping TextMeasure,
         rasterize: @escaping TextRasterize,
-        codeStreamDelivery: @MainActor @escaping (Int, CodeBodyLayerContent) -> Void
+        codeStreamDelivery: @MainActor @escaping (Int, CodeBodyLayerContent) -> Void,
+        sealTallCode: CodeBodySealHandler? = nil
     ) -> (height: CGFloat, bitmap: CGImage?, codeBodyContent: CodeBodyLayerContent?)? {
         guard case .text(let descriptor) = block.fragment.content else { return nil }
         // On seal, reuse the composited bitmap the hot-append path already produced instead
@@ -310,6 +314,12 @@ public final class StreamingDeliveryCoordinator {
                     // raster. `isFullyColorized` is checked fresh on every delivery so only
                     // the chunk that actually completes colorization treats itself as final.
                     let isFinal = hotCodeStreamStore.isFullyColorized(bodyKey)
+                    // A tall body is handed over as bounded tiles, never one composed bitmap.
+                    if isFinal, let sealTallCode, TextTileGrid(blockHeight: content.totalSize.height, scale: scale) != nil {
+                        codeStreamDelivery(fragmentID, sealTallCode(fragmentID, bodyKey, codeBodyIdentity, content))
+                        hotCodeStreamStore.evict([bodyKey])
+                        return
+                    }
                     // Only flatten+persist on the delivery that actually finishes colorization.
                     // `composeFullImage` is O(sealed height) -- fine once per block, but calling
                     // it on every intermediate chunked delivery would reintroduce exactly the
@@ -323,6 +333,13 @@ public final class StreamingDeliveryCoordinator {
                     }
                 }
             )
+            if let sealTallCode, TextTileGrid(blockHeight: result.content.totalSize.height, scale: scale) != nil {
+                // Still-plain lines keep painting from chunks until the recolor seals them as tiles.
+                guard !result.needsAsyncColorization else { return (result.height, nil, result.content) }
+                let tiled = sealTallCode(fragmentID, bodyKey, codeBodyIdentity, result.content)
+                hotCodeStreamStore.evict([bodyKey])
+                return (result.height, nil, tiled)
+            }
             // Runs once per `finalize()` call (fence close), not per line -- an O(sealed
             // height) one-shot flatten here is fine, unlike on the hot append path.
             guard let composed = HotCodeStreamStore.composeFullImage(result.content, scale: scale) else {

@@ -613,7 +613,10 @@ extension FeedScrollView {
                         formulaCache: environment.formulaCache, fontProvider: environment.mathFontProvider
                     )
                 },
-                codeStreamDelivery: codeStreamDelivery
+                codeStreamDelivery: codeStreamDelivery,
+                sealTallCode: { [self] fragmentID, key, identity, content in
+                    sealTallCodeBody(itemID: AnyHashable(itemID), fragmentID: fragmentID, key: key, identity: identity, content: content)
+                }
             ) else { return nil }
             if let content = result.codeBodyContent {
                 codeBodyContents[block.fragment.id] = content

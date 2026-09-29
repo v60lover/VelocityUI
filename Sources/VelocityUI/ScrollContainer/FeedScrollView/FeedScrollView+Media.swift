@@ -42,7 +42,13 @@ extension FeedScrollView {
             ordinals: ordinals,
             scale: max(1, traitCollection.displayScale),
             viewport: blockViewport(for: resolvedFrames[index]),
-            tileViewport: tileViewport(for: resolvedFrames[index])
+            tileViewport: tileViewport(for: resolvedFrames[index]),
+            codeTileViewport: codeTileViewport(for: resolvedFrames[index]),
+            codeIdentity: CodeBodyRasterIdentity(
+                themeGeneration: environment.highlightRegistry.themeSnapshot.generation,
+                scale: max(1, traitCollection.displayScale)
+            ),
+            isHotCode: { [hot = environment.hotCodeStreamStore] in hot.content(for: $0) != nil }
         )
         if result.missingRaster {
             _pendingRasterRepairIndices.insert(index)
@@ -59,19 +65,39 @@ extension FeedScrollView {
         )
     }
 
+    /// Code-body tile demand: the visible bounds plus a small lead. Code canvases are wide, so
+    /// each tile costs more than a paragraph tile; keep fewer of them resident.
+    func codeTileViewport(for cellFrame: CGRect) -> CGRect {
+        let lead: CGFloat = 160
+        return CGRect(
+            x: 0, y: contentOffset.y - cellFrame.minY - lead,
+            width: cellFrame.width, height: bounds.height + 2 * lead
+        )
+    }
+
     /// Missing tile indices per tall-paragraph fragment id, for the repair batch of item `index`.
     func missingTileDemand(_ fragments: [Fragment], table: NodeTable, at index: Int) -> [Int: [Int]] {
         guard resolvedFrames.indices.contains(index) else { return [:] }
-        let window = tileViewport(for: resolvedFrames[index])
+        let paragraphWindow = tileViewport(for: resolvedFrames[index])
+        let codeWindow = codeTileViewport(for: resolvedFrames[index])
         let scale = max(1, traitCollection.displayScale)
         let ordinals = table.leafOrdinals()
         var demand: [Int: [Int]] = [:]
         for fragment in fragments {
             guard let grid = MediaDispatcher.tileGrid(for: fragment, scale: scale) else { continue }
             let key = canonicalBlockKey(boxedItemID: table.itemID, fragment: fragment, logicalOrdinal: ordinals[fragment.id] ?? fragment.id)
-            demand[fragment.id] = mediaDispatcher.missingTiles(for: fragment, key: key, grid: grid, window: window)
+            demand[fragment.id] = mediaDispatcher.missingTiles(
+                for: fragment, key: key, grid: grid,
+                window: MediaDispatcher.isCodeBody(fragment) ? codeWindow : paragraphWindow, identity: codeTileIdentity(for: fragment, scale: scale)
+            )
         }
         return demand
+    }
+
+    /// Theme/scale identity code-body tiles must match; `nil` for a paragraph fragment.
+    func codeTileIdentity(for fragment: Fragment, scale: CGFloat) -> CodeBodyRasterIdentity? {
+        guard MediaDispatcher.isCodeBody(fragment) else { return nil }
+        return CodeBodyRasterIdentity(themeGeneration: environment.highlightRegistry.themeSnapshot.generation, scale: scale)
     }
 
     func demandedRasterFragments(_ fragments: [Fragment], at index: Int) -> [Fragment] {
@@ -146,6 +172,16 @@ extension FeedScrollView {
             }
             if let content = environment.hotCodeStreamStore.content(for: key) {
                 map[fragment.id] = content
+                continue
+            }
+            if let grid = MediaDispatcher.tileGrid(for: fragment, scale: scale) {
+                let window = index.flatMap { resolvedFrames.indices.contains($0) ? codeTileViewport(for: resolvedFrames[$0]) : nil }
+                map[fragment.id] = mediaDispatcher.tiledContent(
+                    key: key, grid: grid,
+                    canvasWidth: mediaDispatcher.knownTileWidth(of: key, scale: scale) ?? fragment.frame.width,
+                    window: window.map { (fragment, $0) },
+                    identity: codeTileIdentity(for: fragment, scale: scale)
+                )
                 continue
             }
             if environment.visibleBlockStore.bitmap(for: key) == nil {

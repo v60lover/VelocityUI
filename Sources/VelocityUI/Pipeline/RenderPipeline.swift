@@ -66,6 +66,7 @@ public actor RenderPipeline {
     /// cache-hit-without-reuse alike — see `RenderEnvironment.codeBodyRetokenizeObserver`.
     /// `nil` in production and in most tests.
     private let codeBodyRetokenizeObserver: (@Sendable () -> Void)?
+
     private let rasterDiagnosticsObserver: RasterDiagnosticsObserver?
 
     // MARK: - Supersession guard state
@@ -197,6 +198,7 @@ public actor RenderPipeline {
         let capturedScale = scale
         let capturedWarmRange = warmRange
         let diagnostics = rasterDiagnosticsObserver
+        let retokenizeObserver = codeBodyRetokenizeObserver
 
         prefetchTask = Task {
             // Keep the pixels and their cache identity on the same locked theme snapshot.
@@ -223,7 +225,6 @@ public actor RenderPipeline {
             // prefetch work doesn't gate commit.
             var results: [(Int, ResolvedLayout, [Fragment], [TextBitmapArtifact])] = []
             var localHits = 0
-            var localCodeBodyRetokenizes = 0
             var spawnedPrefetches: [Task<Void, Never>] = []
             await withTaskGroup(of: (Int, ResolvedLayout, [Fragment], [TextBitmapArtifact], Bool, Int).self) { group in
                 for index in needed {
@@ -280,6 +281,8 @@ public actor RenderPipeline {
                                 reusableFrom: bitmapStore,
                                 formulaCache: formulaCache, fontProvider: fontProvider
                             )
+                            for _ in 0..<retokenizeCount { retokenizeObserver?() }
+                            guard !Task.isCancelled else { return (index, .placeholder, [], [], false, 0) }
                             let tableArtifacts = rasterizeTableArtifacts(
                                 table: table, fragments: fragments, scale: capturedScale,
                                 formulaCache: formulaCache, fontProvider: fontProvider
@@ -306,6 +309,8 @@ public actor RenderPipeline {
                             textPool: pool,
                             formulaCache: formulaCache
                         )
+                        // A token that superseded this pass must not pay for the raster of every fence.
+                        guard !Task.isCancelled else { return (index, .placeholder, [], [], false, 0) }
                         diagnostics?.emit(.layoutResolved(index: index, recomputed: true))
                         let fragments = extractFragments(table: table, layout: layout)
                         let (artifacts, retokenizeCount) = rasterizeTextArtifacts(
@@ -318,6 +323,8 @@ public actor RenderPipeline {
                             reusableFrom: nil,
                             formulaCache: formulaCache, fontProvider: fontProvider
                         )
+                        for _ in 0..<retokenizeCount { retokenizeObserver?() }
+                        guard !Task.isCancelled else { return (index, .placeholder, [], [], false, 0) }
                         let tableArtifacts = rasterizeTableArtifacts(
                             table: table, fragments: fragments, scale: capturedScale,
                             formulaCache: formulaCache, fontProvider: fontProvider
@@ -341,7 +348,7 @@ public actor RenderPipeline {
                 }
                 // Consume results in completion order; spawn prefetch immediately per item.
                 // Cancelled results (isHit=false, fragments=[]) are skipped without spawning.
-                for await (i, layout, fragments, artifacts, isHit, retokenizeCount) in group {
+                for await (i, layout, fragments, artifacts, isHit, _) in group {
                     guard !Task.isCancelled else { continue }
                     for fragment in fragments {
                         guard case .image(let d) = fragment.content, let url = d.url else { continue }
@@ -376,7 +383,6 @@ public actor RenderPipeline {
                         ))
                     }
                     if isHit { localHits += 1 }
-                    localCodeBodyRetokenizes += retokenizeCount
                     results.append((i, layout, fragments, artifacts))
                 }
             }
@@ -388,9 +394,6 @@ public actor RenderPipeline {
             }
 
             cacheHitCount += localHits
-            if let codeBodyRetokenizeObserver {
-                for _ in 0..<localCodeBodyRetokenizes { codeBodyRetokenizeObserver() }
-            }
 
             for (_, _, _, artifacts) in results {
                 for artifact in artifacts {
@@ -448,7 +451,8 @@ public actor RenderPipeline {
         availableWidth: CGFloat,
         scale: CGFloat,
         fragmentIDsByIndex: [Int: Set<Int>]?,
-        tileDemandByIndex: [Int: [Int: [Int]]] = [:]
+        tileDemandByIndex: [Int: [Int: [Int]]] = [:],
+        isTableCurrent: (@MainActor @Sendable (Int) -> Bool)? = nil
     ) async {
         let toRepair = indices.subtracting(inFlightRepairIndices)
         guard !toRepair.isEmpty else { return }
@@ -464,6 +468,7 @@ public actor RenderPipeline {
         let registry = highlightRegistry
         let formulaCache = formulaCache
         let fontProvider = mathFontProvider
+        let retokenizeObserver = codeBodyRetokenizeObserver
 
         await withTaskGroup(of: Void.self) { group in
             for index in toRepair where index < tables.count {
@@ -492,20 +497,27 @@ public actor RenderPipeline {
 
                     guard !Task.isCancelled else { return }
 
-                    let demanded: [Fragment]
-                    if let fragmentIDsByIndex {
-                        let ids = fragmentIDsByIndex[index] ?? []
-                        demanded = fragments.filter { ids.contains($0.id) }
-                    } else {
-                        demanded = fragments
+                    // No slot means no demand to derive: commit layout only. The next layout pass
+                    // flags the visible fragments' missing rasters and repairs just those.
+                    guard hadEntry else {
+                        guard !Task.isCancelled else { return }
+                        await MainActor.run {
+                            guard !Task.isCancelled, workingRange.entry(at: index) == nil,
+                                  isTableCurrent?(index) ?? true else { return }
+                            workingRange.commit(layout, fragments, at: index)
+                        }
+                        return
                     }
+                    let ids = fragmentIDsByIndex?[index]
+                    let demanded = ids.map { ids in fragments.filter { ids.contains($0.id) } } ?? fragments
 
-                    let (textArtifacts, _) = rasterizeTextArtifacts(
+                    let (textArtifacts, repairRetokenizes) = rasterizeTextArtifacts(
                         table: table, fragments: demanded, layoutWidth: availableWidth, scale: scale,
                         highlightRegistry: registry, themeSnapshot: themeSnapshot,
                         reusableFrom: bitmapStore, formulaCache: formulaCache, fontProvider: fontProvider,
-                        tileDemand: fragmentIDsByIndex == nil ? .leading : .tiles(tileDemandByIndex[index] ?? [:])
+                        tileDemand: ids == nil ? .leading : .tiles(tileDemandByIndex[index] ?? [:])
                     )
+                    for _ in 0..<repairRetokenizes { retokenizeObserver?() }
                     let tableArtifacts = rasterizeTableArtifacts(
                         table: table, fragments: demanded, scale: scale,
                         formulaCache: formulaCache, fontProvider: fontProvider
@@ -528,7 +540,7 @@ public actor RenderPipeline {
                         guard !Task.isCancelled else { return }
                         if let current = workingRange.entry(at: index) {
                             guard sameFragmentSnapshot(current.fragments, fragments) else { return }
-                        } else if hadEntry {
+                        } else {
                             return
                         }
                         workingRange.commit(layout, canvasFragments, at: index)

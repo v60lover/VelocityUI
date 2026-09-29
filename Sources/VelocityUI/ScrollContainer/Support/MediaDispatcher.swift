@@ -97,7 +97,10 @@ final class MediaDispatcher {
     func buildSyncMap(
         for fragments: [Fragment], table: NodeTable, ordinals: [Int: Int], scale: CGFloat,
         viewport: CGRect? = nil,
-        tileViewport: CGRect? = nil
+        tileViewport: CGRect? = nil,
+        codeTileViewport: CGRect? = nil,
+        codeIdentity: CodeBodyRasterIdentity? = nil,
+        isHotCode: (BlockKey) -> Bool = { _ in false }
     ) -> (map: [Int: CGImage], missingRaster: Bool) {
         var map: [Int: CGImage] = [:]
         var missingRaster = false
@@ -116,8 +119,16 @@ final class MediaDispatcher {
                     map[fragment.id] = image
                 }
             case .text(let descriptor):
-                if case .body = descriptor.codeBlockRole { continue }
                 let key = canonicalBlockKey(boxedItemID: itemID, fragment: fragment, logicalOrdinal: ordinals[fragment.id] ?? fragment.id)
+                if case .body = descriptor.codeBlockRole {
+                    // A tall code body paints from tiles (or live hot chunks); a short one is not flagged.
+                    if let grid = Self.tileGrid(for: fragment, scale: scale), !isHotCode(key),
+                       let window = codeTileViewport ?? viewport,
+                       !missingTiles(for: fragment, key: key, grid: grid, window: window, identity: codeIdentity).isEmpty {
+                        missingRaster = true
+                    }
+                    continue
+                }
                 // A hot paragraph paints from its live tiles (`buildCodeBodyContentMap`), not a
                 // stored bitmap -- not a miss.
                 if hotBlockRasterizerStore.content(for: key) != nil { continue }

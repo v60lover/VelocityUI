@@ -193,6 +193,18 @@ extension FeedScrollView {
         return extractFragments(table: tables[index], layout: entry.layout)
     }
 
+    func _debugChunkLayers(at index: Int, fragmentID: Int) -> [(frame: CGRect, hasImage: Bool)] {
+        visibleCells[index]?._debugChunkLayers(for: fragmentID) ?? []
+    }
+
+    func _debugSetCodeBodyOffset(_ offset: CGFloat, at index: Int, fragmentID: Int) {
+        visibleCells[index]?._debugSetCodeBodyOffset(offset, for: fragmentID)
+    }
+
+    func _debugCodeBodyOffset(at index: Int, fragmentID: Int) -> CGFloat? {
+        visibleCells[index]?._debugCodeBodyOffset(for: fragmentID)
+    }
+
     func _debugFragments(at index: Int) -> [Fragment] {
         workingRange.entry(at: index)?.fragments ?? []
     }

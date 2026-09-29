@@ -132,6 +132,19 @@ nonisolated func rasterizeTextArtifacts(
                 formulaCache: formulaCache, fontProvider: fontProvider
             )
         }
+        // A tall code body is drawn as tiles too: only demanded tiles, one tokenize per call.
+        if case .body(let chrome) = descriptor.codeBlockRole,
+           let grid = TextTileGrid(blockHeight: fragment.frame.height, scale: scale) {
+            let indices = tileDemand.indices(forFragment: fragment.id, grid: grid).filter {
+                reusableFrom?.codeBodyRaster(for: key.tile($0), identity: codeBodyIdentity) == nil
+            }
+            let tiles = rasterizeTiledCodeBodyArtifacts(
+                descriptor, language: chrome.language, fragment: fragment, key: key, grid: grid, indices: indices,
+                scale: scale, highlightRegistry: highlightRegistry, themeSnapshot: themeSnapshot
+            )
+            if !tiles.isEmpty { retokenizeCount += 1 }
+            return tiles
+        }
         let existing: (image: CGImage, size: CGSize)? = isCodeBody
             ? reusableFrom?.codeBodyRaster(for: key, identity: codeBodyIdentity)
             : nil

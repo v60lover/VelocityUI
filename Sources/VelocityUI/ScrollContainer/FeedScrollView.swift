@@ -241,6 +241,11 @@ public final class FeedScrollView<Item: Identifiable & Sendable>: UIScrollView, 
     /// single raster job per index instead of piling up duplicate work.
     var _repairTask: Task<Void, Never>?
 
+    /// Mounted misses whose measure was dropped as stale, waiting out `repairRetryDelay` before
+    /// being re-queued (see `scheduleStaleRepairRetry`).
+    var _staleRepairRetryIndices: Set<Int> = []
+    var _staleRepairRetryTask: Task<Void, Never>?
+
     var tableCache: [Item.ID: (sig: AnyHashable, table: NodeTable)] = [:]
 
     /// Placeholder height for items not yet measured by the pipeline.
