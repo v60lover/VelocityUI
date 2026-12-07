@@ -81,6 +81,10 @@ public final class RenderEnvironment: Sendable {
     /// window. Its resident cards feed the `BitmapCache` budget count.
     let shelfPool: ShelfWorkingRangePool
 
+    /// Bounded `UIScrollView` surfaces for the shelves currently visible; a subset of `shelfPool`'s
+    /// residents. Evicting a surface keeps the shelf's residency slot.
+    let shelfSurfacePool: ShelfSurfacePool
+
     /// Designated init — all collaborators supplied by the caller. `nonisolated`, callable from any
     /// context — tests substituting a fake `ImageActor`/`VideoController` must use this instead of
     /// the `@MainActor` convenience init.
@@ -106,7 +110,8 @@ public final class RenderEnvironment: Sendable {
         highlightRegistry: HighlightRegistry = .init(),
         formulaCache: FormulaCache = .init(),
         mathFontProvider: KaTeXFontProvider = .init(),
-        shelfPoolCapacity: Int = 6
+        shelfPoolCapacity: Int = 6,
+        shelfSurfacePoolCapacity: Int = 4
     ) {
         precondition(
             imageActor.dimensionCache === dimensionCache,
@@ -134,6 +139,7 @@ public final class RenderEnvironment: Sendable {
         self.highlightRegistry = highlightRegistry
         self.formulaCache = formulaCache
         self.mathFontProvider = mathFontProvider
+        self.shelfSurfacePool = ShelfSurfacePool(capacity: shelfSurfacePoolCapacity)
         self.shelfPool = ShelfWorkingRangePool(capacity: shelfPoolCapacity) {
             RenderPipeline(
                 textPool: textPool, layoutCache: layoutCache, imageActor: imageActor,
@@ -171,7 +177,8 @@ public final class RenderEnvironment: Sendable {
         highlightRegistry: HighlightRegistry = .init(),
         formulaCache: FormulaCache = .init(),
         mathFontProvider: KaTeXFontProvider = .init(),
-        shelfPoolCapacity: Int = 6
+        shelfPoolCapacity: Int = 6,
+        shelfSurfacePoolCapacity: Int = 4
     ) {
         let dc = DimensionCache(session: session)
         let videoPrep = VideoPreparationActor()
@@ -196,7 +203,8 @@ public final class RenderEnvironment: Sendable {
             highlightRegistry: highlightRegistry,
             formulaCache: formulaCache,
             mathFontProvider: mathFontProvider,
-            shelfPoolCapacity: shelfPoolCapacity
+            shelfPoolCapacity: shelfPoolCapacity,
+            shelfSurfacePoolCapacity: shelfSurfacePoolCapacity
         )
     }
 }

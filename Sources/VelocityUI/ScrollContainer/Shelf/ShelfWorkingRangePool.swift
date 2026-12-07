@@ -34,6 +34,10 @@ final class ShelfWorkingRangePool {
     func slot(for key: BlockKey) -> ShelfResidencySlot? { slots[key] }
     func savedOffsetX(for key: BlockKey) -> CGFloat { offsets.offset(for: key) }
 
+    /// Records the offset of a shelf that lost its surface but keeps its slot; `savedOffsetX` then
+    /// returns it on re-acquire (`slot.restoredOffsetX` is fixed at slot creation).
+    func recordOffset(_ x: CGFloat, for key: BlockKey) { offsets.save(x, for: key) }
+
     /// Idempotent for a resident key. `nil` when the pool is full.
     func acquire(for key: BlockKey) -> ShelfResidencySlot? {
         if let existing = slots[key] { return existing }
