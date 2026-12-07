@@ -1,0 +1,28 @@
+// FeedScrollView+Shelves.swift
+
+#if canImport(UIKit)
+import UIKit
+import CoreGraphics
+
+extension FeedScrollView {
+
+    /// Scroll-path half: hosts, positions and releases shelves for the mounted cells. Synchronous.
+    func syncShelves(keep: Range<Int>) {
+        let top = contentOffset.y
+        shelves.sync(
+            in: self, below: interactionOverlay, tables: tables, itemFrames: resolvedFrames,
+            cells: visibleCells, workingRange: workingRange, keep: keep,
+            viewportTop: top, viewportBottom: top + bounds.height,
+            displayScale: max(1, traitCollection.displayScale))
+    }
+
+    /// Boundary-event half: residency from the shelves in the prefetch window. Never per frame.
+    func updateShelfResidency(keep: Range<Int>) {
+        let top = contentOffset.y
+        let changed = shelves.updateResidency(
+            tables: tables, itemFrames: resolvedFrames, viewportTop: top,
+            viewportBottom: top + bounds.height, lookahead: bounds.height / 2)
+        if changed { syncShelves(keep: keep) }
+    }
+}
+#endif

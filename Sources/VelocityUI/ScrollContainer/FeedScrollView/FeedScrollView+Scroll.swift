@@ -13,7 +13,10 @@ extension FeedScrollView {
     /// Returns the computed visible range so the caller can pass it to `checkReachEnd`.
     @discardableResult
     func updateVisibleCells() -> Range<Int> {
-        guard !resolvedFrames.isEmpty else { return 0..<0 }
+        guard !resolvedFrames.isEmpty else {
+            if !shelves.hosts.isEmpty { shelves.tearDownAll() }
+            return 0..<0
+        }
 
         let viewportTop    = contentOffset.y
         let viewportBottom = viewportTop + bounds.height
@@ -217,6 +220,7 @@ extension FeedScrollView {
             }
         }
 
+        syncShelves(keep: keepRange)
         reportPlaceholderExposure()
         syncContentSize()
         flushAccessibilityElementsIfNeeded()
@@ -290,6 +294,8 @@ extension FeedScrollView {
 
         guard leading != lastNotifiedLeadingIndex else { return }
         lastNotifiedLeadingIndex = leading
+        updateShelfResidency(
+            keep: warmRange(viewportTop: visTop, viewportBottom: visBottom))
 
         // The window sent to the pipeline is geometrically wider than `visRange` in screens
         // mode: the trigger (`leading` changing) stays item-based, but the width measured now

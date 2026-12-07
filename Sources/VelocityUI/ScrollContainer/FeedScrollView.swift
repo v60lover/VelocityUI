@@ -112,7 +112,7 @@ public final class FeedScrollView<Item: Identifiable & Sendable>: UIScrollView, 
     // MARK: - State
 
     /// NodeTables in display order. Parallel to `items`.
-    var tables: [NodeTable] = []
+    var tables: [NodeTable] = [] { didSet { shelves.tablesDidChange() } }
     var forceTableRebuild = false
     /// Absolute frames in scroll-content coordinates. Parallel to `items`.
     var resolvedFrames: [CGRect] = []
@@ -151,6 +151,9 @@ public final class FeedScrollView<Item: Identifiable & Sendable>: UIScrollView, 
 
     /// Owns media fan-out (spawnMediaFetches/buildSyncMap) — see `MediaDispatcher`.
     let mediaDispatcher: MediaDispatcher
+
+    /// Hosts the shelf controllers for `.shelf` leaves — see `ShelfHostCoordinator`.
+    let shelves: ShelfHostCoordinator
 
     /// Leading index sent to pipeline on last boundary crossing.
     var lastNotifiedLeadingIndex: Int = -1
@@ -317,6 +320,8 @@ public final class FeedScrollView<Item: Identifiable & Sendable>: UIScrollView, 
             contentDeliveryObserver: environment.contentDeliveryObserver,
             rasterDiagnosticsObserver: environment.rasterDiagnosticsObserver
         )
+        self.shelves = ShelfHostCoordinator(
+            environment: environment, cellPool: cellPool, mediaDispatcher: mediaDispatcher)
         super.init(frame: frame)
         showsVerticalScrollIndicator = true
         showsHorizontalScrollIndicator = false
@@ -363,6 +368,7 @@ public final class FeedScrollView<Item: Identifiable & Sendable>: UIScrollView, 
         // @MainActor, so deinit always runs on main.
         MainActor.assumeIsolated {
             for cell in visibleCells.values { cell.cancelPendingMedia() }
+            shelves.tearDownAll()
             if let contentSizeCategoryObserver {
                 notificationCenter.removeObserver(contentSizeCategoryObserver)
             }

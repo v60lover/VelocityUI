@@ -20,6 +20,7 @@ final class RuntimePickerViewController: UITableViewController {
     /// there's no headless/measured path for it yet, just "open it, scroll it".
     private static let gridSectionTitle = "Grid"
     private static let gridRowTitle = "VelocityUI — Grid"
+    private static let shelvesRowTitle = "VelocityUI — Shelves"
 
     init(items: [BenchmarkItem], imageSource: any ImageSource, harness: BenchmarkHarness) {
         self.items = items
@@ -45,7 +46,7 @@ final class RuntimePickerViewController: UITableViewController {
     override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
         switch section {
         case 0: return runtimes.count
-        default: return 2
+        default: return 3
         }
     }
 
@@ -70,6 +71,12 @@ final class RuntimePickerViewController: UITableViewController {
             content.secondaryText = "Scroll benchmark"
             content.image = UIImage(systemName: "square.stack.3d.up")
         default:
+            if indexPath.row == 2 {
+                content.text = Self.shelvesRowTitle
+                content.secondaryText = "Horizontal shelves between rows, live-only"
+                content.image = UIImage(systemName: "rectangle.split.3x1")
+                break
+            }
             let varh = indexPath.row == 1
             content.text = varh ? "VelocityUI — Grid (variable height)" : Self.gridRowTitle
             content.secondaryText = varh ? "Real aspect ratios + 1-4 line captions" : "Square tiles, live-only"
@@ -88,6 +95,11 @@ final class RuntimePickerViewController: UITableViewController {
             let vc = makeRuntimeVC(runtime: runtime)
             navigationController?.pushViewController(vc, animated: true)
         default:
+            if indexPath.row == 2 {
+                navigationController?.pushViewController(
+                    VelocityUIShelvesRuntimeViewController(items: items, harness: harness), animated: true)
+                return
+            }
             let vc = VelocityUIGridRuntimeViewController(items: items, harness: harness, variableHeight: indexPath.row == 1)
             navigationController?.pushViewController(vc, animated: true)
         }
