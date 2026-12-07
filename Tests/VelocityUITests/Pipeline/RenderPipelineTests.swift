@@ -251,14 +251,14 @@ final class RenderPipelineTests: XCTestCase {
             itemID: "item1"
         )
         let tables = [table, makeImageTable(id: 1)]
-        let frozenStore = BitmapCache()
+        let bitmapCache = BitmapCache()
         let visibleStore = VisibleBlockStore()
         let retokenizeCount = OSAllocatedUnfairLock<Int>(initialState: 0)
         let pipeline = RenderPipeline(
             textPool: TextMeasurementPool(),
             layoutCache: LayoutCache(),
             imageActor: ImageActor(),
-            bitmapCache: frozenStore,
+            bitmapCache: bitmapCache,
             highlightRegistry: HighlightRegistry(),
             codeBodyRetokenizeObserver: { retokenizeCount.withLock { $0 += 1 } }
         )
@@ -277,10 +277,10 @@ final class RenderPipelineTests: XCTestCase {
             return true
         })
         let key = BlockKey(itemID: "item1", blockID: try XCTUnwrap(body.blockID))
-        let original = try XCTUnwrap(frozenStore.bitmap(for: key))
+        let original = try XCTUnwrap(bitmapCache.bitmap(for: key))
 
-        visibleStore.promote([key], from: frozenStore)
-        visibleStore.demote([key], to: frozenStore)
+        visibleStore.promote([key], from: bitmapCache)
+        visibleStore.demote([key], to: bitmapCache)
 
         range.invalidateAll()
         await pipeline.onIndexBoundary(
@@ -290,7 +290,7 @@ final class RenderPipelineTests: XCTestCase {
         await pipeline.waitForCurrentPrefetch()
 
         XCTAssertEqual(retokenizeCount.withLock { $0 }, 1)
-        XCTAssertTrue(frozenStore.bitmap(for: key) === original)
+        XCTAssertTrue(bitmapCache.bitmap(for: key) === original)
     }
 
     @MainActor
@@ -306,13 +306,13 @@ final class RenderPipelineTests: XCTestCase {
             itemID: "item1"
         )
         let tables = [table, makeImageTable(id: 1)]
-        let frozenStore = BitmapCache()
+        let bitmapCache = BitmapCache()
         let retokenizeCount = OSAllocatedUnfairLock<Int>(initialState: 0)
         let pipeline = RenderPipeline(
             textPool: TextMeasurementPool(),
             layoutCache: LayoutCache(),
             imageActor: ImageActor(),
-            bitmapCache: frozenStore,
+            bitmapCache: bitmapCache,
             highlightRegistry: HighlightRegistry(),
             codeBodyRetokenizeObserver: { retokenizeCount.withLock { $0 += 1 } }
         )
@@ -331,7 +331,7 @@ final class RenderPipelineTests: XCTestCase {
             return true
         })
         let key = BlockKey(itemID: "item1", blockID: try XCTUnwrap(body.blockID))
-        let scaleOneRaster = try XCTUnwrap(frozenStore.bitmap(for: key))
+        let scaleOneRaster = try XCTUnwrap(bitmapCache.bitmap(for: key))
 
         range.invalidateAll()
         await pipeline.onIndexBoundary(
@@ -339,7 +339,7 @@ final class RenderPipelineTests: XCTestCase {
             tables: tables, availableWidth: 100, scale: 2
         )
         await pipeline.waitForCurrentPrefetch()
-        let scaleTwoRaster = try XCTUnwrap(frozenStore.bitmap(for: key))
+        let scaleTwoRaster = try XCTUnwrap(bitmapCache.bitmap(for: key))
 
         XCTAssertEqual(retokenizeCount.withLock { $0 }, 2)
         XCTAssertFalse(scaleTwoRaster === scaleOneRaster)

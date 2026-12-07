@@ -11,9 +11,9 @@ final class CacheHorizonMetricsTests: XCTestCase {
         let m = CacheHorizonMetrics()
         m.record(.emptyLayoutMount(index: 1, placeholderVisible: true))
         m.record(.emptyLayoutMount(index: 2, placeholderVisible: false))
-        m.record(.rasterMiss(key: key(1), kind: .text, inVisibleStore: false, inFrozenStore: false))
-        m.record(.rasterHit(key: key(2), kind: .text, fromFrozenStore: false))
-        m.record(.rasterHit(key: key(3), kind: .table, fromFrozenStore: true))
+        m.record(.rasterMiss(key: key(1), kind: .text, inVisibleStore: false, inBitmapCache: false))
+        m.record(.rasterHit(key: key(2), kind: .text, fromBitmapCache: false))
+        m.record(.rasterHit(key: key(3), kind: .table, fromBitmapCache: true))
         m.record(.placeholderExposure(visibleCellCount: 3))
         m.record(.layoutResolved(index: 1, recomputed: true))
         m.record(.layoutResolved(index: 2, recomputed: false))
@@ -29,7 +29,7 @@ final class CacheHorizonMetricsTests: XCTestCase {
         XCTAssertEqual(c.emptyLayoutMountsWithGradient, 1)
         XCTAssertEqual(c.visibleRasterMisses, 1)
         XCTAssertEqual(c.rasterHitsResident, 1)
-        XCTAssertEqual(c.rasterHitsFromFrozenStore, 1)
+        XCTAssertEqual(c.rasterHitsFromBitmapCache, 1)
         XCTAssertEqual(c.gradientFrames, 1)
         XCTAssertEqual(c.gradientCellFrames, 3)
         XCTAssertEqual(c.layoutRecomputes, 1)
@@ -47,7 +47,7 @@ final class CacheHorizonMetricsTests: XCTestCase {
         m.record(.emptyLayoutMount(index: 1, placeholderVisible: false))
         m.setPhase(.reverse)
         m.record(.emptyLayoutMount(index: 2, placeholderVisible: false))
-        m.record(.rasterMiss(key: key(2), kind: .text, inVisibleStore: false, inFrozenStore: false))
+        m.record(.rasterMiss(key: key(2), kind: .text, inVisibleStore: false, inBitmapCache: false))
 
         let r = m.report(itemCount: 10)
         XCTAssertEqual(r.forward.emptyLayoutMounts, 1)
@@ -57,13 +57,13 @@ final class CacheHorizonMetricsTests: XCTestCase {
 
     func testPeaksTrackMaximumOfSamplesAndEvictionBytes() {
         let m = CacheHorizonMetrics()
-        m.sample(frozenStoreBytes: 100, physFootprintBytes: 500)
-        m.sample(frozenStoreBytes: 50, physFootprintBytes: 900)
-        m.record(.frozenBitmapEvicted(key: key(1), cost: 10, currentByteTotal: 300, byteBudget: 400))
+        m.sample(bitmapCacheBytes: 100, physFootprintBytes: 500)
+        m.sample(bitmapCacheBytes: 50, physFootprintBytes: 900)
+        m.record(.bitmapEvicted(key: key(1), cost: 10, currentByteTotal: 300, byteBudget: 400))
         let r = m.report(itemCount: 1)
-        XCTAssertEqual(r.peakFrozenStoreBytes, 300)
+        XCTAssertEqual(r.peakBitmapCacheBytes, 300)
         XCTAssertEqual(r.peakPhysFootprintBytes, 900)
-        XCTAssertEqual(r.forward.frozenEvictions, 1)
+        XCTAssertEqual(r.forward.bitmapEvictions, 1)
     }
 
     func testDatasetIsDeterministicUniqueAndMixed() {

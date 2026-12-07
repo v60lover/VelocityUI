@@ -44,7 +44,7 @@ let package = Package(
         // tag that includes the generated C sources SPM actually needs to compile.
         .package(url: "https://github.com/alex-pinkus/tree-sitter-swift", exact: "0.7.3-with-generated-files"),
         // VelocityUI-snu1: test-only differential parse oracle for IncrementalMarkdownParser.
-        // Per HYBRID_PARSER_SPIKE.md's verdict, cmark-gfm is NO-GO as a runtime parser but
+        // cmark-gfm was judged NO-GO as a runtime parser (spike VelocityUI-vkw4) but
         // GO as a test oracle. Pinned to the exact revision the vkw4 spike resolved
         // (Package.resolved: 0.8.0) — this dependency must stay out of the VelocityUI target.
         .package(url: "https://github.com/swiftlang/swift-markdown", revision: "3c6f9523da3a1ec2fd829673e472d95b8097a3b8")

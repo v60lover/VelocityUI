@@ -56,7 +56,7 @@ final class CacheHorizonViewController: UIViewController {
             onPhaseChange: { metrics.setPhase($0) },
             onTick: {
                 metrics.sample(
-                    frozenStoreBytes: env.frozenBitmapStore.currentByteTotal,
+                    bitmapCacheBytes: env.bitmapCache.currentByteTotal,
                     physFootprintBytes: AllocationProbe.currentPhysFootprint()
                 )
             },
@@ -99,9 +99,7 @@ private struct HorizonCell: RenderView {
     }
 
     private var nodes: [any RenderNode] {
-        var parser = IncrementalMarkdownParser()
-        parser.append(CacheHorizonDataset.markdown(for: item) + "\n\n")
-        var result = parser.renderNodes(theme: .default)
+        var result = MarkdownDocument(markdown: CacheHorizonDataset.markdown(for: item)).renderNodes
         if item.kind == .image {
             result.append(
                 AsyncImageNode(url: CacheHorizonDataset.imageURL(for: item), aspectRatio: 16.0 / 9.0, contentMode: .fill)

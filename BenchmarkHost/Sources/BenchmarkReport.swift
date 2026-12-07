@@ -79,18 +79,15 @@ struct BenchmarkReport: Sendable, Codable {
         let netAllocDeltaPerFrameBytes: Double
         /// `netAllocDeltaPerFrameBytes` computed over just the first half of the capture's
         /// AllocationProbe samples. Always computed (cheap, same shape as
-        /// `netAllocDeltaPerFrameBytes`), but only meaningful for the `stream` scenario
-        /// (VelocityUI-xxf7): a token-driven capture's early half corresponds to early tokens
-        /// (StreamDriver appends at constant cadence), so early-vs-late is directly comparable
-        /// to spike 6qd's late/early ratio. 0 for a capture too short to split (≤ 2 samples).
+        /// `netAllocDeltaPerFrameBytes`). Shows whether per-frame cost drifts as a
+        /// capture goes on. 0 for a capture too short to split (≤ 2 samples).
         let earlyNetAllocDeltaPerFrameBytes: Double
         /// `netAllocDeltaPerFrameBytes` computed over the second half of the capture's samples.
         /// See `earlyNetAllocDeltaPerFrameBytes`'s doc.
         let lateNetAllocDeltaPerFrameBytes: Double
-        /// `lateNetAllocDeltaPerFrameBytes / earlyNetAllocDeltaPerFrameBytes` — the stream
-        /// scenario's ON/OFF regression signal: ON should read close to 1.0 (flat per-token
-        /// cost as the message grows), OFF should read far above 1.0 (cost grows with message
-        /// size), mirroring spike 6qd's ~1.2x-vs-~16x shape. `nil` when `earlyNetAllocDeltaPerFrameBytes`
+        /// `lateNetAllocDeltaPerFrameBytes / earlyNetAllocDeltaPerFrameBytes` — a drift
+        /// signal: near 1.0 means flat per-frame cost, far above 1.0 means cost grows during the
+        /// capture. `nil` when `earlyNetAllocDeltaPerFrameBytes`
         /// isn't meaningfully positive (≤ 1 byte/frame) — dividing by a near-zero or negative
         /// baseline produces an unstable ratio, so the two raw numbers above are the source of
         /// truth in that case.

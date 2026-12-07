@@ -110,7 +110,7 @@ final class BenchmarkHarnessTests: XCTestCase {
         XCTAssertEqual(net, 0.0)
     }
 
-    // MARK: - Early/late split (VelocityUI-xxf7 stream scenario ON/OFF comparison)
+    // MARK: - Early/late split 
 
     func testSummarizeEarlyLateTooFewSamplesReturnsZero() {
         let (early, late) = AllocationProbe.summarizeEarlyLate(samples: [100, 200])
@@ -126,14 +126,14 @@ final class BenchmarkHarnessTests: XCTestCase {
         XCTAssertEqual(late, 10.0, accuracy: 0.5)
     }
 
-    func testSummarizeEarlyLateDetectsGrowingRate_TheOFFShape() {
+    func testSummarizeEarlyLateDetectsGrowingRate_GrowingShape() {
         // Flat for the first half (ON-like), steeply growing in the second (OFF-like) —
-        // this is the shape the stream scenario's toggle is built to distinguish.
+        // the shape the early/late split is built to detect.
         var samples: [Int] = []
         for i in 0..<50 { samples.append(i) }           // +1/sample
         for i in 0..<50 { samples.append(50 + i * 20) }  // +20/sample
         let (early, late) = AllocationProbe.summarizeEarlyLate(samples: samples)
-        XCTAssertLessThan(early, late, "late-half rate must exceed early-half rate for a growing-cost stream")
+        XCTAssertLessThan(early, late, "late-half rate must exceed early-half rate for a growing-cost capture")
         XCTAssertGreaterThan(late / early, 5.0, "late/early ratio must clearly separate the two regimes")
     }
 

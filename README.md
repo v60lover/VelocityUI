@@ -10,14 +10,14 @@
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 [![Status](https://img.shields.io/badge/status-early%20beta-orange.svg)](#versioning)
 
-**High-performance scrolling feeds, grids, and streaming rich text for iOS — built in Swift 6.**
+**High-performance scrolling feeds, grids, and rich text for iOS — built in Swift 6.**
 
 > *Texture rebuilt from scratch with Swift 6, async/await, structured concurrency, and a
 > SwiftUI-syntax DSL — with none of SwiftUI's rendering pipeline in the hot path.*
 
 VelocityUI is a Swift Package for building buttery feeds and grids that mix images, GIFs, and
-video, plus **streaming Markdown** (headings, code, tables, math) that repaints token-by-token
-without dropping frames. The scroll path never touches the main-actor async machinery, layout
+video, plus **static rich text** (Markdown headings, code, tables, math) that scrolls without
+dropping frames. The scroll path never touches the main-actor async machinery, layout
 runs off the main thread, and every cell is a pooled `CALayer` — no `UICollectionView`, no
 `UIView`-per-cell, no `CATextLayer`.
 
@@ -42,31 +42,22 @@ dependencies: [
 
 Or in Xcode: **File → Add Package Dependencies…** and paste the repo URL.
 
-### Streaming Markdown (LLM chat)
+### Markdown text
 
-For a live-updating transcript, feed tokens into an `IncrementalMarkdownParser` and hand its
-`renderNodes` to a cell. Sealed blocks are cached as bitmaps; only the open "hot" block
-re-rasterizes per token.
+Parse a Markdown string once with `MarkdownDocument` and hand its `renderNodes` to a cell.
+Each block (paragraph, code fence, table, math) becomes its own node, and its bitmap is cached.
 
-> ▶ **[Watch the Streaming Markdown demo](https://github.com/user-attachments/assets/49c1d68f-1c9d-4076-a1c2-5c85d49b75d6)**
->
 > ▶ **[Watch the scrolling performance demo](https://github.com/user-attachments/assets/7c63f60a-e16c-4441-bc56-6eaadf282b9c)**
 
 ```swift
 struct MessageCell: RenderView {
-    let parser: IncrementalMarkdownParser   // fed with streamed tokens
+    let markdown: String
 
     var renderBody: some RenderNode {
-        VStackNode(alignment: .leading, spacing: 8) {
-            parser.renderNodes(theme: .default)
-        }
+        MarkdownDocument(markdown: markdown).node()
     }
 }
 ```
-
-> The high-level `StreamingChatFeed` surface (bubbles, roles, auto-scroll) is
-> [in progress](#streaming-llm-style-chat--work-in-progress) — for now you wire the parser into
-> a cell yourself.
 
 ### A minimal feed
 
@@ -162,8 +153,8 @@ These are the decisions that keep frames on time:
   kept off Swift's cooperative pool so a burst of decodes can't starve layout.
 - **Allocation-free structural diff** with a three-tier classifier (identity / layout / media),
   so a scroll or a content edit only re-does the work that actually changed.
-- **Streaming raster cache.** For live-updating Markdown, sealed blocks are frozen to bitmap
-  tiles and only the "hot" tail block is re-measured and re-rasterized per token (see below).
+- **Text raster cache.** Each Markdown block is rasterized once into bitmap tiles and kept in
+  `BitmapCache`, so scrolling back over long text never re-draws it.
 
 Hard size/structure rules (400-line file cap, no test hooks in production types, one
 responsibility per extension file) are documented in `ARCHITECTURE-RULES.md` and machine-checked
@@ -171,23 +162,14 @@ by `scripts/check-architecture.sh` in CI.
 
 ---
 
-## Streaming, LLM-style chat — work in progress
+## Rich text
 
-The flagship target is a **ChatGPT-style streaming chat transcript**: Markdown that arrives a
-few tokens at a time, repainting live, with code, tables, and math — all on the same
-zero-async, CALayer-backed engine as the feed. Most of the hard rendering primitives are already
-in place; the remaining work is wiring them into a turnkey chat surface.
+Text, code, tables, and math all run on the same zero-async, CALayer-backed engine as the feed.
 
-### Done
-
-- **Incremental Markdown parser** that seals finished blocks and keeps a single "hot" open block,
-  validated against `swift-markdown` (cmark-gfm) as a differential parse oracle in tests.
-- **Streaming text rasterization** — sealed blocks freeze to bitmap tiles; only the hot tail
-  block is re-measured and re-drawn per token, so a long transcript doesn't re-layout on every
-  chunk.
-- **Streaming code blocks** with tree-sitter syntax highlighting (Swift, JavaScript, Python,
-  JSON, Bash), delivered as two `CALayer`s (a sealed body + a live tail) and chunked so partial
-  lines don't flicker.
+- **Markdown parser** that turns a string into one node per block, validated against
+  `swift-markdown` (cmark-gfm) as a differential parse oracle in tests.
+- **Code blocks** with tree-sitter syntax highlighting (Swift, JavaScript, Python, JSON, Bash),
+  drawn as bitmap tiles for only the visible part of long code.
 - **Horizontal code-block scrolling** with `UIScrollView`-like momentum and edge spring — pure
   CALayer, no nested scroll view.
 - **GitHub-flavored Markdown tables** — consecutive rows grouped into one table block, with a
@@ -197,19 +179,17 @@ in place; the remaining work is wiring them into a turnkey chat surface.
 
 ### Planned
 
-- A high-level `StreamingChatFeed` DSL surface (bubble layout, roles, auto-scroll-to-bottom,
-  "stop / regenerate" affordances).
 - More tree-sitter grammars (SQL is deferred on a toolchain issue; C/Rust/Go/TypeScript next).
 - Inline Markdown links, images, and blockquotes styled to parity.
 - Math display-mode block layout and baseline alignment inside running text.
-- Accessibility pass for streaming content (VoiceOver on a mutating transcript).
+- Accessibility pass for rich text and media cells.
 - Public API stabilization and documentation before the `1.0` line.
 
 ---
 
 ## Inspiration & prior art
 
-- **Texture / AsyncDisplayKit** — the north star for async, off-main layout and node-based
+- **Texture / AsyncDisplayKit** — the reference point for async, off-main layout and node-based
   rendering. VelocityUI is the "what if we rebuilt this idea in modern Swift" answer.
 - **React** — structural diffing and the description/reconciliation split.
 - **Jetpack Compose** — clean separation of *describe* vs *measure* vs *render*.
@@ -236,15 +216,13 @@ Current estimate: **`0.5.0`.**
 
 Why pre-1.0 and why beta:
 
-- The four-layer engine, grid layout, media pipeline, and the streaming Markdown/code/math/table
+- The four-layer engine, grid layout, media pipeline, and rich-text Markdown/code/math/table
   stack all work end-to-end and are covered by 130+ tests — this is well past an alpha or a
   proof of concept.
-- But the public DSL is still changing between branches, the streaming-chat surface isn't wired
-  yet, and several planned features (grammars, links, accessibility) are open. That's squarely
+- But the public DSL is still changing between branches, and several planned features (grammars, links, accessibility) are open. That's squarely
   `0.x`, and the honest label is **beta**, not release-candidate.
 
-The `0.5` line reflects the working streaming Markdown stack. The version moves toward `1.0`
-when the high-level `StreamingChatFeed` surface lands and the public API is frozen and documented.
+The version moves toward `1.0` when the public API is frozen and documented.
 
 Release notes live in [`CHANGELOG.md`](CHANGELOG.md). The current version is also readable at
 runtime via `VelocityUIVersion.current`. On each release, keep three things in sync: the git tag,

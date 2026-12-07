@@ -29,18 +29,6 @@ packages:
   Nuke:
     url: https://github.com/kean/Nuke.git
     from: 12.0.0
-  Rill:
-    url: https://github.com/joydle/rill.git
-    from: 1.0.0
-  SwiftStreamingMarkdown:
-    url: https://github.com/microsoft/SwiftStreamingMarkdown
-    branch: main
-  MarkdownDisplayView:
-    url: https://github.com/zjc19891106/MarkdownDisplayView.git
-    from: 2.1.1
-  MarkdownView:
-    url: https://github.com/SteinX/MarkdownView
-    exactVersion: 1.0.0
   Texture:
     path: Vendor/Texture
   VelocityUI:
@@ -57,14 +45,6 @@ targets:
         product: Nuke
       - package: Nuke
         product: NukeUI
-      - package: Rill
-        product: RillUI
-      - package: SwiftStreamingMarkdown
-        product: SwiftStreamingMarkdown
-      - package: MarkdownDisplayView
-        product: MarkdownDisplayView
-      - package: MarkdownView
-        product: STXMarkdownView
       - package: Texture
         product: AsyncDisplayKit
       - package: VelocityUI
@@ -78,7 +58,7 @@ targets:
         MARKETING_VERSION: "1.0"
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CADisableMinimumFrameDurationOnPhone: YES
-        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: NO
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         SWIFT_EMIT_LOC_STRINGS: YES
         TARGETED_DEVICE_FAMILY: "1,2"

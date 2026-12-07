@@ -219,7 +219,7 @@ final class BitmapCacheTests: XCTestCase {
             let currentByteTotal,
             let byteBudget
         ) = recorded[0] else {
-            return XCTFail("Expected a frozen bitmap eviction event")
+            return XCTFail("Expected a bitmap eviction event")
         }
         XCTAssertEqual(evictedKey, a)
         XCTAssertEqual(cost, 200)
@@ -475,7 +475,7 @@ final class BitmapCacheTests: XCTestCase {
         store.evict([a])
         XCTAssertNil(store.bitmap(for: a), "Sanity: a's bitmap is gone immediately after evict(_:)")
 
-        // a re-enters the cache (e.g. scrolled back into view briefly and got re-frozen) WITHOUT
+        // a re-enters the cache (e.g. scrolled back into view briefly and got re-stored) WITHOUT
         // a matching admit(_:) call — standing in for the gap between a cache re-store and the
         // driver's next per-frame admit/evict pass.
         store.store(makeFakeCGImage(width: 5, height: 5), size: .zero, cost: 100, for: a)
@@ -576,7 +576,7 @@ final class BitmapCacheTests: XCTestCase {
     // MARK: - Acceptance (VelocityUI-socg C4): sizeBudget(forWindowCount:) driver-triggered resize
     //
     // GROW-ONLY (device-regression follow-up): `windowCount` counts ITEMS, but one streaming
-    // message is ONE item holding MANY frozen BLOCKS, so item count underestimates the real
+    // message is ONE item holding MANY cached BLOCKS, so item count underestimates the real
     // footprint. `sizeBudget` therefore only ever RAISES `byteBudget` above the constructed floor
     // (16 MB default) — never lowers it, never evicts.
 
@@ -598,7 +598,7 @@ final class BitmapCacheTests: XCTestCase {
     /// one-item streaming-message window) computes a budget BELOW the constructed floor. That must
     /// be a safe no-op — `byteBudget` stays at the floor, and NOTHING already cached is evicted to
     /// chase a smaller ceiling. Without this floor, `sizeBudget(forWindowCount: 1)` would starve a
-    /// single tall message's frozen blocks as it grows past a couple of them.
+    /// single tall message's cached blocks as it grows past a couple of them.
     func testSizeBudget_SmallerWindow_IsNoOp_FloorHolds() {
         let store = BitmapCache(byteBudget: 1_000_000) // the floor
         let a = key(0), b = key(1), c = key(2), d = key(3)

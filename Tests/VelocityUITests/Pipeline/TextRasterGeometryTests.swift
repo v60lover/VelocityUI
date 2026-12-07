@@ -35,19 +35,19 @@ final class TextRasterGeometryTests: XCTestCase {
     }
 
     func testSnapshotPromotionRetainsReplacementAndDeliversSelectedPixels() throws {
-        let frozen = BitmapCache()
+        let bitmapCache = BitmapCache()
         let resident = VisibleBlockStore()
         let key = BlockKey(itemID: 1, blockID: BlockID("heading"))
         let selectedImage = try bitmap(width: 100, height: 30)
         let replacement = try bitmap(width: 200, height: 60)
-        frozen.store(selectedImage, size: CGSize(width: 100, height: 30), cost: 12000, for: key)
-        let selected = try XCTUnwrap(frozen.artifact(for: key))
-        frozen.store(replacement, size: CGSize(width: 200, height: 60), cost: 48000, for: key)
-        resident.promote(selected, for: key, from: frozen)
+        bitmapCache.store(selectedImage, size: CGSize(width: 100, height: 30), cost: 12000, for: key)
+        let selected = try XCTUnwrap(bitmapCache.artifact(for: key))
+        bitmapCache.store(replacement, size: CGSize(width: 200, height: 60), cost: 48000, for: key)
+        resident.promote(selected, for: key, from: bitmapCache)
         XCTAssertTrue(resident.bitmap(for: key) === selectedImage)
-        XCTAssertTrue(frozen.bitmap(for: key) === replacement)
+        XCTAssertTrue(bitmapCache.bitmap(for: key) === replacement)
         XCTAssertEqual(resident.currentByteTotal, selectedImage.bytesPerRow * selectedImage.height)
-        XCTAssertEqual(frozen.currentByteTotal, 48000)
+        XCTAssertEqual(bitmapCache.currentByteTotal, 48000)
     }
 
     func testColdCacheReuseAndRepairPreserveCanvasOriginAndSelectionWrap() async throws {
@@ -107,7 +107,7 @@ final class TextRasterGeometryTests: XCTestCase {
         }
     }
 
-    func testFrozenPixelsWithMatchingFalseMetadataAreRejected() async throws {
+    func testCachedPixelsWithMatchingFalseMetadataAreRejected() async throws {
         let environment = RenderEnvironment()
         let pipeline = pipeline(environment)
         let range = WorkingRange(capacity: 4)

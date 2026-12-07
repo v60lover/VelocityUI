@@ -53,7 +53,7 @@ final class AllocationProbe: @unchecked Sendable {
 
     /// `samples` is the raw 60 Hz phys_footprint series the whole-run summary was computed
     /// from — BenchmarkHarness.stopCapture() also feeds it to `summarizeEarlyLate(samples:)`
-    /// for the `stream` scenario's ON/OFF toggle comparison (VelocityUI-xxf7).
+    /// for the early-vs-late drift comparison.
     func stop() -> (peakPhysFootprintBytes: Int, avgAllocDeltaPerFrameBytes: Double, netAllocDeltaPerFrameBytes: Double, samples: [Int]) {
         timerRefLock.withLock {
             $0?.source.cancel()
@@ -90,9 +90,7 @@ final class AllocationProbe: @unchecked Sendable {
 
     /// Splits `samples` at the midpoint and computes `netAllocDeltaPerFrameBytes` (see
     /// `summarize`'s doc) separately over each half — the early-vs-late comparison
-    /// BenchmarkHost's `stream` scenario (VelocityUI-xxf7) uses to show whether per-token cost
-    /// stays flat (incremental hot-block rasterize ON, VelocityUI-x4q0) or grows with message
-    /// size (OFF), mirroring spike 6qd's late/early ratio methodology. The midpoint sample is
+    /// that shows whether per-frame cost stays flat over a capture. The midpoint sample is
     /// shared by both halves (each half needs ≥ 2 samples to form even one delta) so a
     /// borderline sample count still yields two real deltas rather than one degenerate half.
     /// Internal for unit tests — pure function over sample array.

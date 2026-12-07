@@ -9,7 +9,7 @@ struct CacheHorizonCounters: Codable, Equatable, Sendable {
     var emptyLayoutMounts = 0
     var emptyLayoutMountsWithGradient = 0
     var rasterHitsResident = 0
-    var rasterHitsFromFrozenStore = 0
+    var rasterHitsFromBitmapCache = 0
     var visibleRasterMisses = 0
     var gradientFrames = 0
     var gradientCellFrames = 0
@@ -21,7 +21,7 @@ struct CacheHorizonCounters: Codable, Equatable, Sendable {
     var imageNetworkRequests = 0
     var imageLocalReads = 0
     var rasterRepairs = 0
-    var frozenEvictions = 0
+    var bitmapEvictions = 0
 }
 
 enum CacheHorizonPhase: String, Codable, Sendable {
@@ -33,7 +33,7 @@ struct CacheHorizonReport: Codable, Equatable, Sendable {
     var itemCount: Int
     var forward: CacheHorizonCounters
     var reverse: CacheHorizonCounters
-    var peakFrozenStoreBytes: Int
+    var peakBitmapCacheBytes: Int
     var peakPhysFootprintBytes: Int
     /// Empty-layout mounts plus visible raster misses seen while reverse-scrolling content that was
     /// already rendered once. Non-zero means the user saw a reload.
@@ -47,7 +47,7 @@ final class CacheHorizonMetrics: Sendable {
         var phase: CacheHorizonPhase = .forward
         var forward = CacheHorizonCounters()
         var reverse = CacheHorizonCounters()
-        var peakFrozenStoreBytes = 0
+        var peakBitmapCacheBytes = 0
         var peakPhysFootprintBytes = 0
     }
 
@@ -60,15 +60,15 @@ final class CacheHorizonMetrics: Sendable {
     func record(_ event: RasterDiagnosticsEvent) {
         state.withLock { st in
             switch st.phase {
-            case .forward: Self.fold(event, into: &st.forward, peak: &st.peakFrozenStoreBytes)
-            case .reverse: Self.fold(event, into: &st.reverse, peak: &st.peakFrozenStoreBytes)
+            case .forward: Self.fold(event, into: &st.forward, peak: &st.peakBitmapCacheBytes)
+            case .reverse: Self.fold(event, into: &st.reverse, peak: &st.peakBitmapCacheBytes)
             }
         }
     }
 
-    func sample(frozenStoreBytes: Int, physFootprintBytes: Int) {
+    func sample(bitmapCacheBytes: Int, physFootprintBytes: Int) {
         state.withLock {
-            $0.peakFrozenStoreBytes = max($0.peakFrozenStoreBytes, frozenStoreBytes)
+            $0.peakBitmapCacheBytes = max($0.peakBitmapCacheBytes, bitmapCacheBytes)
             $0.peakPhysFootprintBytes = max($0.peakPhysFootprintBytes, physFootprintBytes)
         }
     }
@@ -79,7 +79,7 @@ final class CacheHorizonMetrics: Sendable {
                 itemCount: itemCount,
                 forward: st.forward,
                 reverse: st.reverse,
-                peakFrozenStoreBytes: st.peakFrozenStoreBytes,
+                peakBitmapCacheBytes: st.peakBitmapCacheBytes,
                 peakPhysFootprintBytes: st.peakPhysFootprintBytes,
                 visibleReloadCount: st.reverse.emptyLayoutMounts + st.reverse.visibleRasterMisses
             )
@@ -90,8 +90,8 @@ final class CacheHorizonMetrics: Sendable {
         switch event {
         case .rasterMiss:
             c.visibleRasterMisses += 1
-        case .rasterHit(_, _, let fromFrozen):
-            if fromFrozen { c.rasterHitsFromFrozenStore += 1 } else { c.rasterHitsResident += 1 }
+        case .rasterHit(_, _, let fromBitmapCache):
+            if fromBitmapCache { c.rasterHitsFromBitmapCache += 1 } else { c.rasterHitsResident += 1 }
         case .emptyLayoutMount(_, let placeholderVisible):
             c.emptyLayoutMounts += 1
             if placeholderVisible { c.emptyLayoutMountsWithGradient += 1 }
@@ -110,10 +110,10 @@ final class CacheHorizonMetrics: Sendable {
             if hit { c.coldArchiveHits += 1 } else { c.coldArchiveMisses += 1 }
         case .repairStarted:
             c.rasterRepairs += 1
-        case .frozenBitmapEvicted(_, _, let bytes, _):
-            c.frozenEvictions += 1
+        case .bitmapEvicted(_, _, let bytes, _):
+            c.bitmapEvictions += 1
             peak = max(peak, bytes)
-        case .repairFinished, .repaintMissing, .hotRenderPhase, .rasterWork, .measureCalls:
+        case .repairFinished, .repaintMissing:
             break
         }
     }

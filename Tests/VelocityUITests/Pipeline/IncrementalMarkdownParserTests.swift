@@ -358,7 +358,7 @@ final class IncrementalMarkdownParserTests: XCTestCase {
         )
         XCTAssertEqual(parser.sealedBlocks[0].kind, sealedSnapshot.kind)
         XCTAssertEqual(parser.sealedBlocks[0].text, sealedSnapshot.text)
-        XCTAssertEqual(parser.sealedBlocks[0].runs, sealedSnapshot.runs, "a sealed block's tokenized inline runs must never change once frozen")
+        XCTAssertEqual(parser.sealedBlocks[0].runs, sealedSnapshot.runs, "a sealed block's tokenized inline runs must never change once sealed")
         XCTAssertGreaterThan(parser.frontier, 1, "later content must still go on sealing further blocks")
     }
 

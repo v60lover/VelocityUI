@@ -8,6 +8,12 @@ While the library is pre-1.0, minor (`0.x`) releases may include breaking API ch
 
 ## [Unreleased]
 
+### Removed
+- Token streaming. The product is now a stable Texture alternative (feeds, grids, shelves, media,
+  static rich text). `StreamingMarkdownController` is replaced by `MarkdownDocument(markdown:theme:)`,
+  `FrozenBitmapStore` is now `BitmapCache` (`RenderEnvironment.bitmapCache`), and the hot-block
+  rasterizer stores and streaming delivery coordinator are gone.
+
 ### Planned priority
 - Shelf layouts.
 - Tap handling for rendered content (tap, select text, etc).

@@ -2133,7 +2133,7 @@ final class FeedScrollViewTests: XCTestCase {
 
     // MARK: - VelocityUI-ezo.2.5: Dynamic Type content-size-category invalidation
 
-    /// End-to-end proof of the acceptance criterion "changing the category invalidates frozen
+    /// End-to-end proof of the acceptance criterion "changing the category invalidates cached
     /// text bitmaps and re-measures": posts `UIContentSizeCategory.didChangeNotification` to an
     /// injected `NotificationCenter` (never `.default` — this must stay deterministic and not
     /// touch process-global state) and asserts the visible text row's resolved height actually

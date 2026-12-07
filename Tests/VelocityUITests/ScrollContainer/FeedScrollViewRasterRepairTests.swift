@@ -89,7 +89,7 @@ final class FeedScrollViewRasterRepairTests: XCTestCase {
         let key0 = BlockKey(itemID: 0, index: 0)
 
         feed.layoutSubviews()
-        print("DIAG t=0 pending=\(feed._pendingFragmentIndicesCount) wrMiss=\(feed._workingRangeMissCount(from: 0, to: 1)) frozen=\(env.bitmapCache.bitmap(for: key0) != nil) visible=\(env.visibleBlockStore.bitmap(for: key0) != nil) painted=\(feed._debugPaintedBitmaps(at: 0)[0] != nil)")
+        print("DIAG t=0 pending=\(feed._pendingFragmentIndicesCount) wrMiss=\(feed._workingRangeMissCount(from: 0, to: 1)) cached=\(env.bitmapCache.bitmap(for: key0) != nil) visible=\(env.visibleBlockStore.bitmap(for: key0) != nil) painted=\(feed._debugPaintedBitmaps(at: 0)[0] != nil)")
 
         var n = 0
         let deadline = ContinuousClock.now.advanced(by: .seconds(8))
@@ -98,7 +98,7 @@ final class FeedScrollViewRasterRepairTests: XCTestCase {
             feed.layoutSubviews()
             n += 1
             if n <= 40 || feed._debugPaintedBitmaps(at: 0)[0] != nil {
-                print("DIAG t=\(n) pending=\(feed._pendingFragmentIndicesCount) wrMiss=\(feed._workingRangeMissCount(from: 0, to: 1)) frozen=\(env.bitmapCache.bitmap(for: key0) != nil) visible=\(env.visibleBlockStore.bitmap(for: key0) != nil) painted=\(feed._debugPaintedBitmaps(at: 0)[0] != nil)")
+                print("DIAG t=\(n) pending=\(feed._pendingFragmentIndicesCount) wrMiss=\(feed._workingRangeMissCount(from: 0, to: 1)) cached=\(env.bitmapCache.bitmap(for: key0) != nil) visible=\(env.visibleBlockStore.bitmap(for: key0) != nil) painted=\(feed._debugPaintedBitmaps(at: 0)[0] != nil)")
             }
             if feed._debugPaintedBitmaps(at: 0)[0] != nil { break }
         }

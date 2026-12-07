@@ -1,6 +1,6 @@
 // BenchmarkPhotoIDs.swift
 
-/// Fixed Unsplash photo IDs used by `BenchmarkDataset` and `StreamDataset` in place of
+/// Fixed Unsplash photo IDs used by `BenchmarkDataset` and `CacheHorizonDataset` in place of
 /// picsum.photos, which went down (503s on every request as of 2026-08-31). Each ID is
 /// the `photo-<id>` segment of `images.unsplash.com/photo-<id>`, verified to resolve.
 /// `BenchmarkDataset.generate` cycles through this table by `i % table.count`, same way

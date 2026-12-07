@@ -5,8 +5,8 @@ import XCTest
 
 /// Differential tests for VelocityUI-snu1: borrow cmark-gfm's (via swift-markdown, test-target
 /// only — see Package.swift) correctness on GFM tables as an oracle for
-/// `IncrementalMarkdownParser`, without adopting it at runtime. See HYBRID_PARSER_SPIKE.md
-/// section 4 for the GO/NO-GO rationale and `MarkdownOracle.swift` for the shared projection.
+/// `IncrementalMarkdownParser`, without adopting it at runtime. See `MarkdownOracle.swift`
+/// for the shared projection.
 final class IncrementalMarkdownParserOracleTests: XCTestCase {
 
     // MARK: - Well-formed corpus: oracle agrees

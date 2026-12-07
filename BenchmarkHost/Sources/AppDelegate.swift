@@ -4,7 +4,8 @@ import UIKit
 
 @main
 final class AppDelegate: UIResponder, UIApplicationDelegate {
-    var window: UIWindow?
+    /// Built at launch, installed into a window by `SceneDelegate` (iOS 27 requires UIScene lifecycle).
+    private(set) var rootViewController: UIViewController?
 
     private var dataset: [BenchmarkItem] = []
     private let harness = BenchmarkHarness()
@@ -41,44 +42,6 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
                 exit(0)
             }
             rootVC = vc
-        } else if args.scenario == .stream {
-            // VelocityUI-only today (VelocityUI-xxf7) — comparison runtimes are an explicit
-            // follow-up, not this bead's scope. A `--runtime` other than velocityui (or the
-            // `--live` manual-HUD flow, which this scenario doesn't support) is a misuse of the
-            // CLI, not a recoverable state — fail loudly instead of silently ignoring the flag.
-            guard args.runtime == nil || args.runtime == .velocityUI, !args.liveHUD else {
-                FileHandle.standardError.write(Data(
-                    "error: --scenario=stream only supports --runtime velocityui (or omitted), and does not support --live\n".utf8
-                ))
-                exit(1)
-            }
-            harness.runtimeLabel = "velocityui-stream"
-            let orchestrator = BenchmarkOrchestrator(args: args, harness: harness)
-            orchestrator.onComplete = { report in
-                if let data = try? JSONEncoder().encode(report),
-                   let json = String(data: data, encoding: .utf8) {
-                    print("<<<BENCHMARK_REPORT_BEGIN>>>")
-                    print(json)
-                    print("<<<BENCHMARK_REPORT_END>>>")
-                }
-                exit(0)
-            }
-            let fixtureTurns = args.streamFixtureName.flatMap { StreamCostScenario.turns(fixture: $0) }
-            if let name = args.streamFixtureName, fixtureTurns == nil { fatalError("unknown --stream-fixture \(name)") }
-            let turns = fixtureTurns ?? StreamDataset.turns()
-            let tokenCount = turns.reduce(0) { $0 + $1.assistantChunks.count }
-            let script = args.streamScriptName.flatMap { StreamCostScenario.script(named: $0, tokenCount: tokenCount) }
-            if let name = args.streamScriptName, script == nil { fatalError("unknown --stream-script \(name)") }
-            rootVC = StreamBenchmarkViewController(
-                harness: harness,
-                orchestrator: orchestrator,
-                hotBlockRasterizeEnabled: args.hotBlockRasterizeMode == .on,
-                gestureGatedDeferralEnabled: args.gestureGatedDeferralMode == .on,
-                includeInterleavedBlocks: !args.streamTextOnly,
-                turns: turns,
-                tokensPerSecond: args.streamTokensPerSecond,
-                scenarioScript: script ?? .none
-            )
         } else if let runtime = args.runtime, args.liveHUD {
             // Interactive live-HUD mode: open this runtime directly with no orchestrator,
             // so its LiveMetricsHUD attaches for hand-scroll profiling (no measured pass).
@@ -107,10 +70,18 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
             rootVC = RuntimePickerViewController(items: dataset, imageSource: imageSource, harness: harness)
         }
 
-        window = UIWindow(frame: UIScreen.main.bounds)
-        window?.rootViewController = UINavigationController(rootViewController: rootVC)
-        window?.makeKeyAndVisible()
+        rootViewController = UINavigationController(rootViewController: rootVC)
         return true
+    }
+
+    func application(
+        _ application: UIApplication,
+        configurationForConnecting connectingSceneSession: UISceneSession,
+        options: UIScene.ConnectionOptions
+    ) -> UISceneConfiguration {
+        let config = UISceneConfiguration(name: nil, sessionRole: connectingSceneSession.role)
+        config.delegateClass = SceneDelegate.self
+        return config
     }
 
     private func makeRuntimeVC(

@@ -15,7 +15,7 @@ struct HorizonItem: Identifiable, Sendable, Equatable {
 }
 
 /// Deterministic mixed transcript sized to cross every cache limit: more items than `LayoutCache`
-/// holds, more sealed rasters than `FrozenBitmapStore` budgets, more distinct images than
+/// holds, more text rasters than `BitmapCache` budgets, more distinct images than
 /// `ImageActor`'s 64 MB cache holds.
 enum CacheHorizonDataset {
     static let defaultItemCount = 2_400
