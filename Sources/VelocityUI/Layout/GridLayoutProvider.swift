@@ -64,6 +64,28 @@ public struct GridLayoutProvider: LayoutProvider, Sendable {
     }
 }
 
+// MARK: - Frame refinement
+
+extension GridLayoutProvider {
+    /// Sets `frames[index]` to `newHeight`. Rows are top-aligned, so only a change in the row's max
+    /// height moves anything: every later row shifts by that delta, same-row siblings never move.
+    /// Returns the row-max delta (0 when the item was not the tallest, or the max is unchanged).
+    public nonisolated func refineFrame(_ frames: inout [CGRect], at index: Int, newHeight: CGFloat) -> CGFloat {
+        guard index >= 0, index < frames.count else { return 0 }
+        let rowStart = (index / columns) * columns
+        let rowEnd = min(rowStart + columns, frames.count)
+        var oldMax: CGFloat = 0
+        for i in rowStart..<rowEnd { oldMax = max(oldMax, frames[i].height) }
+        frames[index].size.height = newHeight
+        var newMax: CGFloat = 0
+        for i in rowStart..<rowEnd { newMax = max(newMax, frames[i].height) }
+        let delta = newMax - oldMax
+        guard delta != 0 else { return 0 }
+        for i in rowEnd..<frames.count { frames[i].origin.y += delta }
+        return delta
+    }
+}
+
 // MARK: - contentHeight
 
 extension GridLayoutProvider {

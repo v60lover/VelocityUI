@@ -45,7 +45,7 @@ final class RuntimePickerViewController: UITableViewController {
     override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
         switch section {
         case 0: return runtimes.count
-        default: return 1
+        default: return 2
         }
     }
 
@@ -70,9 +70,10 @@ final class RuntimePickerViewController: UITableViewController {
             content.secondaryText = "Scroll benchmark"
             content.image = UIImage(systemName: "square.stack.3d.up")
         default:
-            content.text = Self.gridRowTitle
-            content.secondaryText = "Masonry-style grid, live-only"
-            content.image = UIImage(systemName: "square.grid.2x2")
+            let varh = indexPath.row == 1
+            content.text = varh ? "VelocityUI — Grid (variable height)" : Self.gridRowTitle
+            content.secondaryText = varh ? "Real aspect ratios + 1-4 line captions" : "Square tiles, live-only"
+            content.image = UIImage(systemName: varh ? "rectangle.grid.3x2" : "square.grid.2x2")
         }
         cell.contentConfiguration = content
         cell.accessoryType = .disclosureIndicator
@@ -87,7 +88,7 @@ final class RuntimePickerViewController: UITableViewController {
             let vc = makeRuntimeVC(runtime: runtime)
             navigationController?.pushViewController(vc, animated: true)
         default:
-            let vc = VelocityUIGridRuntimeViewController(items: items, harness: harness)
+            let vc = VelocityUIGridRuntimeViewController(items: items, harness: harness, variableHeight: indexPath.row == 1)
             navigationController?.pushViewController(vc, animated: true)
         }
     }

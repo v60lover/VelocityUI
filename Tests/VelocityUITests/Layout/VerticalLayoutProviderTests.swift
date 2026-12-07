@@ -119,6 +119,18 @@ final class VerticalLayoutProviderTests: XCTestCase {
         XCTAssertEqual(frames[1].minY, 108, accuracy: 0.001)
     }
 
+    func testRefineFrameProtocolMethod_isIdenticalToStaticRefineFrames() {
+        let ls = [layout(height: 100), layout(height: 50), layout(height: 200), layout(height: 30)]
+        var viaStatic = provider.frames(for: ls, availableWidth: 320)
+        var viaInstance = viaStatic
+        for (i, h) in [CGFloat(150), 50, 10, 300, 99].enumerated() {
+            let a = VerticalLayoutProvider.refineFrames(&viaStatic, at: i, newHeight: h)
+            let b = provider.refineFrame(&viaInstance, at: i, newHeight: h)
+            XCTAssertEqual(a, b)
+        }
+        XCTAssertEqual(viaStatic, viaInstance)
+    }
+
     // MARK: - firstIndex(maxYGreaterThan:) — top endpoint
 
     func testFirstIndex_maxYGreaterThan_emptyFrames() {

@@ -24,6 +24,11 @@ public protocol LayoutProvider: Sendable {
     /// Width to measure each item's content at. Defaults to `availableWidth` verbatim — override only
     /// when the provider subdivides it into narrower columns, and keep in lockstep with `frames(for:)`.
     nonisolated func measureWidth(availableWidth: CGFloat) -> CGFloat
+
+    /// Folds a newly measured height for `index` into `frames`, in place. Returns the signed shift
+    /// applied to content BELOW the item (positive = grew); callers add it to `contentSize.height`.
+    /// Call in ascending index order across a batch.
+    nonisolated func refineFrame(_ frames: inout [CGRect], at index: Int, newHeight: CGFloat) -> CGFloat
 }
 
 extension LayoutProvider {
@@ -31,6 +36,12 @@ extension LayoutProvider {
     /// `VerticalLayoutProvider`) that don't subdivide it into columns.
     public nonisolated func measureWidth(availableWidth: CGFloat) -> CGFloat {
         availableWidth
+    }
+
+    /// Default: single-column refinement (see `VerticalLayoutProvider.refineFrames`). Providers
+    /// whose items share rows or columns must override.
+    public nonisolated func refineFrame(_ frames: inout [CGRect], at index: Int, newHeight: CGFloat) -> CGFloat {
+        VerticalLayoutProvider.refineFrames(&frames, at: index, newHeight: newHeight)
     }
 }
 
@@ -66,6 +77,10 @@ public struct VerticalLayoutProvider: LayoutProvider, Sendable {
         viewportBottom: CGFloat
     ) -> Range<Int> {
         Self.visibleIndexRange(in: frames, viewportTop: viewportTop, viewportBottom: viewportBottom)
+    }
+
+    public nonisolated func refineFrame(_ frames: inout [CGRect], at index: Int, newHeight: CGFloat) -> CGFloat {
+        Self.refineFrames(&frames, at: index, newHeight: newHeight)
     }
 
     /// The last item's bottom edge — items stack top to bottom, so that's the full height.

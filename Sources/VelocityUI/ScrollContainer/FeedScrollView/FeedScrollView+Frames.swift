@@ -62,8 +62,9 @@ extension FeedScrollView {
     }
 
     /// Refines heights for indices where WorkingRange has committed real layouts.
-    /// Processes indices in ascending order — `refineFrames` shifts subsequent
-    /// frames by the delta, so lowest-index-first is required for correct propagation.
+    /// Processes indices in ascending order — `refineFrame` shifts later
+    /// frames (rows, on a grid) by the delta, and a row's max includes earlier refined siblings,
+    /// so lowest-index-first is required for correct propagation.
     /// O(1) early-exit when `estimatedIndices` is empty (steady state).
     func refineKnownFrames() {
         guard !estimatedIndices.isEmpty || !_pendingFragmentIndices.isEmpty else { return }
@@ -101,7 +102,7 @@ extension FeedScrollView {
             let realHeight = entry.layout.totalFrame.height
             guard realHeight > 0 else { continue }
 
-            let delta = VerticalLayoutProvider.refineFrames(&resolvedFrames, at: index, newHeight: realHeight)
+            let delta = layoutProvider.refineFrame(&resolvedFrames, at: index, newHeight: realHeight)
             applyContentHeightDelta(delta)
             refined.append(index)
 

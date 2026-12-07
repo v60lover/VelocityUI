@@ -153,7 +153,7 @@ extension FeedScrollView {
                 let realHeight = entry.layout.totalFrame.height
                 var mountFrame = frame
                 if realHeight > 0 {
-                    let delta = VerticalLayoutProvider.refineFrames(&resolvedFrames, at: index, newHeight: realHeight)
+                    let delta = layoutProvider.refineFrame(&resolvedFrames, at: index, newHeight: realHeight)
                     if delta != 0 {
                         applyContentHeightDelta(delta)
                         didRefineDuringMount = true
