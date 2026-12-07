@@ -191,7 +191,7 @@ extension FeedScrollView {
                 _pendingFragmentIndices.insert(index)
                 // Nothing re-measures an item whose slot was dropped offscreen until the leading
                 // index moves, so ask for a targeted measure of exactly this index.
-                _pendingRasterRepairIndices.insert(index)
+                repairScheduler.enqueue(index)
             }
 
             layer.addSublayer(cell.layer)
@@ -223,31 +223,11 @@ extension FeedScrollView {
         return visRange
     }
 
-    /// Counts raster-bearing fragments — `.text` (any `codeBlockRole`, including a code body),
-    /// `.table`, and `.mathBlock` — across `range`, using whatever `WorkingRange` entries are
-    /// already committed. These are exactly the fragment kinds `RenderPipeline` rasterizes into
-    /// `BitmapCache` (see `rasterizeTextArtifacts`/`rasterizeTableArtifacts`/
-    /// `rasterizeMathArtifacts`); `.image`, `.codeBlockBackground`/`.codeCopyIcon` (synchronous
-    /// self-painted rasters), and `.geometry` fragments don't own a bitmap there
-    /// and are skipped.
-    ///
-    /// An index still a `WorkingRange` miss contributes 0 — this is only a starting-size
-    /// estimate, and the store already tracks real cost at store time, so undercounting an
-    /// unresolved index just means the budget catches up on the next boundary crossing.
+    /// Raster-bearing fragments across `range` of the outer ring, plus the inner card rasters of
+    /// every resident shelf slot (zero for off-window shelves). See `RasterArtifactCounter`.
     func rasterArtifactCount(in range: Range<Int>) -> Int {
-        var count = 0
-        for index in range {
-            guard let entry = workingRange.entry(at: index) else { continue }
-            for fragment in entry.fragments {
-                switch fragment.content {
-                case .text, .table, .mathBlock:
-                    count += 1
-                case .image, .codeBlockBackground, .codeCopyIcon, .geometry:
-                    continue
-                }
-            }
-        }
-        return count
+        RasterArtifactCounter.count(in: range, workingRange: workingRange)
+            + environment.shelfPool.residentArtifactCount
     }
 
     /// True if `table` contains a node that loads its pixels asynchronously (image/GIF/video) and

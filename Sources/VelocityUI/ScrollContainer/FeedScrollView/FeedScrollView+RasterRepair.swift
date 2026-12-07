@@ -14,9 +14,18 @@ extension FeedScrollView {
     /// `layoutSubviews`, after `updateVisibleCells`/`notifyPipelineIfNeeded` — itself
     /// `await`-free, so it doesn't touch the zero-await scroll-path contract.
     func requestRasterRepairIfNeeded() {
-        guard _repairTask == nil, !_pendingRasterRepairIndices.isEmpty else { return }
+        repairScheduler.startIfNeeded(
+            prepare: { indices in makeRepairJob(for: indices) },
+            shouldRetry: { [weak self] index in
+                guard let self else { return false }
+                return self.visibleCells[index] != nil && self.workingRange.entry(at: index) == nil
+            },
+            requestLayout: { [weak self] in self?.setNeedsLayout() }
+        )
+    }
 
-        let indices = _pendingRasterRepairIndices
+    /// Captures the repair inputs synchronously, then returns the async job that repairs `indices`.
+    private func makeRepairJob(for indices: Set<Int>) -> RasterRepairScheduler.Job {
         var fragmentIDsByIndex: [Int: Set<Int>] = [:]
         var tileDemandByIndex: [Int: [Int: [Int]]] = [:]
         for index in indices {
@@ -43,8 +52,7 @@ extension FeedScrollView {
             candidateKeys = nil
         }
 
-        _testHooks.repairTaskSpawnCount += 1
-        _repairTask = Task { [weak self] in
+        return { [weak self] in
             await pipeline.repairArtifacts(
                 indices: indices,
                 workingRange: workingRange,
@@ -58,7 +66,7 @@ extension FeedScrollView {
                     return self.tables[index].layoutHash == expectedHashes[index]
                 }
             )
-            guard let self else { return }
+            guard let self else { return nil }
             if let observer, let candidateKeys {
                 let storedKeys = candidateKeys.filter { self.environment.bitmapCache.bitmap(for: $0) != nil }
                 let storedSet = Set(storedKeys)
@@ -69,38 +77,13 @@ extension FeedScrollView {
                     missingKeys: candidateKeys.filter { !storedSet.contains($0) }
                 ))
             }
-            // Repaint: the repaired bitmaps now live in BitmapCache. The next
-            // updateVisibleCells pass re-runs buildSyncMap for every still-mounted cell, which
-            // promotes and paints them — no separate delivery channel needed.
-            self._pendingRasterRepairIndices.subtract(indices)
-            let stale = indices.filter { index in
+            // The repaired bitmaps now live in BitmapCache; the next updateVisibleCells pass
+            // re-runs buildSyncMap for every mounted cell and paints them.
+            return Set(indices.filter { index in
                 self.visibleCells[index] != nil && self.workingRange.entry(at: index) == nil
                     && expectedHashes[index] != nil && index < self.tables.count
                     && self.tables[index].layoutHash != expectedHashes[index]
-            }
-            self.scheduleStaleRepairRetry(stale)
-            self._repairTask = nil
-            self.setNeedsLayout()
-        }
-    }
-
-    /// A measure of a since-replaced table is dropped at commit. Re-queueing at once would repeat a
-    /// full measure per update burst, so retry after a quiet delay: at most about four measures a
-    /// second, and once updates stop the newest table commits without a scroll.
-    private func scheduleStaleRepairRetry(_ stale: Set<Int>) {
-        guard !stale.isEmpty else { return }
-        _staleRepairRetryIndices.formUnion(stale)
-        guard _staleRepairRetryTask == nil else { return }
-        _staleRepairRetryTask = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(250))
-            guard !Task.isCancelled, let self else { return }
-            for index in self._staleRepairRetryIndices
-            where self.visibleCells[index] != nil && self.workingRange.entry(at: index) == nil {
-                self._pendingRasterRepairIndices.insert(index)
-            }
-            self._staleRepairRetryIndices.removeAll()
-            self._staleRepairRetryTask = nil
-            self.setNeedsLayout()
+            })
         }
     }
 

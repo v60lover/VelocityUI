@@ -77,6 +77,10 @@ public final class RenderEnvironment: Sendable {
     /// with another collaborator, so it defaults freely in both inits — mirrors `formulaCache`.
     public let mathFontProvider: KaTeXFontProvider
 
+    /// Bounded set of per-shelf inner rings, held only while a shelf is inside the outer prefetch
+    /// window. Its resident cards feed the `BitmapCache` budget count.
+    let shelfPool: ShelfWorkingRangePool
+
     /// Designated init — all collaborators supplied by the caller. `nonisolated`, callable from any
     /// context — tests substituting a fake `ImageActor`/`VideoController` must use this instead of
     /// the `@MainActor` convenience init.
@@ -101,7 +105,8 @@ public final class RenderEnvironment: Sendable {
         rasterDiagnosticsObserver: RasterDiagnosticsObserver? = nil,
         highlightRegistry: HighlightRegistry = .init(),
         formulaCache: FormulaCache = .init(),
-        mathFontProvider: KaTeXFontProvider = .init()
+        mathFontProvider: KaTeXFontProvider = .init(),
+        shelfPoolCapacity: Int = 6
     ) {
         precondition(
             imageActor.dimensionCache === dimensionCache,
@@ -129,6 +134,15 @@ public final class RenderEnvironment: Sendable {
         self.highlightRegistry = highlightRegistry
         self.formulaCache = formulaCache
         self.mathFontProvider = mathFontProvider
+        self.shelfPool = ShelfWorkingRangePool(capacity: shelfPoolCapacity) {
+            RenderPipeline(
+                textPool: textPool, layoutCache: layoutCache, imageActor: imageActor,
+                bitmapCache: bitmapCache, highlightRegistry: highlightRegistry,
+                formulaCache: formulaCache, mathFontProvider: mathFontProvider,
+                codeBodyRetokenizeObserver: codeBodyRetokenizeObserver,
+                rasterDiagnosticsObserver: rasterDiagnosticsObserver
+            )
+        }
     }
 
     /// Convenience init for app use. `@MainActor` because `VideoController.init` is `@MainActor`
@@ -156,7 +170,8 @@ public final class RenderEnvironment: Sendable {
         rasterDiagnosticsObserver: RasterDiagnosticsObserver? = nil,
         highlightRegistry: HighlightRegistry = .init(),
         formulaCache: FormulaCache = .init(),
-        mathFontProvider: KaTeXFontProvider = .init()
+        mathFontProvider: KaTeXFontProvider = .init(),
+        shelfPoolCapacity: Int = 6
     ) {
         let dc = DimensionCache(session: session)
         let videoPrep = VideoPreparationActor()
@@ -180,7 +195,8 @@ public final class RenderEnvironment: Sendable {
             rasterDiagnosticsObserver: rasterDiagnosticsObserver,
             highlightRegistry: highlightRegistry,
             formulaCache: formulaCache,
-            mathFontProvider: mathFontProvider
+            mathFontProvider: mathFontProvider,
+            shelfPoolCapacity: shelfPoolCapacity
         )
     }
 }

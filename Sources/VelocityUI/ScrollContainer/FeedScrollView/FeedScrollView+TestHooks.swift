@@ -51,11 +51,6 @@ final class FeedScrollViewTestHooks {
     /// Overrides `isTracking` for the tail-follow grab path. `nil` uses UIKit state.
     var userTrackingOverride: Bool?
 
-    /// Counts Task spawns from `requestRasterRepairIfNeeded()` — the async raster-repair side
-    /// channel (VelocityUI-8otc.6.3). Stays at 1 across repeated layout passes while a repair is
-    /// in flight — the coalescing invariant under test.
-    var repairTaskSpawnCount = 0
-
     /// Counts calls into `pinTailSpacer()`. `AsyncFeed.updateUIView`'s once-per-`pinTrigger`-
     /// change contract (VelocityUI-8otc.6.5) is verified against this counter rather than
     /// `_debugTailSpacerPinIndex`/`_debugIsFollowingTail`, since those record the pinned state,
@@ -210,11 +205,13 @@ extension FeedScrollView {
 
     /// Indices `buildSyncMap` flagged as missing a raster on both stores, still awaiting an
     /// async repair. See VelocityUI-8otc.6.3.
-    var _pendingRasterRepairIndicesCount: Int { _pendingRasterRepairIndices.count }
+    var _pendingRasterRepairIndicesCount: Int { repairScheduler.pendingIndices.count }
 
-    /// Counts Task spawns from `requestRasterRepairIfNeeded()`. See
-    /// `FeedScrollViewTestHooks.repairTaskSpawnCount`.
-    var _repairTaskSpawnCount: Int { _testHooks.repairTaskSpawnCount }
+    /// Counts repair Task spawns; stays at 1 across layout passes while one repair is in flight.
+    var _repairTaskSpawnCount: Int { repairScheduler.spawnCount }
+
+    /// The in-flight repair Task, if any.
+    var _repairTask: Task<Void, Never>? { repairScheduler.task }
 
     /// Counts calls into `pinTailSpacer()`. See `FeedScrollViewTestHooks.pinTailSpacerCallCount`.
     var _pinTailSpacerCallCount: Int { _testHooks.pinTailSpacerCallCount }

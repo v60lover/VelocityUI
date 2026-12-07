@@ -32,7 +32,7 @@ extension FeedScrollView {
     ///
     /// `index` is the item index this call is mounting/refreshing — on a raster miss (WorkingRange
     /// entry valid, bitmap evicted from both stores) it's recorded into the bounded
-    /// `_pendingRasterRepairIndices` set so `requestRasterRepairIfNeeded()` can schedule an async
+    /// repairScheduler so `requestRasterRepairIfNeeded()` can schedule an async
     /// repair. Purely a Set insert — no rasterization, no `await`, on this synchronous call path.
     func buildSyncMap(for fragments: [Fragment], table: NodeTable, ordinals: [Int: Int], index: Int) -> [Int: CGImage] {
         guard resolvedFrames.indices.contains(index) else { return [:] }
@@ -50,7 +50,7 @@ extension FeedScrollView {
             )
         )
         if result.missingRaster {
-            _pendingRasterRepairIndices.insert(index)
+            repairScheduler.enqueue(index)
         }
         return result.map
     }
