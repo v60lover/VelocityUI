@@ -3,7 +3,7 @@
 #if canImport(UIKit)
 import UIKit
 
-/// Cuts grid tiles out of a sealed code body's chunk list, so a seal hands over bounded tiles
+/// Cuts grid tiles out of a code body's chunk list, so mounting gets bounded tiles
 /// instead of one whole-body bitmap. Only the chunks touching the tile are drawn.
 enum CodeBodyTileComposer {
     /// Tile `k` of `content` (chunks stacked from y = 0, then the tail), full canvas width.

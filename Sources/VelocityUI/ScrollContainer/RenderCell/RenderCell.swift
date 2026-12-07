@@ -391,11 +391,11 @@ public final class RenderCell {
                         codeTailSublayers[identity] = layer
                         tail = layer
                     }
-                    let sealedHeight = delivery?.sealedSize.height ?? 0
+                    let chunksHeight = delivery?.chunksSize.height ?? 0
                     tail.contents = delivery?.tailImage
                     tail.frame = CGRect(
                         x: 0,
-                        y: sealedHeight,
+                        y: chunksHeight,
                         width: delivery?.tailSize.width ?? 0,
                         height: delivery?.tailSize.height ?? 0
                     )
@@ -784,7 +784,7 @@ public final class RenderCell {
     private func codeBodyContentMatches(_ lhs: CodeBodyLayerContent, _ rhs: CodeBodyLayerContent) -> Bool {
         guard lhs.chunks.count == rhs.chunks.count,
               lhs.tailSize == rhs.tailSize,
-              lhs.sealedSize == rhs.sealedSize,
+              lhs.chunksSize == rhs.chunksSize,
               sameImage(lhs.tailImage, rhs.tailImage)
         else { return false }
         for index in lhs.chunks.indices {

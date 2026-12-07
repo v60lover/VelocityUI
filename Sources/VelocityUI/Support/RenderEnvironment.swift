@@ -23,12 +23,12 @@ public final class RenderEnvironment: Sendable {
     public let videoController: VideoController
     public let videoPreparation: VideoPreparationActor
 
-    /// The working-range / LRU-bounded cache for frozen block bitmaps. A lock-guarded `final class`,
+    /// The working-range / LRU-bounded cache for inactive block bitmaps. A lock-guarded `final class`,
     /// not an actor — the MainActor bind/scroll path reads it synchronously, with zero `await`.
-    public let frozenBitmapStore: FrozenBitmapStore
+    public let bitmapCache: BitmapCache
 
     /// Per-feed ownership for artifacts actively mounted by the scroll view. This deliberately
-    /// has no hard eviction ceiling; `FrozenBitmapStore` owns only inactive, reusable entries.
+    /// has no hard eviction ceiling; `BitmapCache` owns only inactive, reusable entries.
     public let visibleBlockStore: VisibleBlockStore
 
     /// Produces a fragment's first-paint image before its real image has decoded. Defaults to
@@ -50,7 +50,7 @@ public final class RenderEnvironment: Sendable {
 
     /// Fires once per code-block body that `RenderPipeline` tokenizes (tree-sitter) and
     /// rasterizes from scratch — both on a genuine cache miss (first paint, cold path) and on a
-    /// `LayoutCache`-hit boundary that couldn't reuse an already-committed `frozenBitmapStore`
+    /// `LayoutCache`-hit boundary that couldn't reuse an already-committed `bitmapCache`
     /// raster (evicted, or drawn under a stale raster identity). Does NOT fire when a cache-hit
     /// boundary successfully reuses a committed raster. Production-safe
     /// counterpart to an XCTest-only counter, mirroring `pipelineTaskSpawnObserver` — lets
@@ -92,7 +92,7 @@ public final class RenderEnvironment: Sendable {
         gifActor: GIFActor,
         videoController: VideoController,
         videoPreparation: VideoPreparationActor,
-        frozenBitmapStore: FrozenBitmapStore,
+        bitmapCache: BitmapCache,
         visibleBlockStore: VisibleBlockStore = .init(),
         placeholderRenderer: any PlaceholderRenderer = DefaultPlaceholderRenderer(),
         contentDeliveryObserver: (@Sendable (RenderCell.ContentTransitionKind) -> Void)? = nil,
@@ -118,14 +118,14 @@ public final class RenderEnvironment: Sendable {
         self.gifActor = gifActor
         self.videoController = videoController
         self.videoPreparation = videoPreparation
-        self.frozenBitmapStore = frozenBitmapStore
+        self.bitmapCache = bitmapCache
         self.visibleBlockStore = visibleBlockStore
         self.placeholderRenderer = placeholderRenderer
         self.contentDeliveryObserver = contentDeliveryObserver
         self.pipelineTaskSpawnObserver = pipelineTaskSpawnObserver
         self.codeBodyRetokenizeObserver = codeBodyRetokenizeObserver
         self.rasterDiagnosticsObserver = rasterDiagnosticsObserver
-        frozenBitmapStore.setRasterDiagnosticsObserver(rasterDiagnosticsObserver)
+        bitmapCache.setRasterDiagnosticsObserver(rasterDiagnosticsObserver)
         self.highlightRegistry = highlightRegistry
         self.formulaCache = formulaCache
         self.mathFontProvider = mathFontProvider
@@ -137,7 +137,7 @@ public final class RenderEnvironment: Sendable {
     ///
     /// Auto-wires: `session` into both `DimensionCache` and `ImageActor` (shared HTTP/2 connection
     /// pool); the same `DimensionCache` into `imageActor`; the same `VideoPreparationActor` into both
-    /// `videoController` and `videoPreparation`; a fresh `FrozenBitmapStore` at default budget —
+    /// `videoController` and `videoPreparation`; a fresh `BitmapCache` at default budget —
     /// pass one explicitly to share it across a caller-managed graph.
     @MainActor
     public convenience init(
@@ -147,7 +147,7 @@ public final class RenderEnvironment: Sendable {
         gifActor: GIFActor = .init(),
         maxAttached: Int = 3,
         decodeScaleCeiling: CGFloat = 2.0,
-        frozenBitmapStore: FrozenBitmapStore = .init(),
+        bitmapCache: BitmapCache = .init(),
         visibleBlockStore: VisibleBlockStore = .init(),
         placeholderRenderer: any PlaceholderRenderer = DefaultPlaceholderRenderer(),
         contentDeliveryObserver: (@Sendable (RenderCell.ContentTransitionKind) -> Void)? = nil,
@@ -171,7 +171,7 @@ public final class RenderEnvironment: Sendable {
             gifActor: gifActor,
             videoController: VideoController(videoPreparation: videoPrep, maxAttached: maxAttached),
             videoPreparation: videoPrep,
-            frozenBitmapStore: frozenBitmapStore,
+            bitmapCache: bitmapCache,
             visibleBlockStore: visibleBlockStore,
             placeholderRenderer: placeholderRenderer,
             contentDeliveryObserver: contentDeliveryObserver,

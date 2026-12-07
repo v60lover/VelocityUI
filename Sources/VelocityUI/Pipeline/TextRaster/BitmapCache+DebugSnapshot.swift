@@ -1,10 +1,10 @@
-// FrozenBitmapStore+DebugSnapshot.swift
+// BitmapCache+DebugSnapshot.swift
 
 import CoreGraphics
 
-extension FrozenBitmapStore {
+extension BitmapCache {
     public func debugImageSnapshot() -> ImageOwnerSnapshot {
-        ImageOwnerSnapshot(owner: "frozen", images: state.withLock { $0.entries.values.map(\.bitmap) })
+        ImageOwnerSnapshot(owner: "bitmapCache", images: state.withLock { $0.entries.values.map(\.bitmap) })
     }
 }
 

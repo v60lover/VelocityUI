@@ -252,7 +252,7 @@ func textBackgroundFragmentID(nodeIndex: Int) -> Int { -(nodeIndex * 4 + 4) }
 /// so the raster and the frame it's stretched into can never disagree (cross-site consistency).
 let codeCopyIconSize = CGSize(width: 16, height: 16)
 /// Trailing inset from the code card's right edge to the icon's frame -- shared by `LayoutEngine`
-/// and the `applyInPlaceBlockDiff` fast path so both position the icon identically.
+/// so both position the icon identically.
 let codeCopyIconTrailingPadding: CGFloat = 8
 
 /// Single source of truth for "what parts a code block has, in what order, under what

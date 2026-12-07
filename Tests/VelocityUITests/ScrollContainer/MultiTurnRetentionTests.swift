@@ -15,7 +15,7 @@ final class MultiTurnRetentionTests: XCTestCase {
     private func pipeline(_ environment: RenderEnvironment) -> RenderPipeline {
         RenderPipeline(
             textPool: environment.textPool, layoutCache: environment.layoutCache,
-            imageActor: environment.imageActor, frozenBitmapStore: environment.frozenBitmapStore,
+            imageActor: environment.imageActor, bitmapCache: environment.bitmapCache,
             highlightRegistry: environment.highlightRegistry
         )
     }
@@ -36,7 +36,7 @@ final class MultiTurnRetentionTests: XCTestCase {
             )
             await pipeline.waitForCurrentPrefetch()
         }
-        environment.frozenBitmapStore.evict(outside: [])
+        environment.bitmapCache.evict(outside: [])
         range.invalidateAll()
         let images = keys.flatMap { environment.layoutCache.cachedEntry(for: $0)?.artifacts.map(\.image) ?? [] }
         let omitted = ImageOwnershipReport([ImageOwnerSnapshot(owner: "layoutCache", images: images)])
@@ -65,15 +65,15 @@ final class MultiTurnRetentionTests: XCTestCase {
             return false
         })
         let key = BlockKey(itemID: 1, blockID: try XCTUnwrap(body.blockID))
-        XCTAssertNotNil(environment.frozenBitmapStore.bitmap(for: key))
-        environment.frozenBitmapStore.evict([key])
+        XCTAssertNotNil(environment.bitmapCache.bitmap(for: key))
+        environment.bitmapCache.evict([key])
         let dispatcher = MediaDispatcher(
             imageActor: environment.imageActor, visibleBlockStore: environment.visibleBlockStore,
-            frozenBitmapStore: environment.frozenBitmapStore,
+            bitmapCache: environment.bitmapCache,
             contentDeliveryObserver: nil, rasterDiagnosticsObserver: nil
         )
         let result = dispatcher.buildSyncMap(for: fragments, table: table, ordinals: table.leafOrdinals(), scale: 3)
-        print("MULTITURN_CODE missingBody=\(environment.frozenBitmapStore.bitmap(for: key) == nil) repairRequested=\(result.missingRaster)")
+        print("MULTITURN_CODE missingBody=\(environment.bitmapCache.bitmap(for: key) == nil) repairRequested=\(result.missingRaster)")
         XCTAssertNil(result.map[body.id])
         XCTAssertFalse(result.missingRaster, "Diagnostic witness: an evicted body is not reported as missing")
     }
@@ -168,7 +168,7 @@ final class MultiTurnRetentionTests: XCTestCase {
         })
         let oldRasterBytes = oldKeys.reduce(into: 0) { total, key in
             if let image = environment.visibleBlockStore.bitmap(for: key)
-                ?? environment.frozenBitmapStore.bitmap(for: key) {
+                ?? environment.bitmapCache.bitmap(for: key) {
                 total += image.bytesPerRow * image.height
             }
         }
@@ -183,10 +183,10 @@ final class MultiTurnRetentionTests: XCTestCase {
         XCTAssertLessThan(oldFrame.maxY, feed.contentOffset.y,
             "The old answer must be outside viewport demand before eviction")
         environment.visibleBlockStore.evict(oldKeys)
-        environment.frozenBitmapStore.evict(oldKeys)
+        environment.bitmapCache.evict(oldKeys)
         XCTAssertTrue(oldKeys.allSatisfy {
             environment.visibleBlockStore.bitmap(for: $0) == nil
-                && environment.frozenBitmapStore.bitmap(for: $0) == nil
+                && environment.bitmapCache.bitmap(for: $0) == nil
         }, "Precondition: old paragraph pixels must be absent from both bitmap stores")
 
         events.withLock { $0.removeAll() }
@@ -215,7 +215,7 @@ final class MultiTurnRetentionTests: XCTestCase {
             }
         }
         let restoredKeys = Set(oldKeys.filter {
-            environment.frozenBitmapStore.bitmap(for: $0) != nil
+            environment.bitmapCache.bitmap(for: $0) != nil
                 || environment.visibleBlockStore.bitmap(for: $0) != nil
         })
 
@@ -281,9 +281,9 @@ final class MultiTurnRetentionTests: XCTestCase {
         XCTAssertNil(feed.visibleCells[0], "Scrolling out must recycle the heading cell")
         await feed.pipeline.waitForCurrentPrefetch()
         environment.visibleBlockStore.evict([key])
-        environment.frozenBitmapStore.evict([key])
+        environment.bitmapCache.evict([key])
         XCTAssertNil(environment.visibleBlockStore.bitmap(for: key))
-        XCTAssertNil(environment.frozenBitmapStore.bitmap(for: key))
+        XCTAssertNil(environment.bitmapCache.bitmap(for: key))
         XCTAssertNotNil(feed.workingRange.entry(at: 0), "The return must repair retained layout")
         let repairCount = feed._repairTaskSpawnCount
         feed.contentOffset = .zero

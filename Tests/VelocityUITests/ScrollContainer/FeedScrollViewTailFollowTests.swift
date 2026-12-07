@@ -25,7 +25,7 @@ final class FeedScrollViewTailFollowTests: XCTestCase {
             gifActor: GIFActor(),
             videoController: VideoController(videoPreparation: videoPrep),
             videoPreparation: videoPrep,
-            frozenBitmapStore: FrozenBitmapStore()
+            bitmapCache: BitmapCache()
         )
     }
 

@@ -212,7 +212,7 @@ func codeBlockBodyHeight(lineCount: Int, font: VFontDescriptor) -> CGFloat {
     return CGFloat(lineCount) * font.uiFont.lineHeight
 }
 
-/// Rasterizes a fully-known code block (all lines already sealed) into one non-wrapping CGImage,
+/// Rasterizes a fully-known code block (all lines complete) into one non-wrapping CGImage,
 /// as wide as its longest line -- the wide raster the future horizontal-scroll consumer
 /// (VelocityUI-oz5q.6) shifts via contents-offset. Off-main: measurement runs inside `textPool`'s
 /// checkout (which already hops off the pool actor via `Task.detached`); `rasterizeText` itself is

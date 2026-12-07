@@ -68,7 +68,7 @@ public final class CompiledGrammar: Sendable {
     }
 }
 
-/// One colored span within a single sealed line, in UTF-16 code-unit offsets local to that line.
+/// One colored span within a single code line, in UTF-16 code-unit offsets local to that line.
 /// `color` is already resolved against the `Theme` passed to `colorRuns(for:grammar:theme:)` —
 /// callers (the rasteriser in VelocityUI-oz5q.4) apply it directly, no second theme lookup.
 public struct ColorRun: Sendable, Hashable {
@@ -83,7 +83,7 @@ public struct ColorRun: Sendable, Hashable {
     }
 }
 
-/// The color runs for one sealed line, in left-to-right document order.
+/// The color runs for one code line, in left-to-right document order.
 public struct LineColorRuns: Sendable, Hashable {
     public let runs: [ColorRun]
 
@@ -92,9 +92,9 @@ public struct LineColorRuns: Sendable, Hashable {
     }
 }
 
-/// Turns sealed code lines into per-line color runs. `nonisolated` and pure: same
-/// `(lines, grammar, theme)` in -> same runs out, no global state read. A partial (unsealed)
-/// trailing line must never be passed in — callers seal lines before calling this.
+/// Turns complete code lines into per-line color runs. `nonisolated` and pure: same
+/// `(lines, grammar, theme)` in -> same runs out, no global state read. A partial
+/// trailing line must never be passed in — callers pass only complete lines.
 public protocol SyntaxHighlighter: Sendable {
     func colorRuns(for lines: ArraySlice<String>, grammar: CompiledGrammar, theme: Theme) -> [LineColorRuns]
 }

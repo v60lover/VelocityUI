@@ -3,14 +3,14 @@
 import CoreGraphics
 
 extension VisibleBlockStore {
-    /// Tile bitmap `k` of `block`, resident only. A hit does not touch the frozen tier.
+    /// Tile bitmap `k` of `block`, resident only. A hit does not touch `BitmapCache`.
     func tileBitmap(of block: BlockKey, _ k: Int) -> CGImage? {
         state.withLock { $0.entries[block.tile(k)]?.bitmap }
     }
 
     /// Moves `block`'s resident tiles that left the demand window to the evictable cache, so a
     /// long paragraph scrolled through keeps only the tiles near the viewport resident.
-    func demoteTiles(of block: BlockKey, outside demand: Range<Int>, to cache: FrozenBitmapStore) {
+    func demoteTiles(of block: BlockKey, outside demand: Range<Int>, to cache: BitmapCache) {
         let leaving = state.withLock { st -> [(BlockKey, Entry)] in
             var moved: [(BlockKey, Entry)] = []
             for k in st.tilesByBlock[block] ?? [] where !demand.contains(k) {

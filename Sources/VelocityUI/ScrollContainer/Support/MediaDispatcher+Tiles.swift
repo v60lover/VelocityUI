@@ -28,7 +28,7 @@ extension MediaDispatcher {
         return grid.tiles(intersecting: top, bottom)
     }
 
-    /// Tile `k` from the resident tier, else promoted from the frozen tier. `nil` when absent, its
+    /// Tile `k` from the resident tier, else promoted from `BitmapCache`. `nil` when absent, its
     /// pixel height does not match the grid, or (code bodies) it was drawn for another `identity`.
     func tileBitmap(_ key: BlockKey, _ k: Int, grid: TextTileGrid, identity: CodeBodyRasterIdentity? = nil) -> CGImage? {
         let expectedRows = Int((grid.bandHeight(ofTile: k) * grid.scale).rounded())
@@ -37,17 +37,17 @@ extension MediaDispatcher {
            abs(resident.image.height - expectedRows) <= 1, identity == nil || resident.codeBodyIdentity == identity {
             return resident.image
         }
-        guard let artifact = frozenBitmapStore.artifact(for: tileKey), abs(artifact.image.height - expectedRows) <= 1,
+        guard let artifact = bitmapCache.artifact(for: tileKey), abs(artifact.image.height - expectedRows) <= 1,
               identity == nil || artifact.codeBodyIdentity == identity
         else { return nil }
-        visibleBlockStore.promote(artifact, for: tileKey, from: frozenBitmapStore)
+        visibleBlockStore.promote(artifact, for: tileKey, from: bitmapCache)
         return artifact.image
     }
 
     /// Point width of any stored tile of `key` (all tiles of a block share one canvas width), so a
     /// code body keeps its scroll width while its own window is still blank.
     func knownTileWidth(of key: BlockKey, scale: CGFloat) -> CGFloat? {
-        let size = visibleBlockStore.anyTileSize(of: key) ?? frozenBitmapStore.anyTileSize(of: key)
+        let size = visibleBlockStore.anyTileSize(of: key) ?? bitmapCache.anyTileSize(of: key)
         return size.map { $0.width }
     }
 
@@ -70,7 +70,7 @@ extension MediaDispatcher {
         let demand: Range<Int>
         if let window {
             demand = Self.demandedTiles(of: grid, fragment: window.fragment, window: window.rect)
-            visibleBlockStore.demoteTiles(of: key, outside: demand, to: frozenBitmapStore)
+            visibleBlockStore.demoteTiles(of: key, outside: demand, to: bitmapCache)
         } else {
             let resident = visibleBlockStore.residentTileIndices(of: key).filter { $0 < grid.count }
             demand = (resident.first ?? 0)..<((resident.last ?? -1) + 1)
@@ -90,7 +90,7 @@ extension MediaDispatcher {
         }
         return CodeBodyLayerContent(
             chunks: chunks, tailImage: nil, tailSize: .zero,
-            sealedSize: CGSize(width: canvasWidth, height: grid.blockHeight)
+            chunksSize: CGSize(width: canvasWidth, height: grid.blockHeight)
         )
     }
 }

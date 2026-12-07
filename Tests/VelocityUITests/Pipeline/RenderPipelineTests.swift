@@ -122,10 +122,10 @@ final class RenderPipelineTests: XCTestCase {
 
     /// A sealed code block that scrolls into the warm range for the first time (never went
     /// through the hot/streaming path) must come out of `onIndexBoundary` with a real
-    /// syntax-highlighted, non-wrapping raster committed to `frozenBitmapStore` -- not the
+    /// syntax-highlighted, non-wrapping raster committed to `bitmapCache` -- not the
     /// generic, container-clipped, uncolored text path.
     @MainActor
-    func testSealedCodeBlockBody_commitsWideHighlightedRasterToFrozenBitmapStore() async throws {
+    func testSealedCodeBlockBody_commitsWideHighlightedRasterToBitmapCache() async throws {
         let longLine = "let \(String(repeating: "x", count: 60)) = 1"
         let node = CodeBlockNode(language: "swift", rawCode: "let x = 1\n\(longLine)", blockID: BlockID("code1"))
         // CodeBlockNode's own doc comment: its two expanded leaves are meant to sit as direct
@@ -133,12 +133,12 @@ final class RenderPipelineTests: XCTestCase {
         // root, `measureNode(nodeIndex: 0)` would only ever visit the header, never the body.
         let table = flatten(VStackNode { node }, itemID: "item1")
 
-        let bitmapStore = FrozenBitmapStore()
+        let bitmapStore = BitmapCache()
         let pipeline = RenderPipeline(
             textPool: TextMeasurementPool(),
             layoutCache: LayoutCache(),
             imageActor: ImageActor(),
-            frozenBitmapStore: bitmapStore,
+            bitmapCache: bitmapStore,
             highlightRegistry: HighlightRegistry()
         )
         let range = await WorkingRange(capacity: 4)
@@ -184,7 +184,7 @@ final class RenderPipelineTests: XCTestCase {
         let filler = makeImageTable(id: 1)
         let tables = [table, filler]
 
-        let bitmapStore = FrozenBitmapStore()
+        let bitmapStore = BitmapCache()
         // `codeBodyRetokenizeObserver` is the production-safe counterpart to an XCTest-only
         // counter (mirrors `pipelineTaskSpawnObserver` -- see RenderEnvironment) -- fires once
         // per retokenize, counted locally here instead of RenderPipeline holding its own
@@ -194,7 +194,7 @@ final class RenderPipelineTests: XCTestCase {
             textPool: TextMeasurementPool(),
             layoutCache: LayoutCache(),
             imageActor: ImageActor(),
-            frozenBitmapStore: bitmapStore,
+            bitmapCache: bitmapStore,
             highlightRegistry: HighlightRegistry(),
             codeBodyRetokenizeObserver: { retokenizeCount.withLock { $0 += 1 } }
         )
@@ -235,7 +235,7 @@ final class RenderPipelineTests: XCTestCase {
         })
         let bodyBlockID = try XCTUnwrap(bodyFragment.blockID)
         let key = BlockKey(itemID: "item1", blockID: bodyBlockID)
-        XCTAssertNotNil(bitmapStore.bitmap(for: key), "Reused raster must still be present in frozenBitmapStore")
+        XCTAssertNotNil(bitmapStore.bitmap(for: key), "Reused raster must still be present in bitmapCache")
     }
 
     @MainActor
@@ -251,14 +251,14 @@ final class RenderPipelineTests: XCTestCase {
             itemID: "item1"
         )
         let tables = [table, makeImageTable(id: 1)]
-        let frozenStore = FrozenBitmapStore()
+        let frozenStore = BitmapCache()
         let visibleStore = VisibleBlockStore()
         let retokenizeCount = OSAllocatedUnfairLock<Int>(initialState: 0)
         let pipeline = RenderPipeline(
             textPool: TextMeasurementPool(),
             layoutCache: LayoutCache(),
             imageActor: ImageActor(),
-            frozenBitmapStore: frozenStore,
+            bitmapCache: frozenStore,
             highlightRegistry: HighlightRegistry(),
             codeBodyRetokenizeObserver: { retokenizeCount.withLock { $0 += 1 } }
         )
@@ -306,13 +306,13 @@ final class RenderPipelineTests: XCTestCase {
             itemID: "item1"
         )
         let tables = [table, makeImageTable(id: 1)]
-        let frozenStore = FrozenBitmapStore()
+        let frozenStore = BitmapCache()
         let retokenizeCount = OSAllocatedUnfairLock<Int>(initialState: 0)
         let pipeline = RenderPipeline(
             textPool: TextMeasurementPool(),
             layoutCache: LayoutCache(),
             imageActor: ImageActor(),
-            frozenBitmapStore: frozenStore,
+            bitmapCache: frozenStore,
             highlightRegistry: HighlightRegistry(),
             codeBodyRetokenizeObserver: { retokenizeCount.withLock { $0 += 1 } }
         )
@@ -369,14 +369,14 @@ final class RenderPipelineTests: XCTestCase {
         let filler = makeImageTable(id: 1)
         let tables = [table, filler]
 
-        let bitmapStore = FrozenBitmapStore()
+        let bitmapStore = BitmapCache()
         let highlightRegistry = HighlightRegistry(activeTheme: .defaultLight)
         let retokenizeCount = OSAllocatedUnfairLock<Int>(initialState: 0)
         let pipeline = RenderPipeline(
             textPool: TextMeasurementPool(),
             layoutCache: LayoutCache(),
             imageActor: ImageActor(),
-            frozenBitmapStore: bitmapStore,
+            bitmapCache: bitmapStore,
             highlightRegistry: highlightRegistry,
             codeBodyRetokenizeObserver: { retokenizeCount.withLock { $0 += 1 } }
         )
@@ -430,12 +430,12 @@ final class RenderPipelineTests: XCTestCase {
 
     /// Round-3 review follow-up on eh5x/a83c: a single boundary-wide `lastRasterizedThemeGeneration`
     /// watermark is wrong because it gets updated as soon as ANY key in that boundary re-rasterizes
-    /// under the new theme — even if a sibling key elsewhere in `frozenBitmapStore` was never
+    /// under the new theme — even if a sibling key elsewhere in `bitmapCache` was never
     /// touched by that boundary. Scenario: code blocks A and B are both cold-rastered under light.
     /// Theme flips to dark. A boundary that resolves ONLY A re-tokenizes A and (with the old,
     /// buggy global watermark) marks the theme as "handled" pipeline-wide. A LATER boundary that
     /// resolves ONLY B must still re-tokenize B under dark — the fix gates reuse per-key via
-    /// `FrozenBitmapStore.codeBodyRaster(for:identity:)`, comparing each raster's own identity
+    /// `BitmapCache.codeBodyRaster(for:identity:)`, comparing each raster's own identity
     /// instead of a single shared watermark.
     @MainActor
     func testCacheHitBoundary_AfterThemeChange_PerKeyGating_DoesNotLeakAcrossSiblingBoundaries() async throws {
@@ -445,14 +445,14 @@ final class RenderPipelineTests: XCTestCase {
         let tableB = flatten(VStackNode { nodeB }, itemID: "itemB")
         let tables = [tableA, tableB]
 
-        let bitmapStore = FrozenBitmapStore()
+        let bitmapStore = BitmapCache()
         let highlightRegistry = HighlightRegistry(activeTheme: .defaultLight)
         let retokenizeCount = OSAllocatedUnfairLock<Int>(initialState: 0)
         let pipeline = RenderPipeline(
             textPool: TextMeasurementPool(),
             layoutCache: LayoutCache(),
             imageActor: ImageActor(),
-            frozenBitmapStore: bitmapStore,
+            bitmapCache: bitmapStore,
             highlightRegistry: highlightRegistry,
             codeBodyRetokenizeObserver: { retokenizeCount.withLock { $0 += 1 } }
         )

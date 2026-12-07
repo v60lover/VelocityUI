@@ -16,7 +16,7 @@ struct HighlightThemeSnapshot: Sendable {
 ///
 /// A plain `Sendable` class, not an actor, so `grammar(for:)` stays synchronous — the off-main
 /// syntax highlighter calls it from a `Task`, never with an `await`. State is
-/// guarded by `OSAllocatedUnfairLock`, mirroring `FrozenBitmapStore`.
+/// guarded by `OSAllocatedUnfairLock`, mirroring `BitmapCache`.
 ///
 /// `themeGeneration` bumps on every real theme change and participates in code-body raster
 /// identity, so cached pixels are reused only under the theme that produced them.

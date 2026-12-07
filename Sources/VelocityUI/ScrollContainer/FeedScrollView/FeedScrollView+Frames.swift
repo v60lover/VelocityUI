@@ -146,10 +146,10 @@ extension FeedScrollView {
     }
 
     /// True only while over-pulled past the TOP (`contentOffset.y < 0`). This is the one edge where
-    /// a streamed grow must defer its `contentSize.height` write: the top rubber-band settles toward
+    /// a height growth must defer its `contentSize.height` write: the top rubber-band settles toward
     /// a fixed target and a mid-bounce height write jumps the viewport. The BOTTOM over-pull is the
     /// opposite case (see `applyContentHeightDelta`) — there we WANT the height to grow into the
-    /// over-scrolled gap so the pulled-open "void" fills with the streaming tail instead of
+    /// over-scrolled gap so the pulled-open "void" fills with the growing tail instead of
     /// rubber-banding back up.
     private var isInTopBounceRegion: Bool {
         if let override = _testHooks.topBounceRegionOverride { return override }
@@ -158,8 +158,8 @@ extension FeedScrollView {
 
     /// Applies an incremental content-height change from a refined/grown frame. Writes immediately
     /// in the common case, and also on a BOTTOM over-pull — growing the height there fills the gap
-    /// the user pulled open below the tail, so streaming text lands in that space rather than
-    /// snapping back to a frozen edge. Only a TOP over-pull defers (accumulates) the delta, since a
+    /// the user pulled open below the tail, so growing content lands in that space rather than
+    /// snapping back to a fixed edge. Only a TOP over-pull defers (accumulates) the delta, since a
     /// mid-bounce height write against the fixed top target jumps the viewport. The paint
     /// (resolvedFrames + cell layer) is done by the caller regardless — only this height write is
     /// gated.
@@ -185,10 +185,10 @@ extension FeedScrollView {
 
     /// Commits any height growth withheld during an edge bounce, in a single write. Fires once the
     /// scroll has left the bounce region OR the scroll has come to rest. The at-rest branch is
-    /// essential: a rubber-band settle can land exactly at the frozen edge (`isInBounceRegion`
+    /// essential: a rubber-band settle can land exactly at the fixed edge (`isInBounceRegion`
     /// still true by rounding) without ever producing an out-of-bounce layout pass. Without it the
     /// growth strands until the user manually scrolls — and at the bottom, with `contentSize`
-    /// frozen, the only possible direction is up, which was the reported bug.
+    /// stuck, the only possible direction is up, which was the reported bug.
     func flushDeferredContentSizeIfNeeded() {
         guard _deferredContentSizeDelta != 0, !isInBounceRegion || isScrollAtRest else { return }
         if tailFollowMode != .off {

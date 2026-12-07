@@ -65,11 +65,11 @@ final class CodeBodyTileEndToEndTests: XCTestCase {
         XCTAssertTrue(topPainted, "visible tiles paint at the top of the fence")
         let all = feed._debugChunkLayers(at: 0, fragmentID: body.id)
         XCTAssertLessThan(all.filter(\.hasImage).count, grid.count / 2, "only tiles near the viewport are painted")
-        let refs = environment.visibleBlockStore.debugImageSnapshot().refs + environment.frozenBitmapStore.debugImageSnapshot().refs
+        let refs = environment.visibleBlockStore.debugImageSnapshot().refs + environment.bitmapCache.debugImageSnapshot().refs
         XCTAssertLessThanOrEqual(refs.map(\.bytes).max() ?? 0, 4 * 1024 * 1024, "no stored bitmap is bigger than a tile")
         let scale = max(1, feed.traitCollection.displayScale)
         let wholeBytes = Int((all.map(\.frame.width).max() ?? 0) * scale) * Int(body.frame.height * scale) * 4
-        let resident = environment.visibleBlockStore.currentByteTotal + environment.frozenBitmapStore.currentByteTotal
+        let resident = environment.visibleBlockStore.currentByteTotal + environment.bitmapCache.currentByteTotal
         print("CODE_TILES resident=\(resident) whole=\(wholeBytes) tiles=\(grid.count) painted=\(all.filter(\.hasImage).count)")
         XCTAssertLessThan(resident * 4, wholeBytes, "resident tile bytes are a small part of one whole-body bitmap")
 

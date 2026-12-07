@@ -167,11 +167,11 @@ extension FeedScrollView {
     /// A same-id edit changes a block's content but not its `BlockKey` — the key is
     /// `itemID + blockID`, content-independent (see `BlockKey`). The resident tier
     /// (`visibleBlockStore`) still holds the pre-edit raster under that key. The pipeline writes
-    /// the fresh raster to `frozenBitmapStore`, but `buildSyncMap` reads the resident tier first
+    /// the fresh raster to `bitmapCache`, but `buildSyncMap` reads the resident tier first
     /// and would serve the stale one. So drop the stale resident rasters here.
     ///
     /// Evict ONLY blocks whose `contentHash` changed. An unchanged block must stay resident:
-    /// on first paint `buildSyncMap` promotes it out of `frozenBitmapStore` and evicts it there,
+    /// on first paint `buildSyncMap` promotes it out of `bitmapCache` and evicts it there,
     /// so the resident tier is its only copy — evicting it would blank the block. VelocityUI-93um.
     private func evictChangedResidentRasters(previousTable: NodeTable, newTable: NodeTable, nextIdx: Int) {
         guard nextIdx < items.count else { return }
@@ -364,7 +364,7 @@ extension FeedScrollView {
     /// Returns `true` when it inserted the full flat key set, `false` on a non-flat shape.
     ///
     /// A code block's header/body rasters live under their own `codePartID(..., part:)` keys
-    /// (see `codeBodyKey` in `applyInPlaceBlockDiff`), separate from the block's own key — those
+    /// (`codePartID(..., part: .codeBody)`), separate from the block's own key — those
     /// part keys must also be emitted here or `updateVisibleCells` never demotes/evicts them when
     /// the block leaves the visible range.
     @discardableResult

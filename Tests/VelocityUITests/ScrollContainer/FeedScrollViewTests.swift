@@ -43,7 +43,7 @@ final class FeedScrollViewTests: XCTestCase {
             gifActor: GIFActor(),
             videoController: VideoController(videoPreparation: videoPrep),
             videoPreparation: videoPrep,
-            frozenBitmapStore: FrozenBitmapStore()
+            bitmapCache: BitmapCache()
         )
     }
 
@@ -359,7 +359,7 @@ final class FeedScrollViewTests: XCTestCase {
             gifActor: GIFActor(),
             videoController: VideoController(videoPreparation: videoPrep),
             videoPreparation: videoPrep,
-            frozenBitmapStore: FrozenBitmapStore()
+            bitmapCache: BitmapCache()
         )
 
         let feed = FeedScrollView<TestItem>(
@@ -432,7 +432,7 @@ final class FeedScrollViewTests: XCTestCase {
             gifActor: GIFActor(),
             videoController: VideoController(videoPreparation: videoPrep),
             videoPreparation: videoPrep,
-            frozenBitmapStore: FrozenBitmapStore()
+            bitmapCache: BitmapCache()
         )
 
         struct ImageItem: Identifiable, Sendable {
@@ -554,7 +554,7 @@ final class FeedScrollViewTests: XCTestCase {
             gifActor: GIFActor(),
             videoController: VideoController(videoPreparation: videoPrep),
             videoPreparation: videoPrep,
-            frozenBitmapStore: FrozenBitmapStore()
+            bitmapCache: BitmapCache()
         )
 
         struct ImageItem: Identifiable, Sendable {
@@ -656,7 +656,7 @@ final class FeedScrollViewTests: XCTestCase {
             gifActor: GIFActor(),
             videoController: VideoController(videoPreparation: videoPrep),
             videoPreparation: videoPrep,
-            frozenBitmapStore: FrozenBitmapStore()
+            bitmapCache: BitmapCache()
         )
 
         let feed = FeedScrollView<URLItem>(
@@ -737,7 +737,7 @@ final class FeedScrollViewTests: XCTestCase {
             gifActor: GIFActor(),
             videoController: VideoController(videoPreparation: videoPrep),
             videoPreparation: videoPrep,
-            frozenBitmapStore: FrozenBitmapStore()
+            bitmapCache: BitmapCache()
         )
 
         struct URLItem: Identifiable, Sendable {
@@ -856,7 +856,7 @@ final class FeedScrollViewTests: XCTestCase {
             gifActor: GIFActor(),
             videoController: VideoController(videoPreparation: videoPrep),
             videoPreparation: videoPrep,
-            frozenBitmapStore: FrozenBitmapStore()
+            bitmapCache: BitmapCache()
         )
 
         struct StyleItem: Identifiable, Sendable {
@@ -1410,7 +1410,7 @@ final class FeedScrollViewTests: XCTestCase {
             gifActor: GIFActor(),
             videoController: VideoController(videoPreparation: videoPrep),
             videoPreparation: videoPrep,
-            frozenBitmapStore: FrozenBitmapStore()
+            bitmapCache: BitmapCache()
         )
 
         struct ImageItem: Identifiable, Sendable {
@@ -1722,7 +1722,7 @@ final class FeedScrollViewTests: XCTestCase {
             gifActor: GIFActor(),
             videoController: VideoController(videoPreparation: videoPrep),
             videoPreparation: videoPrep,
-            frozenBitmapStore: FrozenBitmapStore(),
+            bitmapCache: BitmapCache(),
             contentDeliveryObserver: { kind in
                 deliveredLock.withLock { $0.append(kind) }
             }
@@ -1779,7 +1779,7 @@ final class FeedScrollViewTests: XCTestCase {
             gifActor: GIFActor(),
             videoController: VideoController(videoPreparation: videoPrep),
             videoPreparation: videoPrep,
-            frozenBitmapStore: FrozenBitmapStore(),
+            bitmapCache: BitmapCache(),
             pipelineTaskSpawnObserver: {
                 spawnCount.withLock { $0 += 1 }
             }

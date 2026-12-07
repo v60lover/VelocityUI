@@ -5,8 +5,7 @@
 /// whoever cuts the block into tiles (`subdivideIntoTiles`), not by `TileRange` itself.
 ///
 /// Half-open, like a Swift `Range`: `upperBound` is exclusive. A whole-block raster is the
-/// single range `0..<extentCount`. Generalises `RasterIdentity.tileRange` from
-/// `docs/STREAMING_DOCUMENT_CONTRACTS.md` section 3.4.
+/// single range `0..<extentCount`. Generalises `RasterIdentity.tileRange`.
 public struct TileRange: Sendable, Hashable {
     public let lowerBound: Int
     public let upperBound: Int

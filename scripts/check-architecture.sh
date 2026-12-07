@@ -42,7 +42,7 @@ ALLOWLIST=(
   "Sources/VelocityUI/ScrollContainer/FeedScrollView+Items.swift"
   "Sources/VelocityUI/ScrollContainer/RenderCell.swift"
   "Sources/VelocityUI/Pipeline/Markdown/IncrementalMarkdownParser.swift"
-  "Sources/VelocityUI/Pipeline/FrozenBitmapStore.swift"
+  "Sources/VelocityUI/Pipeline/TextRaster/BitmapCache.swift"
   "Sources/VelocityUI/Pipeline/HotBlockRasterizer.swift"
   "Sources/VelocityUI/Pipeline/HotBlockMeasurer.swift"
   "Sources/VelocityUI/Media/ImageActor.swift"

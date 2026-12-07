@@ -18,7 +18,7 @@ final class VisibleBlockStoreTests: XCTestCase {
 
     func testDemoteThenPromote_MovesSameBitmapWithoutRerasterizing() {
         let resident = VisibleBlockStore()
-        let cache = FrozenBitmapStore(byteBudget: 10_000)
+        let cache = BitmapCache(byteBudget: 10_000)
         let block = key(0)
         let bitmap = image()
 
@@ -34,7 +34,7 @@ final class VisibleBlockStoreTests: XCTestCase {
 
     func testDemoteThenPromote_PreservesCodeBodyRasterIdentity() {
         let resident = VisibleBlockStore()
-        let cache = FrozenBitmapStore(byteBudget: 10_000)
+        let cache = BitmapCache(byteBudget: 10_000)
         let block = key(0)
         let bitmap = image()
         let identity = CodeBodyRasterIdentity(themeGeneration: 7, scale: 3)
@@ -80,7 +80,7 @@ final class VisibleBlockStoreTests: XCTestCase {
 
     func testMemoryPressureClearsInactiveCacheBeforeResidentContent() {
         let resident = VisibleBlockStore()
-        let cache = FrozenBitmapStore(byteBudget: 10_000)
+        let cache = BitmapCache(byteBudget: 10_000)
         let active = key(0)
         let inactive = key(1)
         let activeBitmap = image()

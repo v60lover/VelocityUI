@@ -2,8 +2,7 @@
 
 import CoreGraphics
 
-/// What one tile's pixels were drawn for -- `RasterIdentity` from
-/// `docs/STREAMING_DOCUMENT_CONTRACTS.md` section 3.4, generalised over whatever
+/// What one tile's pixels were drawn for -- `RasterIdentity`, generalised over whatever
 /// content/layout token the caller already tracks (`Token`) instead of hard-coding
 /// `BlockLifetime` + `ContentRevision` + width + scale + style, which beads `ln1g.3`/`ln1g.4`
 /// haven't landed yet. A caller with those types in hand -- or today's
@@ -23,7 +22,7 @@ extension TileIdentity: Hashable where Token: Hashable {}
 
 /// A finished tile raster, tagged with the identity it was drawn for. `@unchecked Sendable`
 /// because `CGImage` itself doesn't conform -- mirroring `StoredBitmapArtifact`'s
-/// justification (`FrozenBitmapStore.swift`): callers never mutate a `CGImage`'s backing
+/// justification (`BitmapCache.swift`): callers never mutate a `CGImage`'s backing
 /// storage once created, so sharing it across isolation domains is safe.
 public struct TileRenderResult<Token: Sendable & Equatable>: @unchecked Sendable {
     public let identity: TileIdentity<Token>

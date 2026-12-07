@@ -23,21 +23,21 @@ struct CodeBodyLayerContent: @unchecked Sendable {
     let chunks: [CodeBodyChunk]
     let tailImage: CGImage?
     let tailSize: CGSize
-    let sealedSize: CGSize
+    let chunksSize: CGSize
 
-    /// `sealedSize` defaults to scanning `chunks`; pass it when the caller already knows it.
-    init(chunks: [CodeBodyChunk], tailImage: CGImage?, tailSize: CGSize, sealedSize: CGSize? = nil) {
+    /// `chunksSize` defaults to scanning `chunks`; pass it when the caller already knows it.
+    init(chunks: [CodeBodyChunk], tailImage: CGImage?, tailSize: CGSize, chunksSize: CGSize? = nil) {
         self.chunks = chunks
         self.tailImage = tailImage
         self.tailSize = tailSize
-        self.sealedSize = sealedSize ?? CGSize(
+        self.chunksSize = chunksSize ?? CGSize(
             width: chunks.map(\.size.width).max() ?? 0,
             height: chunks.reduce(0) { $0 + $1.size.height }
         )
     }
 
     var totalSize: CGSize {
-        CGSize(width: max(sealedSize.width, tailSize.width), height: sealedSize.height + tailSize.height)
+        CGSize(width: max(chunksSize.width, tailSize.width), height: chunksSize.height + tailSize.height)
     }
 }
 #endif

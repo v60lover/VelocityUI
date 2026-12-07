@@ -2,7 +2,7 @@
 
 import CoreGraphics
 
-/// One rasterized text/table/math bitmap, keyed for `FrozenBitmapStore`. Declared outside the
+/// One rasterized text/table/math bitmap, keyed for `BitmapCache`. Declared outside the
 /// `canImport(UIKit)` gate below (needs only CoreGraphics) so non-UIKit builds can still store it
 /// on `CellEntry` (see `WorkingRange.swift`) — the functions that produce it stay UIKit-only.
 struct TextBitmapArtifact: @unchecked Sendable {
@@ -31,7 +31,7 @@ struct TextBitmapArtifact: @unchecked Sendable {
         self.tile = tile
     }
 
-    /// Where `FrozenBitmapStore` keeps this bitmap: the block key, or its tile key.
+    /// Where `BitmapCache` keeps this bitmap: the block key, or its tile key.
     var storageKey: BlockKey { tile.map { key.tile($0.index) } ?? key }
 
     func rekeyed(to newKey: BlockKey) -> TextBitmapArtifact {
@@ -107,7 +107,7 @@ nonisolated func rasterizeTextArtifacts(
     scale: CGFloat,
     highlightRegistry: HighlightRegistry,
     themeSnapshot: HighlightThemeSnapshot,
-    reusableFrom: FrozenBitmapStore?,
+    reusableFrom: BitmapCache?,
     formulaCache: FormulaCache? = nil,
     fontProvider: KaTeXFontProvider? = nil,
     tileDemand: TextTileDemand = .leading

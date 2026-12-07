@@ -45,7 +45,7 @@ extension IncrementalMarkdownParser {
         var parsed: ParsedMDBlock
     }
 
-    /// All blocks, sealed then trailing, in document order.
+    /// All blocks in document order.
     var renderableBlocks: [RenderableBlock] {
         zip(sealedBlocks + hotBlocksState, sealedBlockIDs + hotBlockIDs).map {
             RenderableBlock(blockID: $0.1, parsed: $0.0)

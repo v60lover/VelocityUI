@@ -60,7 +60,7 @@ extension FeedScrollView {
             )
             guard let self else { return }
             if let observer, let candidateKeys {
-                let storedKeys = candidateKeys.filter { self.environment.frozenBitmapStore.bitmap(for: $0) != nil }
+                let storedKeys = candidateKeys.filter { self.environment.bitmapCache.bitmap(for: $0) != nil }
                 let storedSet = Set(storedKeys)
                 observer.emit(.repairFinished(
                     indices: indices.sorted(),
@@ -69,7 +69,7 @@ extension FeedScrollView {
                     missingKeys: candidateKeys.filter { !storedSet.contains($0) }
                 ))
             }
-            // Repaint: the repaired bitmaps now live in FrozenBitmapStore. The next
+            // Repaint: the repaired bitmaps now live in BitmapCache. The next
             // updateVisibleCells pass re-runs buildSyncMap for every still-mounted cell, which
             // promotes and paints them — no separate delivery channel needed.
             self._pendingRasterRepairIndices.subtract(indices)

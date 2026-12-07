@@ -23,7 +23,7 @@ final class FeedScrollViewRasterRepairTests: XCTestCase {
             gifActor: GIFActor(),
             videoController: VideoController(videoPreparation: videoPrep),
             videoPreparation: videoPrep,
-            frozenBitmapStore: FrozenBitmapStore()
+            bitmapCache: BitmapCache()
         )
     }
 
@@ -89,7 +89,7 @@ final class FeedScrollViewRasterRepairTests: XCTestCase {
         let key0 = BlockKey(itemID: 0, index: 0)
 
         feed.layoutSubviews()
-        print("DIAG t=0 pending=\(feed._pendingFragmentIndicesCount) wrMiss=\(feed._workingRangeMissCount(from: 0, to: 1)) frozen=\(env.frozenBitmapStore.bitmap(for: key0) != nil) visible=\(env.visibleBlockStore.bitmap(for: key0) != nil) painted=\(feed._debugPaintedBitmaps(at: 0)[0] != nil)")
+        print("DIAG t=0 pending=\(feed._pendingFragmentIndicesCount) wrMiss=\(feed._workingRangeMissCount(from: 0, to: 1)) frozen=\(env.bitmapCache.bitmap(for: key0) != nil) visible=\(env.visibleBlockStore.bitmap(for: key0) != nil) painted=\(feed._debugPaintedBitmaps(at: 0)[0] != nil)")
 
         var n = 0
         let deadline = ContinuousClock.now.advanced(by: .seconds(8))
@@ -98,7 +98,7 @@ final class FeedScrollViewRasterRepairTests: XCTestCase {
             feed.layoutSubviews()
             n += 1
             if n <= 40 || feed._debugPaintedBitmaps(at: 0)[0] != nil {
-                print("DIAG t=\(n) pending=\(feed._pendingFragmentIndicesCount) wrMiss=\(feed._workingRangeMissCount(from: 0, to: 1)) frozen=\(env.frozenBitmapStore.bitmap(for: key0) != nil) visible=\(env.visibleBlockStore.bitmap(for: key0) != nil) painted=\(feed._debugPaintedBitmaps(at: 0)[0] != nil)")
+                print("DIAG t=\(n) pending=\(feed._pendingFragmentIndicesCount) wrMiss=\(feed._workingRangeMissCount(from: 0, to: 1)) frozen=\(env.bitmapCache.bitmap(for: key0) != nil) visible=\(env.visibleBlockStore.bitmap(for: key0) != nil) painted=\(feed._debugPaintedBitmaps(at: 0)[0] != nil)")
             }
             if feed._debugPaintedBitmaps(at: 0)[0] != nil { break }
         }
@@ -135,7 +135,7 @@ final class FeedScrollViewRasterRepairTests: XCTestCase {
         // bead fixes: a valid WorkingRange entry with the raster gone from both bitmap stores.
         let key0 = BlockKey(itemID: 0, index: 0)
         env.visibleBlockStore.evict([key0])
-        env.frozenBitmapStore.evict([key0])
+        env.bitmapCache.evict([key0])
 
         // Precondition check: both stores should now be empty for this key
         XCTAssertNil(
@@ -143,8 +143,8 @@ final class FeedScrollViewRasterRepairTests: XCTestCase {
             "Precondition: visibleBlockStore should not have bitmap after eviction"
         )
         XCTAssertNil(
-            env.frozenBitmapStore.bitmap(for: key0),
-            "Precondition: frozenBitmapStore should not have bitmap after eviction"
+            env.bitmapCache.bitmap(for: key0),
+            "Precondition: bitmapCache should not have bitmap after eviction"
         )
 
         // Step 6: Scroll back to top to remount cell 0
@@ -207,11 +207,11 @@ final class FeedScrollViewRasterRepairTests: XCTestCase {
         // Evict from both stores
         let key0 = BlockKey(itemID: 0, index: 0)
         env.visibleBlockStore.evict([key0])
-        env.frozenBitmapStore.evict([key0])
+        env.bitmapCache.evict([key0])
 
         // Verify both stores are empty
         XCTAssertNil(env.visibleBlockStore.bitmap(for: key0))
-        XCTAssertNil(env.frozenBitmapStore.bitmap(for: key0))
+        XCTAssertNil(env.bitmapCache.bitmap(for: key0))
 
         // Scroll back to trigger detection
         feed.contentOffset = CGPoint(x: 0, y: 0)
@@ -289,7 +289,7 @@ final class FeedScrollViewRasterRepairTests: XCTestCase {
         // Evict item 5's block from both stores
         let key5 = BlockKey(itemID: 5, index: 0)
         env.visibleBlockStore.evict([key5])
-        env.frozenBitmapStore.evict([key5])
+        env.bitmapCache.evict([key5])
 
         // Verify precondition: both stores empty for key5
         XCTAssertNil(
@@ -297,8 +297,8 @@ final class FeedScrollViewRasterRepairTests: XCTestCase {
             "Precondition: visibleBlockStore should be empty for key5"
         )
         XCTAssertNil(
-            env.frozenBitmapStore.bitmap(for: key5),
-            "Precondition: frozenBitmapStore should be empty for key5"
+            env.bitmapCache.bitmap(for: key5),
+            "Precondition: bitmapCache should be empty for key5"
         )
 
         // Scroll back to the top so item 5 re-enters the warm window (it sits well within

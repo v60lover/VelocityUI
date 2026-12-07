@@ -161,8 +161,7 @@ private func measureContent(
         )
         // Same row as the header label, pinned to the card's trailing edge -- codeCopyIconSize/
         // codeCopyIconTrailingPadding are the single source of truth also read by
-        // rasterizeCodeCopyIcon and the applyInPlaceBlockDiff fast path, so raster/layout/fast-path
-        // frames can never disagree.
+        // rasterizeCodeCopyIcon, so raster and layout frames can never disagree.
         let icon = ResolvedLayout(
             totalFrame: CGRect(
                 x: width - codeCopyIconSize.width - codeCopyIconTrailingPadding,

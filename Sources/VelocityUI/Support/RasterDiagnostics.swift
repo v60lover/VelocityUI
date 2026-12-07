@@ -17,7 +17,7 @@ public enum RasterDiagnosticsEvent: Sendable {
         key: BlockKey,
         kind: RasterDiagnosticFragmentKind,
         inVisibleStore: Bool,
-        inFrozenStore: Bool
+        inBitmapCache: Bool
     )
     case repairStarted(indices: [Int], candidateKeys: [BlockKey])
     case repairFinished(
@@ -26,16 +26,16 @@ public enum RasterDiagnosticsEvent: Sendable {
         storedKeys: [BlockKey],
         missingKeys: [BlockKey]
     )
-    case frozenBitmapEvicted(
+    case bitmapEvicted(
         key: BlockKey,
         cost: Int,
         currentByteTotal: Int,
         byteBudget: Int
     )
     case repaintMissing(key: BlockKey, kind: RasterDiagnosticFragmentKind)
-    /// A raster lookup on the mount path found the bitmap; `fromFrozenStore` means it was promoted
-    /// out of `FrozenBitmapStore` rather than already being resident.
-    case rasterHit(key: BlockKey, kind: RasterDiagnosticFragmentKind, fromFrozenStore: Bool)
+    /// A raster lookup on the mount path found the bitmap; `fromBitmapCache` means it was promoted
+    /// out of `BitmapCache` rather than already being resident.
+    case rasterHit(key: BlockKey, kind: RasterDiagnosticFragmentKind, fromBitmapCache: Bool)
     /// A cell mounted with no layout entry. `placeholderVisible` is false for media-free items,
     /// whose gray gradient is suppressed.
     case emptyLayoutMount(index: Int, placeholderVisible: Bool)
@@ -46,7 +46,7 @@ public enum RasterDiagnosticsEvent: Sendable {
     case layoutResolved(index: Int, recomputed: Bool)
     /// One image request outcome inside `ImageActor`.
     case imageRequest(ImageRequestOutcome)
-    /// A cold-archive lookup for a sealed raster. Emitted by the archive tier only.
+    /// A cold-archive lookup for a raster. Emitted by the archive tier only.
     case coldArchiveLookup(key: BlockKey, hit: Bool)
 }
 

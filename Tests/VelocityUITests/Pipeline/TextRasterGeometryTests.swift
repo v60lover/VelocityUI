@@ -10,7 +10,7 @@ final class TextRasterGeometryTests: XCTestCase {
     private func pipeline(_ environment: RenderEnvironment) -> RenderPipeline {
         RenderPipeline(
             textPool: environment.textPool, layoutCache: environment.layoutCache,
-            imageActor: environment.imageActor, frozenBitmapStore: environment.frozenBitmapStore,
+            imageActor: environment.imageActor, bitmapCache: environment.bitmapCache,
             highlightRegistry: environment.highlightRegistry
         )
     }
@@ -18,7 +18,7 @@ final class TextRasterGeometryTests: XCTestCase {
     private func dispatcher(_ environment: RenderEnvironment) -> MediaDispatcher {
         MediaDispatcher(
             imageActor: environment.imageActor, visibleBlockStore: environment.visibleBlockStore,
-            frozenBitmapStore: environment.frozenBitmapStore,
+            bitmapCache: environment.bitmapCache,
             contentDeliveryObserver: nil, rasterDiagnosticsObserver: nil
         )
     }
@@ -35,7 +35,7 @@ final class TextRasterGeometryTests: XCTestCase {
     }
 
     func testSnapshotPromotionRetainsReplacementAndDeliversSelectedPixels() throws {
-        let frozen = FrozenBitmapStore()
+        let frozen = BitmapCache()
         let resident = VisibleBlockStore()
         let key = BlockKey(itemID: 1, blockID: BlockID("heading"))
         let selectedImage = try bitmap(width: 100, height: 30)
@@ -85,13 +85,13 @@ final class TextRasterGeometryTests: XCTestCase {
                 XCTAssertGreaterThan(session.selectionRects.count, 1)
                 XCTAssertEqual(session.selectionRects.first?.minX, fragment.frame.minX)
                 let key = canonicalBlockKey(boxedItemID: table.itemID, fragment: fragment, logicalOrdinal: table.leafOrdinals()[fragment.id] ?? fragment.id)
-                let image = try XCTUnwrap(environment.frozenBitmapStore.bitmap(for: key))
+                let image = try XCTUnwrap(environment.bitmapCache.bitmap(for: key))
                 XCTAssertEqual(textBitmapPointSize(image, scale: scale), fragment.frame.size)
                 let result = dispatcher(environment).buildSyncMap(for: entry.fragments, table: table, ordinals: table.leafOrdinals(), scale: scale)
                 XCTAssertFalse(result.missingRaster)
                 XCTAssertTrue(result.map[fragment.id] === image)
                 environment.visibleBlockStore.evict([key])
-                environment.frozenBitmapStore.evict([key])
+                environment.bitmapCache.evict([key])
                 let miss = dispatcher(environment).buildSyncMap(for: entry.fragments, table: table, ordinals: table.leafOrdinals(), scale: scale)
                 XCTAssertTrue(miss.missingRaster)
                 await pipeline.repairArtifacts(indices: [0], workingRange: range, tables: [table], availableWidth: width, scale: scale)
@@ -117,14 +117,14 @@ final class TextRasterGeometryTests: XCTestCase {
         let fragments = try XCTUnwrap(range.entry(at: 0)?.fragments)
         let fragment = try XCTUnwrap(fragments.first)
         let key = canonicalBlockKey(boxedItemID: table.itemID, fragment: fragment, logicalOrdinal: table.leafOrdinals()[fragment.id] ?? fragment.id)
-        let correct = try XCTUnwrap(environment.frozenBitmapStore.bitmap(for: key))
+        let correct = try XCTUnwrap(environment.bitmapCache.bitmap(for: key))
         let wrong = try bitmap(width: 1170, height: 300)
         environment.visibleBlockStore.store(wrong, size: fragment.frame.size, for: key)
         let fallback = dispatcher(environment).buildSyncMap(for: fragments, table: table, ordinals: table.leafOrdinals(), scale: 3)
         XCTAssertFalse(fallback.missingRaster)
         XCTAssertTrue(fallback.map[fragment.id] === correct)
         environment.visibleBlockStore.evict([key])
-        environment.frozenBitmapStore.store(wrong, size: fragment.frame.size, cost: wrong.bytesPerRow * wrong.height, for: key)
+        environment.bitmapCache.store(wrong, size: fragment.frame.size, cost: wrong.bytesPerRow * wrong.height, for: key)
         let result = dispatcher(environment).buildSyncMap(for: fragments, table: table, ordinals: table.leafOrdinals(), scale: 3)
         XCTAssertTrue(result.missingRaster)
         XCTAssertNil(result.map[fragment.id])

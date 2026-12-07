@@ -89,7 +89,7 @@ final class PhaseOneIntegrationTests: XCTestCase {
             gifActor: GIFActor(),
             videoController: VideoController(videoPreparation: videoPrep),
             videoPreparation: videoPrep,
-            frozenBitmapStore: FrozenBitmapStore()
+            bitmapCache: BitmapCache()
         )
     }
 

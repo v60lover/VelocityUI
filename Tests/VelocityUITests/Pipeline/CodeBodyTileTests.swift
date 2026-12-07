@@ -28,7 +28,7 @@ final class CodeBodyTileTests: XCTestCase {
     }
 
     private func draw(
-        _ table: NodeTable, _ fragment: Fragment, demand: TextTileDemand, reusableFrom: FrozenBitmapStore? = nil,
+        _ table: NodeTable, _ fragment: Fragment, demand: TextTileDemand, reusableFrom: BitmapCache? = nil,
         registry: HighlightRegistry = HighlightRegistry()
     ) -> (artifacts: [TextBitmapArtifact], retokenized: Int) {
         let result = rasterizeTextArtifacts(
@@ -99,7 +99,7 @@ final class CodeBodyTileTests: XCTestCase {
 
     func testStoredTilesWithSameIdentityAreNotRedrawn() async throws {
         let (table, body) = try await bodyFragment(lines: 200)
-        let store = FrozenBitmapStore()
+        let store = BitmapCache()
         let registry = HighlightRegistry()
         let first = draw(table, body, demand: .tiles([body.id: [1, 2]]), reusableFrom: store, registry: registry)
         for a in first.artifacts {

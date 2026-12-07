@@ -31,7 +31,7 @@ final class FeedScrollViewTestHooks {
     var bounceRegionOverride: Bool?
 
     /// Overrides `isInTopBounceRegion` for tests — the edge distinction that decides whether a
-    /// streamed grow defers its `contentSize` write (top over-pull) or writes it immediately
+    /// content-height growth defers its `contentSize` write (top over-pull) or writes it immediately
     /// (bottom over-pull). `nil` (default) falls back to the real `contentOffset.y < 0` check.
     var topBounceRegionOverride: Bool?
 

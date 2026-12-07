@@ -5,7 +5,7 @@ let package = Package(
     name: "VelocityUI",
     platforms: [
         .iOS(.v17),
-        // No macOS deployment target existed before VelocityUI-ry1v. FrozenBitmapStore uses
+        // No macOS deployment target existed before VelocityUI-ry1v. BitmapCache uses
         // OSAllocatedUnfairLock (macOS 13+) and is intentionally NOT gated behind
         // `#if canImport(UIKit)` — it needs no UIKit, and the bead wants its tests runnable via
         // plain `swift test` on macOS without DeviceTestHost. Without an explicit macOS floor,

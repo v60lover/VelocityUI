@@ -57,7 +57,7 @@ public actor RenderPipeline {
     private let textPool: TextMeasurementPool
     private let layoutCache: LayoutCache
     private let imageActor: ImageActor
-    private let frozenBitmapStore: FrozenBitmapStore
+    private let bitmapCache: BitmapCache
     private let highlightRegistry: HighlightRegistry
     private let formulaCache: FormulaCache
     private let mathFontProvider: KaTeXFontProvider
@@ -96,7 +96,7 @@ public actor RenderPipeline {
         textPool: TextMeasurementPool,
         layoutCache: LayoutCache,
         imageActor: ImageActor,
-        frozenBitmapStore: FrozenBitmapStore = FrozenBitmapStore(),
+        bitmapCache: BitmapCache = BitmapCache(),
         highlightRegistry: HighlightRegistry,
         formulaCache: FormulaCache = .init(),
         mathFontProvider: KaTeXFontProvider = .init(),
@@ -106,7 +106,7 @@ public actor RenderPipeline {
         self.textPool = textPool
         self.layoutCache = layoutCache
         self.imageActor = imageActor
-        self.frozenBitmapStore = frozenBitmapStore
+        self.bitmapCache = bitmapCache
         self.highlightRegistry = highlightRegistry
         self.formulaCache = formulaCache
         self.mathFontProvider = mathFontProvider
@@ -120,7 +120,7 @@ public actor RenderPipeline {
         self.textPool = TextMeasurementPool()
         self.layoutCache = LayoutCache()
         self.imageActor = ImageActor()
-        self.frozenBitmapStore = FrozenBitmapStore()
+        self.bitmapCache = BitmapCache()
         self.highlightRegistry = HighlightRegistry()
         self.formulaCache = FormulaCache()
         self.mathFontProvider = KaTeXFontProvider()
@@ -192,7 +192,7 @@ public actor RenderPipeline {
         let cache = layoutCache
         let pool = textPool
         let actor = imageActor
-        let bitmapStore = frozenBitmapStore
+        let bitmapStore = bitmapCache
         let registry = highlightRegistry
         let formulaCache = formulaCache
         let fontProvider = mathFontProvider
@@ -425,7 +425,7 @@ public actor RenderPipeline {
     }
 
     /// Regenerates raster artifacts for indices whose `WorkingRange` entry is still valid but
-    /// whose bitmaps were evicted from BOTH `VisibleBlockStore` and `FrozenBitmapStore` — a
+    /// whose bitmaps were evicted from BOTH `VisibleBlockStore` and `BitmapCache` — a
     /// WorkingRange hit proves layout + fragment metadata survived, not that the raster pixels
     /// did (VelocityUI-8otc.6.3). Reuses the committed `entry.layout`/`entry.fragments`; only
     /// re-measures when the entry is missing or its layout collapsed to zero height.
@@ -467,7 +467,7 @@ public actor RenderPipeline {
         // onIndexBoundary captures locals above).
         let themeSnapshot = highlightRegistry.themeSnapshot
         let pool = textPool
-        let bitmapStore = frozenBitmapStore
+        let bitmapStore = bitmapCache
         let registry = highlightRegistry
         let formulaCache = formulaCache
         let fontProvider = mathFontProvider

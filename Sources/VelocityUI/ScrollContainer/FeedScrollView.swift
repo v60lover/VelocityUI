@@ -215,10 +215,10 @@ public final class FeedScrollView<Item: Identifiable & Sendable>: UIScrollView, 
     var _recycleBuffer: [Int] = []
 
     /// Largest raster-bearing-artifact count seen so far across a keep range (not item count —
-    /// one item can own many artifacts); resizes `FrozenBitmapStore`'s byte budget once it grows.
+    /// one item can own many artifacts); resizes `BitmapCache`'s byte budget once it grows.
     /// Tracked monotonically-up so a transient shrink (e.g. rotation) never shrinks the live
     /// budget mid-scroll and thrash-evicts blocks still inside the window.
-    var _frozenBudgetWindowCount: Int = 0
+    var _bitmapBudgetWindowCount: Int = 0
 
     /// Pre-allocated scratch buffer for `refineKnownFrames` — avoids a fresh Set.union +
     /// Array.sorted allocation on every call while indices remain unrefined.
@@ -229,7 +229,7 @@ public final class FeedScrollView<Item: Identifiable & Sendable>: UIScrollView, 
     var _pendingFragmentIndices: Set<Int> = []
 
     /// Indices whose WorkingRange entry is valid but a raster-required fragment (text/table/math)
-    /// missed BOTH `VisibleBlockStore` and `FrozenBitmapStore` — populated synchronously by
+    /// missed BOTH `VisibleBlockStore` and `BitmapCache` — populated synchronously by
     /// `buildSyncMap(index:)`, drained by `requestRasterRepairIfNeeded()`. See VelocityUI-8otc.6.3.
     var _pendingRasterRepairIndices: Set<Int> = []
 
@@ -310,7 +310,7 @@ public final class FeedScrollView<Item: Identifiable & Sendable>: UIScrollView, 
             textPool: environment.textPool,
             layoutCache: environment.layoutCache,
             imageActor: environment.imageActor,
-            frozenBitmapStore: environment.frozenBitmapStore,
+            bitmapCache: environment.bitmapCache,
             highlightRegistry: environment.highlightRegistry,
             formulaCache: environment.formulaCache,
             mathFontProvider: environment.mathFontProvider,
@@ -323,7 +323,7 @@ public final class FeedScrollView<Item: Identifiable & Sendable>: UIScrollView, 
         self.mediaDispatcher = MediaDispatcher(
             imageActor: environment.imageActor,
             visibleBlockStore: environment.visibleBlockStore,
-            frozenBitmapStore: environment.frozenBitmapStore,
+            bitmapCache: environment.bitmapCache,
             contentDeliveryObserver: environment.contentDeliveryObserver,
             rasterDiagnosticsObserver: environment.rasterDiagnosticsObserver
         )
@@ -456,8 +456,8 @@ public final class FeedScrollView<Item: Identifiable & Sendable>: UIScrollView, 
 
     /// The reliable "edge rubber-band has settled" signal. Commit the withheld growth in one write
     /// here — a single flush, not the per-frame `setNeedsLayout` that would starve the bounce
-    /// animation and hang the edge. `layoutSubviews`' own flush covers the streaming-active case;
-    /// this covers a settle with no token arriving to drive a layout pass.
+    /// animation and hang the edge. `layoutSubviews`' own flush covers the content-still-growing case;
+    /// this covers a settle with no content change driving a layout pass.
     public func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
         flushDeferredContentSizeIfNeeded()
     }

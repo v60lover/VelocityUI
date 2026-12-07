@@ -9,7 +9,7 @@ extension RenderEnvironment {
     @MainActor
     public func debugImageReport(extraOwners: [ImageOwnerSnapshot] = []) -> ImageOwnershipReport {
         ImageOwnershipReport(
-            [visibleBlockStore.debugImageSnapshot(), frozenBitmapStore.debugImageSnapshot()] + extraOwners
+            [visibleBlockStore.debugImageSnapshot(), bitmapCache.debugImageSnapshot()] + extraOwners
         )
     }
 }

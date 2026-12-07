@@ -1,7 +1,7 @@
 // RasterTileCost.swift
 
 /// Byte cost of one rasterized tile's backing bitmap -- `bytesPerRow * height`, the same
-/// formula `RenderPipeline` and `FeedScrollView+Items` already use for `FrozenBitmapStore`
+/// formula `RenderPipeline` and `FeedScrollView+Items` already use for `BitmapCache`
 /// inserts. Kept as its own function so a tile-cost call site and an image-cost call site
 /// can't silently drift (bead-implement Section 3 -- cross-site consistency).
 public nonisolated func rasterByteCost(bytesPerRow: Int, height: Int) -> Int {

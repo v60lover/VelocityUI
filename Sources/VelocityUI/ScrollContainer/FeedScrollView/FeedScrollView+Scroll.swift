@@ -28,7 +28,7 @@ extension FeedScrollView {
         // Keep-range for recycle decisions: same warm window that drives pipeline notification.
         let keepRange = warmRange(viewportTop: viewportTop, viewportBottom: viewportBottom)
 
-        // FrozenBitmapStore is constructed (at RenderEnvironment composition-root time) before
+        // BitmapCache is constructed (at RenderEnvironment composition-root time) before
         // this feed's real working-range shape is known — the driver is the only place that
         // shape ever becomes available. Size the budget from it here, once it grows, so the
         // store's LRU ceiling can never fall below the visible window's own bitmap footprint
@@ -40,9 +40,9 @@ extension FeedScrollView {
         // header+body, tables, math), so an item-count budget is far too small and evicts
         // still-visible rasters.
         let artifactCount = rasterArtifactCount(in: keepRange)
-        if artifactCount > _frozenBudgetWindowCount {
-            _frozenBudgetWindowCount = artifactCount
-            environment.frozenBitmapStore.sizeBudget(forWindowCount: artifactCount)
+        if artifactCount > _bitmapBudgetWindowCount {
+            _bitmapBudgetWindowCount = artifactCount
+            environment.bitmapCache.sizeBudget(forWindowCount: artifactCount)
         }
 
         // Collect out-of-range indices into the pre-allocated scratch buffer, then remove.
@@ -60,7 +60,7 @@ extension FeedScrollView {
                 flatBlockKeys(for: tables[index], itemID: items[index].id, into: &leavingKeys)
             }
             if !leavingKeys.isEmpty {
-                environment.visibleBlockStore.demote(leavingKeys, to: environment.frozenBitmapStore)
+                environment.visibleBlockStore.demote(leavingKeys, to: environment.bitmapCache)
             }
         }
         for index in _recycleBuffer {
@@ -102,7 +102,7 @@ extension FeedScrollView {
                     // A code body scrolling into view inside an already-mounted (tall)
                     // cell enters here, not the fresh-mount branch below -- so it needs the same
                     // codeBodyContent map. Without it the body mounts with an empty chunk list and
-                    // paints nothing (background + header still show), the "scroll to a sealed code
+                    // paints nothing (background + header still show), the "scroll to a code
                     // block, see only the card and its header" bug.
                     let codeMap = buildCodeBodyContentMap(for: entry.fragments, table: tables[index], ordinals: ordinals, index: index)
                     let entering = keptCell.updateCommittedBlockViewport(
@@ -202,7 +202,7 @@ extension FeedScrollView {
         }
 
         if !enteringKeys.isEmpty {
-            environment.visibleBlockStore.promote(enteringKeys, from: environment.frozenBitmapStore)
+            environment.visibleBlockStore.promote(enteringKeys, from: environment.bitmapCache)
         }
 
         // A LayoutCache-hit refine above shifts resolvedFrames for indices after the refined
@@ -226,9 +226,9 @@ extension FeedScrollView {
     /// Counts raster-bearing fragments — `.text` (any `codeBlockRole`, including a code body),
     /// `.table`, and `.mathBlock` — across `range`, using whatever `WorkingRange` entries are
     /// already committed. These are exactly the fragment kinds `RenderPipeline` rasterizes into
-    /// `FrozenBitmapStore` (see `rasterizeTextArtifacts`/`rasterizeTableArtifacts`/
+    /// `BitmapCache` (see `rasterizeTextArtifacts`/`rasterizeTableArtifacts`/
     /// `rasterizeMathArtifacts`); `.image`, `.codeBlockBackground`/`.codeCopyIcon` (synchronous
-    /// self-painted rasters, never frozen), and `.geometry` fragments don't own a bitmap there
+    /// self-painted rasters), and `.geometry` fragments don't own a bitmap there
     /// and are skipped.
     ///
     /// An index still a `WorkingRange` miss contributes 0 — this is only a starting-size

@@ -1,4 +1,4 @@
-// FrozenBitmapStoreTests.swift
+// BitmapCacheTests.swift
 
 import XCTest
 import Foundation
@@ -21,7 +21,7 @@ private struct SeededGenerator: RandomNumberGenerator {
 }
 
 /// Independent reference oracle for the stress test below: an array-based reimplementation of
-/// the O(count) recency-array algorithm `FrozenBitmapStore` used BEFORE its intrusive
+/// the O(count) recency-array algorithm `BitmapCache` used BEFORE its intrusive
 /// doubly-linked-list rewrite (VelocityUI-ry1v phase B). The rewrite must stay byte-for-byte
 /// behaviorally identical, so this model is a trustworthy cross-check: a broken unlink/relink in
 /// the new linked-list code shows up as a divergence from this old, structurally-simple version
@@ -68,7 +68,7 @@ private struct ReferenceLRU {
 }
 
 /// Covers VelocityUI-ry1v (hybrid reuse phase B): the working-range / LRU-bounded
-/// `FrozenBitmapStore`. Needs no UIKit (only `CGImage`/`CGSize`/`BlockKey`), so every test
+/// `BitmapCache`. Needs no UIKit (only `CGImage`/`CGSize`/`BlockKey`), so every test
 /// except the `RenderEnvironment` ownership section runs on plain `swift test`.
 ///
 /// Acceptance-criterion -> test mapping (VelocityUI-ry1v):
@@ -121,7 +121,7 @@ private struct ReferenceLRU {
 ///   evict (subtract) form a symmetric pair and handleMemoryPressure() can still drop
 ///   out-of-window entries after a long scroll — window never grows unbounded
 ///     -> testEvictKeysThatLeft_RemovesFromWindow_SoMemoryPressureCanDropThem
-final class FrozenBitmapStoreTests: XCTestCase {
+final class BitmapCacheTests: XCTestCase {
 
     // MARK: - Fixtures
 
@@ -149,7 +149,7 @@ final class FrozenBitmapStoreTests: XCTestCase {
     // MARK: - Acceptance 1: bitmap(for:) is synchronous
 
     func testBitmapFor_IsSynchronouslyCallable_HitReturnsSameInstance_MissReturnsNil() {
-        let store = FrozenBitmapStore(byteBudget: 1_000_000)
+        let store = BitmapCache(byteBudget: 1_000_000)
         let k = key(0)
 
         // No `await` anywhere in this test method (it is not even `async`) — bitmap(for:) type
@@ -166,7 +166,7 @@ final class FrozenBitmapStoreTests: XCTestCase {
     }
 
     func testSizeFor_ReturnsStoredSize() {
-        let store = FrozenBitmapStore()
+        let store = BitmapCache()
         let k = key(0)
         XCTAssertNil(store.size(for: k))
 
@@ -179,7 +179,7 @@ final class FrozenBitmapStoreTests: XCTestCase {
 
     func testStore_ExceedingBudget_EvictsLeastRecentlyUsedUntilWithinBudget() {
         // Each entry costs 100 bytes; budget fits exactly 3.
-        let store = FrozenBitmapStore(byteBudget: 300)
+        let store = BitmapCache(byteBudget: 300)
         let a = key(0), b = key(1), c = key(2), d = key(3)
 
         store.store(makeFakeCGImage(width: 5, height: 5), size: CGSize(width: 5, height: 5), cost: 100, for: a)
@@ -197,12 +197,12 @@ final class FrozenBitmapStoreTests: XCTestCase {
         XCTAssertNotNil(store.bitmap(for: d))
     }
 
-    func testStore_ExceedingBudget_EmitsFrozenBitmapEvictionDiagnostics() {
+    func testStore_ExceedingBudget_EmitsBitmapEvictionDiagnostics() {
         let events = OSAllocatedUnfairLock(initialState: [RasterDiagnosticsEvent]())
         let observer = RasterDiagnosticsObserver { event in
             events.withLock { $0.append(event) }
         }
-        let store = FrozenBitmapStore(byteBudget: 300)
+        let store = BitmapCache(byteBudget: 300)
         store.setRasterDiagnosticsObserver(observer)
 
         let a = key(0)
@@ -213,7 +213,7 @@ final class FrozenBitmapStoreTests: XCTestCase {
         let recorded = events.withLock { $0 }
         XCTAssertEqual(recorded.count, 1, "Exactly one bitmap should be evicted")
         guard recorded.count == 1 else { return }
-        guard case .frozenBitmapEvicted(
+        guard case .bitmapEvicted(
             let evictedKey,
             let cost,
             let currentByteTotal,
@@ -230,7 +230,7 @@ final class FrozenBitmapStoreTests: XCTestCase {
     func testStore_SingleEntryLargerThanBudget_IsStillStored_NeverRejected() {
         // The store never rejects a caller's insert — it evicts everything ELSE to make room,
         // even if the new entry alone still exceeds budget.
-        let store = FrozenBitmapStore(byteBudget: 50)
+        let store = BitmapCache(byteBudget: 50)
         let a = key(0)
         store.store(makeFakeCGImage(width: 5, height: 5), size: CGSize(width: 5, height: 5), cost: 200, for: a)
         XCTAssertNotNil(store.bitmap(for: a))
@@ -238,7 +238,7 @@ final class FrozenBitmapStoreTests: XCTestCase {
     }
 
     func testStore_ReStoringSameKey_ReplacesCostWithoutDoubleCounting() {
-        let store = FrozenBitmapStore(byteBudget: 1_000)
+        let store = BitmapCache(byteBudget: 1_000)
         let a = key(0)
         store.store(makeFakeCGImage(width: 5, height: 5), size: CGSize(width: 5, height: 5), cost: 100, for: a)
         XCTAssertEqual(store.currentByteTotal, 100)
@@ -249,7 +249,7 @@ final class FrozenBitmapStoreTests: XCTestCase {
     // MARK: - Acceptance 2b: LRU-recency-rescue
 
     func testBitmapFor_HitBumpsRecency_RescuesEntryFromNextEviction() {
-        let store = FrozenBitmapStore(byteBudget: 300)
+        let store = BitmapCache(byteBudget: 300)
         let a = key(0), b = key(1), c = key(2), d = key(3)
 
         store.store(makeFakeCGImage(width: 5, height: 5), size: .zero, cost: 100, for: a)
@@ -276,7 +276,7 @@ final class FrozenBitmapStoreTests: XCTestCase {
     /// tail of the simulation (once the window is full) does not grow with message count — it
     /// stays bounded by `windowSize`, proving O(window) not O(chat length).
     func testSlidingWindow_PeakByteTotalStaysFlat_AsChatGrows50To500Messages() {
-        let store = FrozenBitmapStore(byteBudget: 64 * 1024 * 1024) // budget large enough that
+        let store = BitmapCache(byteBudget: 64 * 1024 * 1024) // budget large enough that
         // only the working-range sweep (not the byte-budget LRU) governs eviction in this test.
         let windowSize = 20
         let perBlockCost = cost(width: 300, height: 40) // one text-block-shaped bitmap
@@ -313,11 +313,11 @@ final class FrozenBitmapStoreTests: XCTestCase {
     // MARK: - Acceptance 4: evict drops the bitmap, not the caller's descriptor
 
     func testEvict_DropsBitmapOnly_DescriptorUntouched_ByteTotalDropsByEvictedCost() {
-        let store = FrozenBitmapStore(byteBudget: 1_000_000)
+        let store = BitmapCache(byteBudget: 1_000_000)
         let evictedKey = key(0)
         let survivorKey = key(1)
 
-        // The "descriptor" is the caller's own Block value — FrozenBitmapStore never stores it;
+        // The "descriptor" is the caller's own Block value — BitmapCache never stores it;
         // it is a plain external struct the test (standing in for the phase-C driver) keeps.
         let descriptor = Block(
             key: evictedKey,
@@ -351,7 +351,7 @@ final class FrozenBitmapStoreTests: XCTestCase {
     // MARK: - Acceptance 5: handleMemoryPressure()
 
     func testHandleMemoryPressure_DropsOutOfWindowBitmaps_CollapsesToInWindowTotal() {
-        let store = FrozenBitmapStore(byteBudget: 1_000_000)
+        let store = BitmapCache(byteBudget: 1_000_000)
         let inWindow = key(0)
         let outOfWindow = key(1)
 
@@ -372,7 +372,7 @@ final class FrozenBitmapStoreTests: XCTestCase {
     }
 
     func testHandleMemoryPressure_NoWindowEverAdmitted_DropsEverything() {
-        let store = FrozenBitmapStore(byteBudget: 1_000_000)
+        let store = BitmapCache(byteBudget: 1_000_000)
         store.store(makeFakeCGImage(width: 10, height: 10), size: .zero, cost: 300, for: key(0))
         store.store(makeFakeCGImage(width: 10, height: 10), size: .zero, cost: 300, for: key(1))
         XCTAssertEqual(store.currentByteTotal, 600)
@@ -386,7 +386,7 @@ final class FrozenBitmapStoreTests: XCTestCase {
     }
 
     func testEvict_UpdatesWindow_SoSubsequentMemoryPressureUsesTheNewWindow() {
-        let store = FrozenBitmapStore(byteBudget: 1_000_000)
+        let store = BitmapCache(byteBudget: 1_000_000)
         let a = key(0), b = key(1)
         store.store(makeFakeCGImage(width: 10, height: 10), size: .zero, cost: 100, for: a)
         store.store(makeFakeCGImage(width: 10, height: 10), size: .zero, cost: 100, for: b)
@@ -410,7 +410,7 @@ final class FrozenBitmapStoreTests: XCTestCase {
     /// exercises that half of the contract directly; this test only asserts on cached
     /// entries/byte total, which `window` membership does not affect for keys never re-stored.
     func testEvictKeysThatLeft_RemovesExactlyNamedKeys_OtherEntriesUntouched() {
-        let store = FrozenBitmapStore(byteBudget: 1_000_000)
+        let store = BitmapCache(byteBudget: 1_000_000)
         let a = key(0), b = key(1), c = key(2), survivor = key(3)
 
         store.store(makeFakeCGImage(width: 5, height: 5), size: .zero, cost: 100, for: a)
@@ -441,7 +441,7 @@ final class FrozenBitmapStoreTests: XCTestCase {
     }
 
     func testEvictKeysThatLeft_KeyNotCached_IsSilentlyIgnored() {
-        let store = FrozenBitmapStore(byteBudget: 1_000_000)
+        let store = BitmapCache(byteBudget: 1_000_000)
         let cached = key(0)
         let neverStored = key(99)
 
@@ -463,7 +463,7 @@ final class FrozenBitmapStoreTests: XCTestCase {
     /// (because `evict(_:)` already removed it from `window`) — the exact failure mode that
     /// would NOT reproduce if `window` had stayed a stale superset.
     func testEvictKeysThatLeft_RemovesFromWindow_SoMemoryPressureCanDropThem() {
-        let store = FrozenBitmapStore(byteBudget: 1_000_000)
+        let store = BitmapCache(byteBudget: 1_000_000)
         let a = key(0), b = key(1), c = key(2)
 
         store.store(makeFakeCGImage(width: 5, height: 5), size: .zero, cost: 100, for: a)
@@ -492,7 +492,7 @@ final class FrozenBitmapStoreTests: XCTestCase {
     }
 
     func testEvictKeysThatLeft_EmptySet_IsNoOp() {
-        let store = FrozenBitmapStore(byteBudget: 1_000_000)
+        let store = BitmapCache(byteBudget: 1_000_000)
         let a = key(0)
         store.store(makeFakeCGImage(width: 5, height: 5), size: .zero, cost: 100, for: a)
 
@@ -508,7 +508,7 @@ final class FrozenBitmapStoreTests: XCTestCase {
     /// everything" bug (e.g. iterating `entries` instead of `keysThatLeft`) would violate.
     /// `debugValidateListInvariants()` catches any list corruption such a rewrite might introduce.
     func testEvictKeysThatLeft_LargeCache_OnlyNamedKeysRemoved() {
-        let store = FrozenBitmapStore(byteBudget: 100_000_000)
+        let store = BitmapCache(byteBudget: 100_000_000)
         let allKeys = (0..<500).map { key($0) }
         for k in allKeys {
             store.store(makeFakeCGImage(width: 2, height: 2), size: .zero, cost: 100, for: k)
@@ -531,24 +531,24 @@ final class FrozenBitmapStoreTests: XCTestCase {
     // MARK: - Acceptance (VelocityUI-socg C1): budget-from-window sizing
 
     func testBudgetForWindowCount_PureFunction_MatchesWindowCountTimesCostTimesHeadroom() {
-        let budget = FrozenBitmapStore.budget(forWindowCount: 20, perBitmapCost: 500_000, headroom: 1.5)
+        let budget = BitmapCache.budget(forWindowCount: 20, perBitmapCost: 500_000, headroom: 1.5)
         XCTAssertEqual(budget, Int((20.0 * 500_000.0 * 1.5).rounded(.up)))
     }
 
     func testBudgetForWindowCount_UsesMeasuredDefaultPerBitmapCost() {
-        let budget = FrozenBitmapStore.budget(forWindowCount: 10)
-        XCTAssertEqual(budget, Int((10.0 * Double(FrozenBitmapStore.defaultPerBitmapCost) * 1.5).rounded(.up)))
+        let budget = BitmapCache.budget(forWindowCount: 10)
+        XCTAssertEqual(budget, Int((10.0 * Double(BitmapCache.defaultPerBitmapCost) * 1.5).rounded(.up)))
     }
 
     func testBudgetForWindowCount_NonPositiveInputs_ReturnZero() {
-        XCTAssertEqual(FrozenBitmapStore.budget(forWindowCount: 0), 0)
-        XCTAssertEqual(FrozenBitmapStore.budget(forWindowCount: -5), 0)
-        XCTAssertEqual(FrozenBitmapStore.budget(forWindowCount: 10, perBitmapCost: 0), 0)
+        XCTAssertEqual(BitmapCache.budget(forWindowCount: 0), 0)
+        XCTAssertEqual(BitmapCache.budget(forWindowCount: -5), 0)
+        XCTAssertEqual(BitmapCache.budget(forWindowCount: 10, perBitmapCost: 0), 0)
     }
 
     func testWindowCountConvenienceInit_ProducesSameBudgetAsStaticHelper() {
-        let expected = FrozenBitmapStore.budget(forWindowCount: 16, perBitmapCost: 400_000, headroom: 2.0)
-        let store = FrozenBitmapStore(windowCount: 16, perBitmapCost: 400_000, headroom: 2.0)
+        let expected = BitmapCache.budget(forWindowCount: 16, perBitmapCost: 400_000, headroom: 2.0)
+        let store = BitmapCache(windowCount: 16, perBitmapCost: 400_000, headroom: 2.0)
         XCTAssertEqual(store.byteBudget, expected)
     }
 
@@ -560,7 +560,7 @@ final class FrozenBitmapStoreTests: XCTestCase {
     func testBudgetForWindowCount_SizedBudget_DoesNotEvictAFullInWindowBudget() {
         let windowCount = 20
         let perBitmapCost = 500_000 // ~0.5 MB, matches the measured default
-        let store = FrozenBitmapStore(windowCount: windowCount, perBitmapCost: perBitmapCost)
+        let store = BitmapCache(windowCount: windowCount, perBitmapCost: perBitmapCost)
 
         let windowKeys = (0..<windowCount).map { key($0) }
         for k in windowKeys {
@@ -586,11 +586,11 @@ final class FrozenBitmapStoreTests: XCTestCase {
     /// computed window budget clearly exceeds it, proving the raise actually took effect (not
     /// just "stayed at the floor," which a no-op implementation could also satisfy).
     func testSizeBudget_SetsByteBudget_MatchesStaticHelper() {
-        let store = FrozenBitmapStore(byteBudget: 1) // floor far below any real window budget
+        let store = BitmapCache(byteBudget: 1) // floor far below any real window budget
 
         store.sizeBudget(forWindowCount: 16, perBitmapCost: 400_000, headroom: 2.0)
 
-        let expected = FrozenBitmapStore.budget(forWindowCount: 16, perBitmapCost: 400_000, headroom: 2.0)
+        let expected = BitmapCache.budget(forWindowCount: 16, perBitmapCost: 400_000, headroom: 2.0)
         XCTAssertEqual(store.byteBudget, expected, "The raise must win over the tiny floor")
     }
 
@@ -600,7 +600,7 @@ final class FrozenBitmapStoreTests: XCTestCase {
     /// chase a smaller ceiling. Without this floor, `sizeBudget(forWindowCount: 1)` would starve a
     /// single tall message's frozen blocks as it grows past a couple of them.
     func testSizeBudget_SmallerWindow_IsNoOp_FloorHolds() {
-        let store = FrozenBitmapStore(byteBudget: 1_000_000) // the floor
+        let store = BitmapCache(byteBudget: 1_000_000) // the floor
         let a = key(0), b = key(1), c = key(2), d = key(3)
 
         store.store(makeFakeCGImage(width: 5, height: 5), size: .zero, cost: 100, for: a)
@@ -611,7 +611,7 @@ final class FrozenBitmapStoreTests: XCTestCase {
 
         // A small window (e.g. windowCount == 1, mirroring the flagship's one-item streaming
         // window) computes a budget far below the 1,000,000-byte floor.
-        let smallWindowBudget = FrozenBitmapStore.budget(forWindowCount: 1, perBitmapCost: 100, headroom: 1.0)
+        let smallWindowBudget = BitmapCache.budget(forWindowCount: 1, perBitmapCost: 100, headroom: 1.0)
         XCTAssertLessThan(smallWindowBudget, 1_000_000, "Precondition: the small-window budget must actually be below the floor")
 
         store.sizeBudget(forWindowCount: 1, perBitmapCost: 100, headroom: 1.0)
@@ -626,9 +626,9 @@ final class FrozenBitmapStoreTests: XCTestCase {
     }
 
     /// Growing the budget (the only direction the live driver ever calls this in — see
-    /// `FeedScrollView._frozenBudgetWindowCount`'s monotonic-up guard) must never evict anything.
+    /// `FeedScrollView._bitmapBudgetWindowCount`'s monotonic-up guard) must never evict anything.
     func testSizeBudget_GrowingBudget_EvictsNothing() {
-        let store = FrozenBitmapStore(windowCount: 2, perBitmapCost: 100, headroom: 1.0) // budget == 200
+        let store = BitmapCache(windowCount: 2, perBitmapCost: 100, headroom: 1.0) // budget == 200
         let a = key(0), b = key(1)
         store.store(makeFakeCGImage(width: 5, height: 5), size: .zero, cost: 100, for: a)
         store.store(makeFakeCGImage(width: 5, height: 5), size: .zero, cost: 100, for: b)
@@ -655,7 +655,7 @@ final class FrozenBitmapStoreTests: XCTestCase {
     /// sequence every run, so failures reproduce.
     func testStressInterleavedOps_StaysConsistentWithReferenceLRU_AndListInvariantsHold() {
         let budget = 300 // fits exactly 3 of the 6 keys below -> eviction fires constantly
-        let store = FrozenBitmapStore(byteBudget: budget)
+        let store = BitmapCache(byteBudget: budget)
         var oracle = ReferenceLRU(budget: budget)
         var rng = SeededGenerator(seed: 0xC0FFEE)
 
@@ -695,7 +695,7 @@ final class FrozenBitmapStoreTests: XCTestCase {
 
     // MARK: - Regression guard: weak prev/next avoids a Node retain cycle (no UIKit required)
 
-    /// Guards the weak-link decision on `FrozenBitmapStore.Node`: `entries` is the sole strong
+    /// Guards the weak-link decision on `BitmapCache.Node`: `entries` is the sole strong
     /// owner of every `Node`; `prev`/`next` are `weak` so two adjacent nodes never form an
     /// `A.next <-> B.prev` retain cycle. The UIKit-gated store-teardown test only proves the
     /// STORE is released, not that nodes don't retain each other — this closes that gap on plain
@@ -713,7 +713,7 @@ final class FrozenBitmapStoreTests: XCTestCase {
         defer { released.deallocate() }
 
         do {
-            let store = FrozenBitmapStore(byteBudget: 1_000_000)
+            let store = BitmapCache(byteBudget: 1_000_000)
             let a = key(0), b = key(1), c = key(2)
 
             let width = 4, height = 4
@@ -767,10 +767,10 @@ final class FrozenBitmapStoreTests: XCTestCase {
 // MARK: - Acceptance 6: RenderEnvironment ownership + no leaked bitmaps after teardown
 
 #if canImport(UIKit)
-extension FrozenBitmapStoreTests {
+extension BitmapCacheTests {
 
     @MainActor
-    private func makeEnvironment(store: FrozenBitmapStore) -> RenderEnvironment {
+    private func makeEnvironment(store: BitmapCache) -> RenderEnvironment {
         let dc = DimensionCache()
         let videoPrep = VideoPreparationActor()
         return RenderEnvironment(
@@ -781,32 +781,32 @@ extension FrozenBitmapStoreTests {
             gifActor: GIFActor(),
             videoController: VideoController(videoPreparation: videoPrep),
             videoPreparation: videoPrep,
-            frozenBitmapStore: store
+            bitmapCache: store
         )
     }
 
     @MainActor
-    func testRenderEnvironment_OwnsInjectedFrozenBitmapStore_SameInstance() {
-        let store = FrozenBitmapStore()
+    func testRenderEnvironment_OwnsInjectedBitmapCache_SameInstance() {
+        let store = BitmapCache()
         let env = makeEnvironment(store: store)
-        XCTAssertTrue(env.frozenBitmapStore === store, "RenderEnvironment must expose the SAME instance it was injected with")
+        XCTAssertTrue(env.bitmapCache === store, "RenderEnvironment must expose the SAME instance it was injected with")
     }
 
     @MainActor
     func testRenderEnvironment_ConvenienceInit_DefaultConstructsAWorkingStore() {
         let env = RenderEnvironment()
         let k = BlockKey(itemID: "msg", index: 0)
-        XCTAssertNil(env.frozenBitmapStore.bitmap(for: k))
-        XCTAssertEqual(env.frozenBitmapStore.currentByteTotal, 0)
+        XCTAssertNil(env.bitmapCache.bitmap(for: k))
+        XCTAssertEqual(env.bitmapCache.currentByteTotal, 0)
     }
 
     @MainActor
-    func testRenderEnvironment_Teardown_ReleasesFrozenBitmapStore_NoLeak() {
-        weak var weakStore: FrozenBitmapStore?
+    func testRenderEnvironment_Teardown_ReleasesBitmapCache_NoLeak() {
+        weak var weakStore: BitmapCache?
         var env: RenderEnvironment?
 
         do {
-            let store = FrozenBitmapStore()
+            let store = BitmapCache()
             weakStore = store
             let k = BlockKey(itemID: "msg", index: 0)
             let image = { () -> CGImage in
@@ -825,7 +825,7 @@ extension FrozenBitmapStoreTests {
 
         XCTAssertNotNil(weakStore, "The store must still be alive — RenderEnvironment (env) retains it")
         env = nil
-        XCTAssertNil(weakStore, "Once RenderEnvironment deinits, its FrozenBitmapStore (and every bitmap it held) must be released — no leak")
+        XCTAssertNil(weakStore, "Once RenderEnvironment deinits, its BitmapCache (and every bitmap it held) must be released — no leak")
     }
 }
 #endif

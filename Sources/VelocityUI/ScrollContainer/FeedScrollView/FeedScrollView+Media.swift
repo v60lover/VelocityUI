@@ -177,7 +177,7 @@ extension FeedScrollView {
                 continue
             }
             if environment.visibleBlockStore.bitmap(for: key) == nil {
-                environment.visibleBlockStore.promote([key], from: environment.frozenBitmapStore)
+                environment.visibleBlockStore.promote([key], from: environment.bitmapCache)
             }
             guard let image = environment.visibleBlockStore.bitmap(for: key) else { continue }
             let size = environment.visibleBlockStore.size(for: key) ?? fragment.frame.size

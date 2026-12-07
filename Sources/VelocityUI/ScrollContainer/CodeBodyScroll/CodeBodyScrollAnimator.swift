@@ -23,7 +23,7 @@ final class CodeBodyScrollAnimator {
 
     /// Which side of the legal range a spring is homing toward. Stored instead of a fixed
     /// `CGFloat` target so the destination tracks a *moving* bound — a code body's content width
-    /// (and so `range.upperBound`) keeps growing while text is still streaming in, and a spring
+    /// (and so `range.upperBound`) can keep growing while content is still being re-laid-out, and a spring
     /// that had already launched toward the right edge needs to keep chasing that edge outward,
     /// not homing in on wherever it happened to be the tick the spring started. `range.lowerBound`
     /// is always `0` and never moves, which is why this asymmetry only ever shows up on the right.
@@ -238,7 +238,7 @@ final class CodeBodyScrollAnimator {
             // Same ground-truth resync as the decelerating case. The target is re-derived from
             // the current `range` every tick (not carried over as a stored number) so a spring
             // homing on the right edge keeps tracking `range.upperBound` outward while a code
-            // block is still streaming in content -- otherwise it homes in on wherever the edge
+            // block is still growing -- otherwise it homes in on wherever the edge
             // happened to be the tick the spring launched and visibly falls behind on that side.
             let offset = info.offset
             let currentTarget = edge == .lower ? range.lowerBound : range.upperBound

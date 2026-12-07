@@ -13,20 +13,20 @@ import CoreGraphics
 final class MediaDispatcher {
     private let imageActor: ImageActor
     let visibleBlockStore: VisibleBlockStore
-    let frozenBitmapStore: FrozenBitmapStore
+    let bitmapCache: BitmapCache
     private let contentDeliveryObserver: (@Sendable (RenderCell.ContentTransitionKind) -> Void)?
     private let rasterDiagnosticsObserver: RasterDiagnosticsObserver?
 
     init(
         imageActor: ImageActor,
         visibleBlockStore: VisibleBlockStore,
-        frozenBitmapStore: FrozenBitmapStore,
+        bitmapCache: BitmapCache,
         contentDeliveryObserver: (@Sendable (RenderCell.ContentTransitionKind) -> Void)?,
         rasterDiagnosticsObserver: RasterDiagnosticsObserver?
     ) {
         self.imageActor = imageActor
         self.visibleBlockStore = visibleBlockStore
-        self.frozenBitmapStore = frozenBitmapStore
+        self.bitmapCache = bitmapCache
         self.contentDeliveryObserver = contentDeliveryObserver
         self.rasterDiagnosticsObserver = rasterDiagnosticsObserver
     }
@@ -86,7 +86,7 @@ final class MediaDispatcher {
     /// Scale caveat: if preload ran at a different displayScale, cachedImage returns nil and the
     /// fragment silently falls back to the async path.
     ///
-    /// `missingRaster` is `true` when a raster-REQUIRED fragment (non-code-body `.text`, `.table`, or `.mathBlock`) misses BOTH `VisibleBlockStore` and `FrozenBitmapStore` — a WorkingRange
+    /// `missingRaster` is `true` when a raster-REQUIRED fragment (non-code-body `.text`, `.table`, or `.mathBlock`) misses BOTH `VisibleBlockStore` and `BitmapCache` — a WorkingRange
     /// hit proves layout/fragment metadata survived, not that the pixels did. The caller enqueues
     /// an async repair for this signal (VelocityUI-8otc.6.3); this method itself stays a pure,
     /// synchronous lookup — no rasterization, no `await`.
@@ -139,7 +139,7 @@ final class MediaDispatcher {
                     missingRaster = true
                 }
             case .table, .mathBlock:
-                // Same resident/frozen lookup shape as non-code-body `.text` above — a table or
+                // Same resident/cache lookup shape as non-code-body `.text` above — a table or
                 // math-block raster is one flat `CGImage`, not a per-line chunk list. Unlike
                 // `.text`, `fragment.frame` here is only the scroll clip viewport -- the raster's
                 // own size is `descriptor.naturalContentSize`, which can legitimately be wider
@@ -168,20 +168,20 @@ final class MediaDispatcher {
     ) -> CGImage? {
         if let artifact = visibleBlockStore.artifact(for: key) {
             if Self.isCompatible(artifact.image, expectedSize: expectedSize, scale: scale) {
-                rasterDiagnosticsObserver?.emit(.rasterHit(key: key, kind: kind, fromFrozenStore: false))
+                rasterDiagnosticsObserver?.emit(.rasterHit(key: key, kind: kind, fromBitmapCache: false))
                 return artifact.image
             }
         }
-        let frozen = frozenBitmapStore.artifact(for: key)
-        if let artifact = frozen,
+        let cached = bitmapCache.artifact(for: key)
+        if let artifact = cached,
            Self.isCompatible(artifact.image, expectedSize: expectedSize, scale: scale) {
-            visibleBlockStore.promote(artifact, for: key, from: frozenBitmapStore)
-            rasterDiagnosticsObserver?.emit(.rasterHit(key: key, kind: kind, fromFrozenStore: true))
+            visibleBlockStore.promote(artifact, for: key, from: bitmapCache)
+            rasterDiagnosticsObserver?.emit(.rasterHit(key: key, kind: kind, fromBitmapCache: true))
             return artifact.image
         }
         rasterDiagnosticsObserver?.emit(.rasterMiss(
             key: key, kind: kind,
-            inVisibleStore: false, inFrozenStore: frozen != nil
+            inVisibleStore: false, inBitmapCache: cached != nil
         ))
         return nil
     }

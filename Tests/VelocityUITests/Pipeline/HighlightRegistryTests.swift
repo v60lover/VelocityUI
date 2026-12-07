@@ -123,7 +123,7 @@ extension HighlightRegistryTests {
             gifActor: GIFActor(),
             videoController: VideoController(videoPreparation: videoPrep),
             videoPreparation: videoPrep,
-            frozenBitmapStore: FrozenBitmapStore(),
+            bitmapCache: BitmapCache(),
             highlightRegistry: highlightRegistry
         )
     }

@@ -4,9 +4,9 @@ import os
 
 /// Per-feed resident storage for blocks currently mounted by `FeedScrollView`.
 ///
-/// Unlike `FrozenBitmapStore`, this store never applies LRU eviction: a visible bitmap may
+/// Unlike `BitmapCache`, this store never applies LRU eviction: a visible bitmap may
 /// temporarily exceed `targetByteBudget` rather than being dropped and rasterized again on the
-/// next content update. Leaving blocks are demoted to the evictable frozen cache.
+/// next content update. Leaving blocks are demoted to the evictable `BitmapCache`.
 public final class VisibleBlockStore: Sendable {
     struct Entry: @unchecked Sendable {
         let bitmap: CGImage
@@ -17,7 +17,7 @@ public final class VisibleBlockStore: Sendable {
 
     struct State {
         var entries: [BlockKey: Entry] = [:]
-        /// Tile indices held per block; see `FrozenBitmapStore.State.tilesByBlock`.
+        /// Tile indices held per block; see `BitmapCache.State.tilesByBlock`.
         var tilesByBlock: [BlockKey: Set<Int>] = [:]
         var currentByteTotal = 0
     }
@@ -86,7 +86,7 @@ public final class VisibleBlockStore: Sendable {
 
     /// Promotes cached artifacts when their blocks enter the mounted range, then removes their
     /// cache copies so only the resident tier owns them.
-    public func promote(_ keys: Set<BlockKey>, from cache: FrozenBitmapStore) {
+    public func promote(_ keys: Set<BlockKey>, from cache: BitmapCache) {
         guard !keys.isEmpty else { return }
         var promoted: Set<BlockKey> = []
         for key in keys {
@@ -103,13 +103,13 @@ public final class VisibleBlockStore: Sendable {
     }
 
     /// Transfers the exact validated snapshot rather than looking up the key again.
-    func promote(_ artifact: StoredBitmapArtifact, for key: BlockKey, from cache: FrozenBitmapStore) {
+    func promote(_ artifact: StoredBitmapArtifact, for key: BlockKey, from cache: BitmapCache) {
         store(artifact.image, size: artifact.size, for: key, codeBodyIdentity: artifact.codeBodyIdentity)
         cache.evict(artifact, for: key)
     }
 
     /// Demotes leaving artifacts to the ordinary LRU cache without rasterizing them again.
-    public func demote(_ keys: Set<BlockKey>, to cache: FrozenBitmapStore) {
+    public func demote(_ keys: Set<BlockKey>, to cache: BitmapCache) {
         guard !keys.isEmpty else { return }
         let entries = state.withLock { st -> [(BlockKey, Entry)] in
             keys.flatMap { key in

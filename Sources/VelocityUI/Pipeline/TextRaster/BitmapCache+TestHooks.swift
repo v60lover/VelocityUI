@@ -1,14 +1,14 @@
-// FrozenBitmapStore+TestHooks.swift
+// BitmapCache+TestHooks.swift
 
 #if canImport(XCTest)
-extension FrozenBitmapStore {
+extension BitmapCache {
     /// Test-only check that the linked list is internally consistent with `entries`
     /// and `currentByteTotal`.
     func debugValidateListInvariants() -> Bool {
         state.withLock { st in
             var walked: Set<BlockKey> = []
             var summedCost = 0
-            var previous: FrozenBitmapStore.Node?
+            var previous: BitmapCache.Node?
             var current = st.head
             while let node = current {
                 guard node.prev === previous else { return false }

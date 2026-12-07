@@ -600,8 +600,8 @@ final class FlattenTests: XCTestCase {
     }
 
     /// A category change must perturb the per-node TextDescriptor.layoutHash — this is what
-    /// makes Block.contentHash (Pipeline/Block.swift) differ and drives the FrozenBitmapStore
-    /// re-freeze on a Dynamic Type change (see FrozenBitmapStoreTests for the full mechanism).
+    /// makes Block.contentHash (Pipeline/Block.swift) differ and drives the BitmapCache
+    /// re-freeze on a Dynamic Type change (see BitmapCacheTests for the full mechanism).
     @MainActor func testFlatten_contentSizeCategory_perturbsTextDescriptorLayoutHash() {
         let large = flatten(TextNode("caption"), itemID: "i", contentSizeCategory: .large)
         let accessibility = flatten(TextNode("caption"), itemID: "i", contentSizeCategory: .accessibilityExtraExtraExtraLarge)

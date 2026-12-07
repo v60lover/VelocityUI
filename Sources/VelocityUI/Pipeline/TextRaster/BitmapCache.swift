@@ -1,4 +1,4 @@
-// FrozenBitmapStore.swift
+// BitmapCache.swift
 
 import Foundation
 import CoreGraphics
@@ -23,7 +23,7 @@ struct StoredBitmapArtifact: @unchecked Sendable {
 ///
 /// A plain `Sendable` class, not an actor, so `bitmap(for:)` stays synchronous for
 /// the MainActor scroll path — state is guarded by `OSAllocatedUnfairLock`.
-public final class FrozenBitmapStore: Sendable {
+public final class BitmapCache: Sendable {
 
     /// LRU list node. `@unchecked Sendable`: it carries a non-`Sendable` `CGImage`,
     /// but every access happens under `state.withLock`.
@@ -84,7 +84,7 @@ public final class FrozenBitmapStore: Sendable {
     /// `windowCount` is a raster-bearing ARTIFACT count, not a feed item count — one item
     /// (e.g. an assistant markdown message) can own many artifacts (paragraphs, a code block's
     /// header and body, tables, math), so callers must count artifacts, not items.
-    public convenience init(windowCount: Int, perBitmapCost: Int = FrozenBitmapStore.defaultPerBitmapCost, headroom: Double = 1.5) {
+    public convenience init(windowCount: Int, perBitmapCost: Int = BitmapCache.defaultPerBitmapCost, headroom: Double = 1.5) {
         self.init(byteBudget: Self.budget(forWindowCount: windowCount, perBitmapCost: perBitmapCost, headroom: headroom))
     }
 
@@ -370,7 +370,7 @@ public final class FrozenBitmapStore: Sendable {
             let key = victim.key
             let cost = victim.cost
             remove(&st, victim.key)
-            events.append(.frozenBitmapEvicted(
+            events.append(.bitmapEvicted(
                 key: key,
                 cost: cost,
                 currentByteTotal: st.currentByteTotal,

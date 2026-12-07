@@ -70,7 +70,7 @@ final class TextTileEndToEndTests: XCTestCase {
     }
 
     func testFrozenStore_giantParagraphTilesDoNotEvictNeighbours() throws {
-        let store = FrozenBitmapStore(byteBudget: 10_000)
+        let store = BitmapCache(byteBudget: 10_000)
         let image = try XCTUnwrap(UIGraphicsImageRenderer(size: CGSize(width: 1, height: 1)).image { _ in }.cgImage)
         let small = (0..<3).map { BlockKey(itemID: "n\($0)", index: 0) }
         for key in small { store.store(image, size: CGSize(width: 1, height: 1), cost: 1_000, for: key) }

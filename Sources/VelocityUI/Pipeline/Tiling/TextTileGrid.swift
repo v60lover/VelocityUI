@@ -3,7 +3,7 @@
 import CoreGraphics
 
 /// Fixed-height point bands a tall text raster is cut into. The height depends only on `scale`
-/// (whole points, so seams land on whole pixel rows), never on width, so hot, seal, cold and
+/// (whole points, so seams land on whole pixel rows), never on width, so cold and
 /// repair rasters of one block always agree on tile `k`.
 struct TextTileGrid: Sendable, Equatable {
     /// Pixel rows in one standard tile (about 1 MB at phone widths).

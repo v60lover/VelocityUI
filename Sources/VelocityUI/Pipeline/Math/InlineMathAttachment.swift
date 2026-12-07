@@ -11,8 +11,8 @@ import SwaTexRender
 /// (measure) from `rasterizeMathBlock` (paint):
 /// - `attachmentBounds(for:proposedLineFragment:glyphPosition:characterIndex:)` is pure --
 ///   derived from `metrics` alone, no drawing. TextKit calls this on every layout pass,
-///   including `TextMeasurementContext.measure`'s fragment-frame enumeration, so a hot-typing
-///   paragraph re-measuring on every keystroke never pays draw cost for a formula it's about
+///   including `TextMeasurementContext.measure`'s fragment-frame enumeration, so a rapidly
+///   updating paragraph re-measuring on every change never pays draw cost for a formula it's about
 ///   to discard.
 /// - `image(forBounds:textContainer:characterIndex:)` only runs when a fragment is actually
 ///   painted (`NSTextLayoutFragment.draw(at:in:)`, called from `rasterizeText`'s render pass) --

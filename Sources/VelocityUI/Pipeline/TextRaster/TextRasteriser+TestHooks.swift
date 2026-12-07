@@ -7,7 +7,7 @@ import os
 /// `nonisolated` and documented thread-safe, so this can't be a plain `nonisolated(unsafe)` var
 /// like `RenderCell._debugApplyContentCount` (that one is safe unlocked only because every
 /// increment/read is MainActor-serialized; this one isn't). `OSAllocatedUnfairLock` matches the
-/// pattern already used by `FrozenBitmapStore`/`VisibleBlockStore` for state touched off the
+/// pattern already used by `BitmapCache`/`VisibleBlockStore` for state touched off the
 /// MainActor scroll path. Test-only — production code (`rasterizeText`) increments it
 /// unconditionally, with no `#if` at the call site, so the declaration must always compile.
 enum TextRasterizeDebugCounter {
