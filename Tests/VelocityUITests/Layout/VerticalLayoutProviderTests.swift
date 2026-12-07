@@ -249,6 +249,14 @@ final class VerticalLayoutProviderTests: XCTestCase {
         XCTAssertEqual(adjustedViewportTop, frames[1].minY, accuracy: 0.001)
     }
 
+    // MARK: - Empty viewport on a zero-height item
+
+    func testVisibleIndexRange_emptyViewportOnZeroHeightItem_returnsEmptyRange() {
+        let frames = [CGRect(x: 0, y: 10, width: 100, height: 0)]
+        let range = provider.visibleIndexRange(in: frames, viewportTop: 10, viewportBottom: 10)
+        XCTAssertTrue(range.isEmpty)
+    }
+
     // MARK: - Performance
 
     func testPerformance_10k_items_under1ms() {

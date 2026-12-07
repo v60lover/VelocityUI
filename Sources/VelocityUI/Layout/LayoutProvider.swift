@@ -114,33 +114,22 @@ extension VerticalLayoutProvider {
     /// First index whose `frame.maxY > y` — use with `viewportTop` to get the first partially-visible
     /// item. Frames must be sorted by minY ascending.
     public static func firstIndex(in frames: [CGRect], maxYGreaterThan y: CGFloat) -> Int {
-        var lo = 0, hi = frames.count
-        while lo < hi {
-            let mid = (lo + hi) >> 1
-            if frames[mid].maxY <= y { lo = mid + 1 } else { hi = mid }
-        }
-        return lo
+        LayoutAxis.vertical.firstIndex(in: frames, maxEdgeGreaterThan: y)
     }
 
     /// First index whose `frame.minY >= y` — use with `viewportBottom` as the exclusive end of the
     /// visible range. Frames must be sorted by minY ascending.
     public static func firstIndex(in frames: [CGRect], minYNotLessThan y: CGFloat) -> Int {
-        var lo = 0, hi = frames.count
-        while lo < hi {
-            let mid = (lo + hi) >> 1
-            if frames[mid].minY < y { lo = mid + 1 } else { hi = mid }
-        }
-        return lo
+        LayoutAxis.vertical.firstIndex(in: frames, minEdgeNotLessThan: y)
     }
 
     /// Convenience: derives the visible index range within `[viewportTop, viewportBottom)` in one call.
+    /// Clamped so an empty viewport on a zero-height item yields an empty range instead of trapping.
     public static func visibleIndexRange(
         in frames: [CGRect],
         viewportTop: CGFloat,
         viewportBottom: CGFloat
     ) -> Range<Int> {
-        let first = firstIndex(in: frames, maxYGreaterThan: viewportTop)
-        let end   = firstIndex(in: frames, minYNotLessThan: viewportBottom)
-        return first..<end
+        LayoutAxis.vertical.visibleIndexRange(in: frames, start: viewportTop, end: viewportBottom)
     }
 }
