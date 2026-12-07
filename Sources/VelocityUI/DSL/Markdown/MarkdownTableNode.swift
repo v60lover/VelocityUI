@@ -20,22 +20,19 @@ struct MarkdownTableNode: RenderNode {
     let font: VFontDescriptor
     let color: VColorDescriptor
     let blockID: BlockID?
-    let blockLifecycle: BlockLifecycle
 
     init(
         tableRows: [[TableCell]],
         alignments: [TableColumnAlignment],
         font: VFontDescriptor = .body,
         color: VColorDescriptor = .primary,
-        blockID: BlockID? = nil,
-        blockLifecycle: BlockLifecycle = .positional
+        blockID: BlockID? = nil
     ) {
         self.tableRows = tableRows
         self.alignments = alignments
         self.font = font
         self.color = color
         self.blockID = blockID
-        self.blockLifecycle = blockLifecycle
     }
 
     /// Covers every cell's raw text plus the font metrics that affect wrapping/measurement —
@@ -70,7 +67,6 @@ struct MarkdownTableNode: RenderNode {
             cells: cells,
             alignments: alignments,
             blockID: blockID,
-            lifecycle: blockLifecycle,
             layoutHash: layoutHash,
             appearanceHash: appearanceHash
         )

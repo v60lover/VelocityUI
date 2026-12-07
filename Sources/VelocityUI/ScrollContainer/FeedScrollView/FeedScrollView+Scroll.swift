@@ -32,7 +32,7 @@ extension FeedScrollView {
         // this feed's real working-range shape is known — the driver is the only place that
         // shape ever becomes available. Size the budget from it here, once it grows, so the
         // store's LRU ceiling can never fall below the visible window's own bitmap footprint
-        // (a budget that small would evict a still-visible block and force a re-freeze). Purely
+        // (a budget that small would evict a still-visible block and force a re-raster). Purely
         // a lock-guarded synchronous call — no `await`, safe on the scroll path.
         //
         // Sized from the raster-bearing ARTIFACT count, not `keepRange.count` (an item count) —

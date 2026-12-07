@@ -27,7 +27,6 @@ public func flatten<ID: Hashable & Sendable>(
     // the final `frames` array collapses to `nil` and NodeTable never allocates for unframed cells.
     var frameByIndex: [Int: FrameSpec] = [:]
     var blockIDByIndex: [Int: BlockID] = [:]
-    var blockLifecycleByIndex: [Int: BlockLifecycle] = [:]
     var actionIDByIndex: [Int: ActionID] = [:]
     // Set the first time a TextNode is visited. Gates whether contentSizeCategory folds into the
     // top-level layoutHash — unconditional folding would misclassify category-blind, pure-image
@@ -68,7 +67,6 @@ public func flatten<ID: Hashable & Sendable>(
             parentIndices.append(parent)
             nodes.append(.codeBlock(descriptor))
             if let id = descriptor.blockID { blockIDByIndex[myIndex] = id }
-            if descriptor.lifecycle != .positional { blockLifecycleByIndex[myIndex] = descriptor.lifecycle }
             sawText = true
             return
         }
@@ -81,7 +79,6 @@ public func flatten<ID: Hashable & Sendable>(
             parentIndices.append(parent)
             nodes.append(.table(descriptor))
             if let id = descriptor.blockID { blockIDByIndex[myIndex] = id }
-            if descriptor.lifecycle != .positional { blockLifecycleByIndex[myIndex] = descriptor.lifecycle }
             sawText = true
             return
         }
@@ -94,7 +91,6 @@ public func flatten<ID: Hashable & Sendable>(
             parentIndices.append(parent)
             nodes.append(.mathBlock(descriptor))
             if let id = descriptor.blockID { blockIDByIndex[myIndex] = id }
-            if descriptor.lifecycle != .positional { blockLifecycleByIndex[myIndex] = descriptor.lifecycle }
             sawText = true
             return
         }
@@ -123,7 +119,6 @@ public func flatten<ID: Hashable & Sendable>(
         case let n as TextNode:
             sawText = true
             blockID = blockID ?? n.blockID
-            if n.blockLifecycle != .positional { blockLifecycleByIndex[myIndex] = n.blockLifecycle }
             nodes.append(.text(TextDescriptor(
                 content: n.content, font: n.font, color: n.color,
                 lineLimit: n.lineLimit, lineBreakMode: n.lineBreakMode.rawValue,
@@ -161,7 +156,6 @@ public func flatten<ID: Hashable & Sendable>(
         ? nil
         : (0..<nodes.count).map { frameByIndex[$0] ?? .unspecified }
     let blockIDs = (0..<nodes.count).map { blockIDByIndex[$0] }
-    let blockLifecycles = (0..<nodes.count).map { blockLifecycleByIndex[$0] ?? .positional }
     let actionIDs = (0..<nodes.count).map { actionIDByIndex[$0] }
 
     // sawText gate: a category-blind tree must keep byte-identical layoutHash across categories, or
@@ -176,7 +170,6 @@ public func flatten<ID: Hashable & Sendable>(
         appearanceHash: root.appearanceHash,
         frames: frames,
         blockIDs: blockIDs,
-        blockLifecycles: blockLifecycles,
         actionIDs: actionIDs
     )
 }

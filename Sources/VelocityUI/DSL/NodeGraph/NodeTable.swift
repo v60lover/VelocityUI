@@ -334,7 +334,6 @@ public struct CodeBlockDescriptor: Sendable {
     let headerFont: VFontDescriptor
     let chrome: CodeBlockChrome
     let blockID: BlockID?
-    let lifecycle: BlockLifecycle
     public let layoutHash: Int
     public let appearanceHash: Int
 
@@ -363,7 +362,6 @@ public struct MarkdownTableDescriptor: Sendable {
     public let cells: [[TextDescriptor]]
     public let alignments: [TableColumnAlignment]
     let blockID: BlockID?
-    let lifecycle: BlockLifecycle
     public let layoutHash: Int
     public let appearanceHash: Int
 
@@ -371,14 +369,12 @@ public struct MarkdownTableDescriptor: Sendable {
         cells: [[TextDescriptor]],
         alignments: [TableColumnAlignment],
         blockID: BlockID?,
-        lifecycle: BlockLifecycle,
         layoutHash: Int,
         appearanceHash: Int
     ) {
         self.cells = cells
         self.alignments = alignments
         self.blockID = blockID
-        self.lifecycle = lifecycle
         self.layoutHash = layoutHash
         self.appearanceHash = appearanceHash
     }
@@ -393,7 +389,6 @@ public struct MathBlockDescriptor: Sendable {
     public let font: VFontDescriptor
     public let color: VColorDescriptor
     let blockID: BlockID?
-    let lifecycle: BlockLifecycle
     public let layoutHash: Int
     public let appearanceHash: Int
 
@@ -402,7 +397,6 @@ public struct MathBlockDescriptor: Sendable {
         font: VFontDescriptor,
         color: VColorDescriptor,
         blockID: BlockID?,
-        lifecycle: BlockLifecycle,
         layoutHash: Int,
         appearanceHash: Int
     ) {
@@ -410,7 +404,6 @@ public struct MathBlockDescriptor: Sendable {
         self.font = font
         self.color = color
         self.blockID = blockID
-        self.lifecycle = lifecycle
         self.layoutHash = layoutHash
         self.appearanceHash = appearanceHash
     }
@@ -525,8 +518,6 @@ public struct NodeTable: Sendable {
     public let appearanceHash: Int
     /// Optional stable identity for each flattened node, indexed identically to `nodes`.
     public let blockIDs: [BlockID?]
-    /// Per-node lifecycle metadata. `.positional` preserves legacy trailing-hot behavior.
-    public let blockLifecycles: [BlockLifecycle]
     /// Opaque per-node action identity from a `.action(_:)` modifier, indexed identically to
     /// `nodes`. Unlike `blockIDs`, duplicates are allowed — several nodes sharing one action id
     /// (e.g. a "reply" affordance repeated on many rows) is a legitimate shape. Lives only here,
@@ -557,7 +548,6 @@ public struct NodeTable: Sendable {
         appearanceHash: Int,
         frames: [FrameSpec]? = nil,
         blockIDs: [BlockID?]? = nil,
-        blockLifecycles: [BlockLifecycle]? = nil,
         actionIDs: [ActionID?]? = nil
     ) {
         self._itemID = AnyHashable(itemID)
@@ -567,7 +557,6 @@ public struct NodeTable: Sendable {
         self.appearanceHash = appearanceHash
         self.frames = frames
         self.blockIDs = NodeTable.sanitizedBlockIDs(blockIDs, nodeCount: nodes.count)
-        self.blockLifecycles = NodeTable.sanitizedBlockLifecycles(blockLifecycles, nodeCount: nodes.count)
         self.actionIDs = NodeTable.sanitizedActionIDs(actionIDs, nodeCount: nodes.count)
         (childRanges, childIndices) = NodeTable.buildChildIndex(parentIndices: parentIndices)
     }
@@ -590,11 +579,6 @@ public struct NodeTable: Sendable {
     public func blockID(at i: Int) -> BlockID? {
         guard i >= 0, i < blockIDs.count else { return nil }
         return blockIDs[i]
-    }
-
-    public func blockLifecycle(at i: Int) -> BlockLifecycle {
-        guard i >= 0, i < blockLifecycles.count else { return .positional }
-        return blockLifecycles[i]
     }
 
     public func actionID(at i: Int) -> ActionID? {
@@ -639,15 +623,6 @@ public struct NodeTable: Sendable {
             for index in proposed.indices where proposed[index].map(duplicateSet.contains) == true {
                 proposed[index] = nil
             }
-        }
-        return proposed
-    }
-
-    private static func sanitizedBlockLifecycles(
-        _ proposed: [BlockLifecycle]?, nodeCount: Int
-    ) -> [BlockLifecycle] {
-        guard let proposed, proposed.count == nodeCount else {
-            return [BlockLifecycle](repeating: .positional, count: nodeCount)
         }
         return proposed
     }

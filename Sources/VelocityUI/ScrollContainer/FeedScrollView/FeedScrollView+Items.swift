@@ -268,7 +268,7 @@ extension FeedScrollView {
     /// eligibility for. No visible cell changed: nothing more to do. A visible layout-changed
     /// cell needs fresh geometry, so fall back to a full invalidate. Also re-enrolls every kept
     /// index into `_pendingFragmentIndices` so `refineKnownFrames` refreshes its content once
-    /// WorkingRange recommits — without this, a same-id survivor freezes on stale content until
+    /// WorkingRange recommits — without this, a same-id survivor keeps stale content until
     /// it re-mounts.
     private func resolveDeferredInvalidation(
         changeSet: ChangeSet, plan: DiffPlan, keptCells: [Int: RenderCell]

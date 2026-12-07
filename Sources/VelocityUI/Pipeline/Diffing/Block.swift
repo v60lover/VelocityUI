@@ -102,16 +102,6 @@ func canonicalBlockKey<ID: Hashable & Sendable>(itemID: ID, blockID: BlockID?, l
 
 // MARK: - Block
 
-/// Whether a block is still growing (`.hot`) or done (`.sealed`).
-/// `.positional` is the legacy fallback: only the last block counts as hot.
-/// Producers with a stable `BlockID` should use `.sealed`/`.hot` directly, so
-/// reordering blocks doesn't change which one is treated as hot.
-public enum BlockLifecycle: Sendable, Equatable {
-    case sealed
-    case hot
-    case positional
-}
-
 /// Layout input a block contributes before its final frame is resolved.
 public enum BlockGeometryPolicy: Sendable {
     case measured
@@ -246,7 +236,6 @@ public struct BlockContentDelivery<Value: Sendable>: Sendable {
 /// Data-only description consumed by the generic block pipeline.
 public struct BlockRenderContract: Sendable {
     public let key: BlockKey
-    public let lifecycle: BlockLifecycle
     public let geometry: BlockGeometryPolicy
     public let presentation: BlockPresentationPolicy
     public let geometryHash: Int
@@ -255,7 +244,6 @@ public struct BlockRenderContract: Sendable {
 
     public init(
         key: BlockKey,
-        lifecycle: BlockLifecycle,
         geometry: BlockGeometryPolicy,
         presentation: BlockPresentationPolicy,
         geometryHash: Int,
@@ -263,7 +251,6 @@ public struct BlockRenderContract: Sendable {
         contentRequest: BlockContentRequest? = nil
     ) {
         self.key = key
-        self.lifecycle = lifecycle
         self.geometry = geometry
         self.presentation = presentation
         self.geometryHash = geometryHash
@@ -278,9 +265,8 @@ public struct Block: Sendable {
     public let blockID: BlockID?
     public let fragment: Fragment
     public let layout: ResolvedLayout
-    public let lifecycle: BlockLifecycle
 
-    /// Cheap fingerprint used by `diff(previous:new:)` to detect content changes.
+    /// Cheap content fingerprint.
     /// `.geometry` blocks have no content to hash, so they always fingerprint the same —
     /// only their frame can change, which is a layout concern, not a content one.
     public let contentHash: Int
@@ -290,14 +276,12 @@ public struct Block: Sendable {
     public init(
         key: BlockKey,
         fragment: Fragment,
-        layout: ResolvedLayout,
-        lifecycle: BlockLifecycle = .positional
+        layout: ResolvedLayout
     ) {
         self.key = key
         self.blockID = fragment.blockID
         self.fragment = fragment
         self.layout = layout
-        self.lifecycle = lifecycle
         switch fragment.content {
         case .text(let descriptor):
             self.contentHash = Block.combineHash(descriptor.layoutHash, descriptor.appearanceHash)
@@ -312,7 +296,6 @@ public struct Block: Sendable {
         }
         self.contract = BlockRenderContract(
             key: key,
-            lifecycle: lifecycle,
             geometry: .measured,
             presentation: Block.presentation(for: fragment.content),
             geometryHash: contentHash,
@@ -325,7 +308,6 @@ public struct Block: Sendable {
         self.blockID = contract.key.blockID
         self.fragment = Fragment(id: id, blockID: contract.key.blockID, content: contract.presentation.fragmentContent, frame: frame)
         self.layout = ResolvedLayout(totalFrame: frame)
-        self.lifecycle = contract.lifecycle
         self.contentHash = Block.combineHash(contract.geometryHash, contract.appearanceHash)
         self.contract = contract
     }

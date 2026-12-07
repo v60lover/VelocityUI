@@ -398,8 +398,7 @@ public struct IncrementalMarkdownParser: Sendable, Equatable {
 
     public init() {}
 
-    /// Sealed-block count — the frontier `F` passed to `diff(previous:new:frontier:)`.
-    /// Monotonically non-decreasing: `sealedBlocks` is only ever appended to.
+    /// Sealed-block count. Monotonically non-decreasing: `sealedBlocks` is only ever appended to.
     public var frontier: Int { sealedBlocks.count }
 
     /// Appends `text` to the accumulated stream, resuming the hot-region scan instead of
@@ -705,58 +704,38 @@ public struct IncrementalMarkdownParser: Sendable, Equatable {
         hotScan.pendingSealBlockCount = 0
     }
 
-    /// Builds the `[Block]` list a caller feeds into `diff(previous:new:frontier:)` —
-    /// `sealed + hot`, with `Block.key.index` matching each block's position in that combined
-    /// list (so `BlockKey`'s positional identity lines up with `frontier`).
+    /// All blocks, sealed then trailing, as `[Block]` with `Block.key.index` matching each block's
+    /// position in that combined list.
     public func blockList<ID: Hashable & Sendable>(
         itemID: ID, width: CGFloat, theme: MarkdownTheme = .default
     ) -> [Block] {
-        let hot = hotBlocksState
+        let combined = sealedBlocks + hotBlocksState
         var blocks: [Block] = []
-        blocks.reserveCapacity(sealedBlocks.count + hot.count)
-        let combined = sealedBlocks + hot
-        let lastIndex = combined.count - 1
+        blocks.reserveCapacity(combined.count)
         for (index, pair) in zip(combined, sealedBlockIDs + hotBlockIDs).enumerated() {
-            let lifecycle: BlockLifecycle = index < sealedBlocks.count ? .sealed : .hot
-            // Only the still-open trailing block can retroactively promote paragraph -> table
-            // (see parseTail's paragraph->table join). Any earlier single-line "|" paragraph
-            // was already finalized as a plain paragraph by something else arriving after it, so
-            // it is not ambiguous and must render its pipes literally.
-            let isPendingTableHeader = index == lastIndex && lifecycle == .hot && Self.isPendingTableCandidate(pair.0)
-            blocks.append(Self.makeBlock(pair.0, itemID: itemID, index: index, blockID: pair.1, width: width, lifecycle: lifecycle, theme: theme, isPendingTableHeader: isPendingTableHeader))
+            blocks.append(Self.makeBlock(pair.0, itemID: itemID, index: index, blockID: pair.1, width: width, theme: theme))
         }
         return blocks
-    }
-
-    /// True for a hot, one-line, unfinalized paragraph whose only line contains `|` — the window
-    /// where `parseTail` cannot yet tell whether the next line will be a table delimiter row
-    /// (-> promote to `.table`) or ordinary text (-> stays `.paragraph`, pipes literal).
-    /// Painting this line's raw pipes would flash `|a|b|` for one or more frames before the
-    /// table lays out; see VelocityUI-wmss.3.
-    static func isPendingTableCandidate(_ parsed: ParsedMDBlock) -> Bool {
-        guard case .paragraph = parsed.kind else { return false }
-        return parsed.text.contains("|") && !parsed.text.contains("\n")
     }
 
     // MARK: - Block construction
 
     private static func makeBlock<ID: Hashable & Sendable>(
         _ parsed: ParsedMDBlock, itemID: ID, index: Int, blockID: BlockID, width: CGFloat,
-        lifecycle: BlockLifecycle, theme: MarkdownTheme, isPendingTableHeader: Bool = false
+        theme: MarkdownTheme
     ) -> Block {
         let frame = CGRect(x: 0, y: 0, width: width, height: 0)
         let content: FragmentContent
         if case .image(let url) = parsed.kind {
             content = .image(imageDescriptor(url: url))
         } else {
-            content = .text(makeDescriptor(parsed, theme: theme, isPendingTableHeader: isPendingTableHeader))
+            content = .text(makeDescriptor(parsed, theme: theme))
         }
         let fragment = Fragment(id: index, blockID: blockID, content: content, frame: frame)
         return Block(
             key: BlockKey(itemID: itemID, blockID: blockID),
             fragment: fragment,
-            layout: ResolvedLayout(totalFrame: frame),
-            lifecycle: lifecycle
+            layout: ResolvedLayout(totalFrame: frame)
         )
     }
 
@@ -802,14 +781,7 @@ public struct IncrementalMarkdownParser: Sendable, Equatable {
         var runs: [TextRun] = []
     }
 
-    /// `isPendingTableHeader` is true only for the still-open trailing paragraph whose single
-    /// line contains `|` with no `\n` yet — see `isPendingTableCandidate`. Rendered as empty
-    /// text rather than the raw pipe source, so a header row never flashes literal `|`
-    /// characters before the delimiter row confirms (or denies) the table.
-    static func style(_ parsed: ParsedMDBlock, theme: MarkdownTheme = .default, isPendingTableHeader: Bool = false) -> StyledText {
-        if isPendingTableHeader {
-            return StyledText(content: "", font: theme.body, runs: [])
-        }
+    static func style(_ parsed: ParsedMDBlock, theme: MarkdownTheme = .default) -> StyledText {
         let font: VFontDescriptor
         var content = parsed.text
         var prefix = ""
@@ -990,13 +962,13 @@ public struct IncrementalMarkdownParser: Sendable, Equatable {
         )
     }
 
-    private static func makeDescriptor(_ parsed: ParsedMDBlock, theme: MarkdownTheme, isPendingTableHeader: Bool = false) -> TextDescriptor {
-        let styled = style(parsed, theme: theme, isPendingTableHeader: isPendingTableHeader)
+    private static func makeDescriptor(_ parsed: ParsedMDBlock, theme: MarkdownTheme) -> TextDescriptor {
+        let styled = style(parsed, theme: theme)
 
         // `styled.runs` must fold into the hash: two blocks with identical rendered content but
         // different inline styling (e.g. plain "bold" vs "**bold**", both rendering to the
         // content "bold") would otherwise collide onto the same layoutHash/appearanceHash and
-        // serve a stale cached raster from HotBlockRasterizerStore/BlockDiff.
+        // serve a stale cached raster.
         var hasher = Hasher()
         hasher.combine(parsed.kind)
         hasher.combine(styled.content)

@@ -52,8 +52,6 @@ extension IncrementalMarkdownParser {
         }
     }
 
-    /// Every block is final in a one-shot document: sealed lifecycle, no pending-table-header
-    /// placeholder.
     func documentNodes(theme: MarkdownTheme) -> [any RenderNode] {
         renderableBlocks.map { Self.renderNode(for: $0, theme: theme) }
     }
@@ -71,19 +69,19 @@ extension IncrementalMarkdownParser {
         if case .codeFence(let language) = parsed.kind {
             return CodeBlockNode(
                 language: language, rawCode: styled.content, font: theme.code,
-                blockID: block.blockID, blockLifecycle: .sealed
+                blockID: block.blockID
             )
         }
         if case .table(let alignments) = parsed.kind {
             return MarkdownTableNode(
                 tableRows: parsed.tableRows, alignments: alignments, font: theme.body,
-                blockID: block.blockID, blockLifecycle: .sealed
+                blockID: block.blockID
             )
         }
         if case .mathBlock = parsed.kind {
             return MathBlockNode(
                 rawTeX: styled.content, font: theme.body,
-                blockID: block.blockID, blockLifecycle: .sealed
+                blockID: block.blockID
             )
         }
         let decoration = IncrementalMarkdownParser.textDecoration(for: parsed.kind)
@@ -91,7 +89,7 @@ extension IncrementalMarkdownParser {
             styled.content, font: styled.font, color: decoration.color, runs: styled.runs,
             leadingBarColor: decoration.barColor, leadingBarWidth: decoration.barWidth, leadingBarGap: decoration.barGap,
             ruleColor: decoration.ruleColor,
-            blockID: block.blockID, blockLifecycle: .sealed
+            blockID: block.blockID
         )
     }
 }

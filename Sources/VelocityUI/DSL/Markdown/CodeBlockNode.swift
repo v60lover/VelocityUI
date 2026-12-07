@@ -31,7 +31,6 @@ public struct CodeBlockNode: RenderNode {
     /// to the system font, which code should never share.
     public let font: VFontDescriptor
     public let blockID: BlockID?
-    public let blockLifecycle: BlockLifecycle
     /// Corner radius for the container background, pre-rounded via `CGContext` clip at
     /// rasterization time — never `CALayer.cornerRadius`/`masksToBounds`.
     public let cornerRadius: CGFloat
@@ -44,8 +43,7 @@ public struct CodeBlockNode: RenderNode {
         font: VFontDescriptor = CodeBlockNode.defaultFont,
         cornerRadius: CGFloat = 12,
         backgroundColor: VColorDescriptor = .codeBlockBackground,
-        blockID: BlockID? = nil,
-        blockLifecycle: BlockLifecycle = .positional
+        blockID: BlockID? = nil
     ) {
         self.language = language
         self.rawCode = rawCode
@@ -53,7 +51,6 @@ public struct CodeBlockNode: RenderNode {
         self.cornerRadius = cornerRadius
         self.backgroundColor = backgroundColor
         self.blockID = blockID
-        self.blockLifecycle = blockLifecycle
     }
 
     /// Menlo ships on every iOS device and is always resolvable, unlike a downloaded
@@ -92,7 +89,6 @@ public struct CodeBlockNode: RenderNode {
             headerFont: Self.headerFont,
             chrome: chrome,
             blockID: blockID,
-            lifecycle: blockLifecycle,
             layoutHash: layoutHash,
             appearanceHash: appearanceHash
         )

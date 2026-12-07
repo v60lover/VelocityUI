@@ -27,13 +27,12 @@ final class MarkdownDocumentTests: XCTestCase {
         XCTAssertTrue(MarkdownDocument(markdown: "").renderNodes.isEmpty)
     }
 
-    func testRenderNodes_EveryBlockIsFinal() {
+    func testRenderNodes_MapsBlocksToTextAndCodeNodes() {
         let doc = MarkdownDocument(markdown: "# Title\n\nParagraph\n\n```swift\nlet x = 1\n```\n\ntrailing")
 
         for node in doc.renderNodes {
             switch node {
-            case let n as TextNode: XCTAssertEqual(n.blockLifecycle, .sealed)
-            case let n as CodeBlockNode: XCTAssertEqual(n.blockLifecycle, .sealed)
+            case is TextNode, is CodeBlockNode: break
             default: XCTFail("unexpected node \(type(of: node))")
             }
         }

@@ -5,7 +5,7 @@ import XCTest
 
 /// Covers VelocityUI-k8qe: the incremental parser's sealed/hot two-tier emission, the three
 /// named hazards from the spike (INCREMENTAL_PARSER_STABILITY_SPIKE.md), F-monotonicity, sealed-
-/// index stability, and the generalized `diff(previous:new:frontier:)` split. Pure — no UIKit,
+/// index stability, and the sealed-prefix tripwire. Pure — no UIKit,
 /// runs on plain `swift test`.
 final class IncrementalMarkdownParserTests: XCTestCase {
 
@@ -111,25 +111,10 @@ final class IncrementalMarkdownParserTests: XCTestCase {
             "content streamed in after the table must never restyle or mutate its already-sealed rows")
     }
 
-    // MARK: - VelocityUI-wmss.3: suppress raw pipe flash before the delimiter row resolves
+    // MARK: - Table header line resolution
 
-    /// Before the delimiter row arrives, the still-open header-candidate line must render as
-    /// empty text — never the literal "| a | b |" pipe source — so no frame paints raw pipes.
-    func testWmss3_HeaderLineBeforeDelimiter_RendersEmptyNotRawPipes() {
-        var parser = IncrementalMarkdownParser()
-
-        parser.append("| a | b |\n")
-        let blocks = parser.blockList(itemID: "msg", width: 300)
-        guard case .text(let descriptor) = blocks.last?.fragment.content else {
-            return XCTFail("expected a text fragment for the pending header line")
-        }
-        XCTAssertFalse(descriptor.content.contains("|"), "must never paint the raw pipe source while the row is still ambiguous")
-        XCTAssertEqual(descriptor.content, "", "pending header line renders as empty text until the delimiter resolves it")
-    }
-
-    /// Once the delimiter row arrives, suppression lifts and the joined table row renders its
-    /// real content again (not stuck permanently blank).
-    func testWmss3_HeaderLineThenDelimiter_SuppressionLiftsAndTableRenders() {
+    /// Once the delimiter row arrives, the joined table row renders its real content.
+    func testHeaderLineThenDelimiter_TableRenders() {
         var parser = IncrementalMarkdownParser()
 
         parser.append("| a | b |\n")
@@ -141,14 +126,13 @@ final class IncrementalMarkdownParserTests: XCTestCase {
         guard case .text(let descriptor) = blocks.last?.fragment.content else {
             return XCTFail("expected a text fragment for the joined table row")
         }
-        XCTAssertFalse(descriptor.content.isEmpty, "the joined table row must render its real cell content, not stay suppressed")
+        XCTAssertFalse(descriptor.content.isEmpty, "the joined table row must render its real cell content")
         XCTAssertTrue(descriptor.content.contains("a"), "the header cell text must actually paint")
     }
 
     /// A line with pipes that turns out NOT to be a table (a plain line follows instead of a
-    /// delimiter row) must still render as a normal paragraph with literal pipes — suppression
-    /// only withholds rendering while genuinely ambiguous, never permanently.
-    func testWmss3_PipeLineNotFollowedByDelimiter_RendersLiteralPipesAsPlainParagraph() {
+    /// delimiter row) must render as a normal paragraph with literal pipes.
+    func testPipeLineNotFollowedByDelimiter_RendersLiteralPipesAsPlainParagraph() {
         var parser = IncrementalMarkdownParser()
 
         parser.append("a | b | c\n")
@@ -297,24 +281,6 @@ final class IncrementalMarkdownParserTests: XCTestCase {
         guard case .listItem = parser.sealedBlocks[0].kind else { return XCTFail("block 0 must be a list item") }
         guard case .listItem = parser.sealedBlocks[1].kind else { return XCTFail("block 1 must be a list item") }
         guard case .paragraph = parser.sealedBlocks[2].kind else { return XCTFail("block 2 must be the new paragraph") }
-    }
-
-    // MARK: - diff(previous:new:frontier:) driven directly off the parser's output
-
-    func testParserOutput_FeedsDiffCorrectly_UnchangedSealedVolatile() {
-        var parser = IncrementalMarkdownParser()
-        parser.append("Sealed paragraph.\n\n")
-        let firstBlocks = parser.blockList(itemID: "msg", width: 300)
-        XCTAssertEqual(firstBlocks.count, 1)
-
-        parser.append("Second, still hot")
-        let secondBlocks = parser.blockList(itemID: "msg", width: 300)
-        XCTAssertEqual(secondBlocks.count, 2)
-
-        let d = diff(previous: firstBlocks, new: secondBlocks, frontier: parser.frontier)
-        XCTAssertEqual(d.unchanged, [0], "the sealed paragraph must be reported unchanged")
-        XCTAssertEqual(d.sealedChanged, [])
-        XCTAssertEqual(d.volatile, 1..<2, "the still-open second block must be volatile")
     }
 
     func testParserOutput_DebugSealedPrefixTripwire() {

@@ -58,7 +58,7 @@ extension TextNode {
             kerning: kerning, lineSpacing: lineSpacing, runs: runs,
             leadingBarColor: leadingBarColor, leadingBarWidth: leadingBarWidth, leadingBarGap: leadingBarGap,
             ruleColor: ruleColor, alignment: alignment, maxWidthFraction: maxWidthFraction,
-            blockID: blockID, blockLifecycle: blockLifecycle, codeBlockRole: codeBlockRole,
+            blockID: blockID, codeBlockRole: codeBlockRole,
             backgroundChrome: backgroundChrome
         )
     }

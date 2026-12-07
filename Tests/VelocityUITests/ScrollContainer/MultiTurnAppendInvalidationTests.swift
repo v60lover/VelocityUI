@@ -228,6 +228,56 @@ final class MultiTurnAppendInvalidationTests: XCTestCase {
         await drainFeedWork(feed)
     }
 
+    func testSameIDContentChangeKeepsOldBitmapsUntilNewRasterLands() async {
+        let feed = makeFeed()
+        var markdown = "Original document content"
+        feed.cellBuilder = { _ in MarkdownDocument(markdown: markdown).node() }
+        feed.items = [Message(id: 1, text: "document", accent: false)]
+        await waitForItems(feed)
+        let rasterDeadline = ContinuousClock.now.advanced(by: .seconds(10))
+        while feed._debugPaintedBitmaps(at: 0).isEmpty, ContinuousClock.now < rasterDeadline {
+            feed.layoutSubviews()
+            await feed.pipeline.waitForCurrentPrefetch()
+            await Task.yield()
+        }
+        let oldBitmaps = feed._debugPaintedBitmaps(at: 0)
+        XCTAssertFalse(oldBitmaps.isEmpty, "Precondition: the original raster must be painted")
+        let cellBefore = feed._cellLayer(at: 0)
+
+        markdown = "Replacement document content"
+        feed.items = [Message(id: 1, text: "document", accent: false, revision: 1)]
+
+        // Every observation until the new text commits must still show painted pixels.
+        var blankObservations = 0
+        var sawNewContent = false
+        let deadline = ContinuousClock.now.advanced(by: .seconds(10))
+        while ContinuousClock.now < deadline {
+            feed.layoutSubviews()
+            if feed._debugPaintedBitmaps(at: 0).isEmpty { blankObservations += 1 }
+            if text(at: 0, in: feed).contains("Replacement document content") { sawNewContent = true; break }
+            await feed.pipeline.waitForCurrentPrefetch()
+            await Task.yield()
+        }
+        XCTAssertTrue(sawNewContent, "The replacement content must commit")
+        XCTAssertEqual(blankObservations, 0,
+            "A same-ID content change must keep the old bitmaps painted until the new raster lands")
+        XCTAssertTrue(cellBefore === feed._cellLayer(at: 0), "The cell must be reconfigured in place")
+
+        let landDeadline = ContinuousClock.now.advanced(by: .seconds(10))
+        while ContinuousClock.now < landDeadline {
+            feed.layoutSubviews()
+            await feed.pipeline.waitForCurrentPrefetch()
+            let now = feed._debugPaintedBitmaps(at: 0)
+            if !now.isEmpty, now.values.allSatisfy({ new in !oldBitmaps.values.contains { $0 === new } }) { break }
+            await Task.yield()
+        }
+        let landed = feed._debugPaintedBitmaps(at: 0)
+        XCTAssertFalse(landed.isEmpty, "The new raster must be painted")
+        XCTAssertTrue(landed.values.allSatisfy { new in !oldBitmaps.values.contains { $0 === new } },
+            "The painted bitmaps must be the new raster, not the old one")
+        await drainFeedWork(feed)
+    }
+
     func testMarkdownDocumentSpacingChangeRebuildsBlockGeometry() async throws {
         let feed = makeFeed()
         let markdown = "First paragraph\n\nSecond paragraph\n\nThird paragraph"

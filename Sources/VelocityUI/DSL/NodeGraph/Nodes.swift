@@ -231,8 +231,6 @@ public struct TextNode: RenderNode {
     public let content: String
     /// Stable block identity used by parser-created text nodes; excluded from render hashes.
     public let blockID: BlockID?
-    /// Residency supplied by a block producer; excluded from render hashes.
-    public let blockLifecycle: BlockLifecycle
     public let font: VFontDescriptor
     public let color: VColorDescriptor
     public let lineLimit: Int?
@@ -288,8 +286,7 @@ public struct TextNode: RenderNode {
         ruleColor: VColorDescriptor? = nil,
         alignment: VHorizontalAlignment = .leading,
         maxWidthFraction: Double = 1.0,
-        blockID: BlockID? = nil,
-        blockLifecycle: BlockLifecycle = .positional
+        blockID: BlockID? = nil
     ) {
         self.init(
             content, font: font, color: color, lineLimit: lineLimit, lineBreakMode: lineBreakMode,
@@ -297,7 +294,7 @@ public struct TextNode: RenderNode {
             kerning: kerning, lineSpacing: lineSpacing, runs: runs,
             leadingBarColor: leadingBarColor, leadingBarWidth: leadingBarWidth, leadingBarGap: leadingBarGap,
             ruleColor: ruleColor, alignment: alignment, maxWidthFraction: maxWidthFraction,
-            blockID: blockID, blockLifecycle: blockLifecycle, codeBlockRole: nil
+            blockID: blockID, codeBlockRole: nil
         )
     }
 
@@ -319,13 +316,11 @@ public struct TextNode: RenderNode {
         alignment: VHorizontalAlignment = .leading,
         maxWidthFraction: Double = 1.0,
         blockID: BlockID? = nil,
-        blockLifecycle: BlockLifecycle = .positional,
         codeBlockRole: CodeBlockRole?,
         backgroundChrome: TextBackgroundChrome? = nil
     ) {
         self.content = content
         self.blockID = blockID
-        self.blockLifecycle = blockLifecycle
         self.font = font
         self.color = color
         self.lineLimit = lineLimit
@@ -400,7 +395,7 @@ public struct TextNode: RenderNode {
         TextNode(
             content, font: newFont, color: color, lineLimit: lineLimit, lineBreakMode: lineBreakMode,
             underlineStyle: underlineStyle, strikethroughStyle: strikethroughStyle,
-            kerning: kerning, lineSpacing: lineSpacing, runs: runs, blockID: blockID, blockLifecycle: blockLifecycle
+            kerning: kerning, lineSpacing: lineSpacing, runs: runs, blockID: blockID
         )
     }
 
@@ -408,7 +403,7 @@ public struct TextNode: RenderNode {
         TextNode(
             content, font: font, color: color, lineLimit: limit, lineBreakMode: lineBreakMode,
             underlineStyle: underlineStyle, strikethroughStyle: strikethroughStyle,
-            kerning: kerning, lineSpacing: lineSpacing, runs: runs, blockID: blockID, blockLifecycle: blockLifecycle
+            kerning: kerning, lineSpacing: lineSpacing, runs: runs, blockID: blockID
         )
     }
 
@@ -416,7 +411,7 @@ public struct TextNode: RenderNode {
         TextNode(
             content, font: font, color: color, lineLimit: lineLimit, lineBreakMode: lineBreakMode,
             underlineStyle: style, strikethroughStyle: strikethroughStyle,
-            kerning: kerning, lineSpacing: lineSpacing, runs: runs, blockID: blockID, blockLifecycle: blockLifecycle
+            kerning: kerning, lineSpacing: lineSpacing, runs: runs, blockID: blockID
         )
     }
 
@@ -424,7 +419,7 @@ public struct TextNode: RenderNode {
         TextNode(
             content, font: font, color: color, lineLimit: lineLimit, lineBreakMode: lineBreakMode,
             underlineStyle: underlineStyle, strikethroughStyle: style,
-            kerning: kerning, lineSpacing: lineSpacing, runs: runs, blockID: blockID, blockLifecycle: blockLifecycle
+            kerning: kerning, lineSpacing: lineSpacing, runs: runs, blockID: blockID
         )
     }
 
@@ -432,7 +427,7 @@ public struct TextNode: RenderNode {
         TextNode(
             content, font: font, color: color, lineLimit: lineLimit, lineBreakMode: lineBreakMode,
             underlineStyle: underlineStyle, strikethroughStyle: strikethroughStyle,
-            kerning: value, lineSpacing: lineSpacing, runs: runs, blockID: blockID, blockLifecycle: blockLifecycle
+            kerning: value, lineSpacing: lineSpacing, runs: runs, blockID: blockID
         )
     }
 
@@ -440,7 +435,7 @@ public struct TextNode: RenderNode {
         TextNode(
             content, font: font, color: color, lineLimit: lineLimit, lineBreakMode: lineBreakMode,
             underlineStyle: underlineStyle, strikethroughStyle: strikethroughStyle,
-            kerning: kerning, lineSpacing: value, runs: runs, blockID: blockID, blockLifecycle: blockLifecycle
+            kerning: kerning, lineSpacing: value, runs: runs, blockID: blockID
         )
     }
 
@@ -455,7 +450,7 @@ public struct TextNode: RenderNode {
             kerning: kerning, lineSpacing: lineSpacing, runs: runs,
             leadingBarColor: leadingBarColor, leadingBarWidth: leadingBarWidth, leadingBarGap: leadingBarGap,
             ruleColor: ruleColor, alignment: alignment, maxWidthFraction: maxWidthFraction,
-            blockID: blockID, blockLifecycle: blockLifecycle, codeBlockRole: codeBlockRole,
+            blockID: blockID, codeBlockRole: codeBlockRole,
             backgroundChrome: TextBackgroundChrome(cornerRadius: cornerRadius, color: color, padding: padding)
         )
     }

@@ -18,7 +18,7 @@ struct StoredBitmapArtifact: @unchecked Sendable {
     let codeBodyIdentity: CodeBodyRasterIdentity?
 }
 
-/// LRU-bounded cache of frozen block bitmaps, keyed by `BlockKey`, so peak memory
+/// LRU-bounded cache of block bitmaps, keyed by `BlockKey`, so peak memory
 /// stays proportional to the visible window rather than chat length.
 ///
 /// A plain `Sendable` class, not an actor, so `bitmap(for:)` stays synchronous for
@@ -80,7 +80,7 @@ public final class FrozenBitmapStore: Sendable {
     }
 
     /// Sizes `byteBudget` from the real working-range footprint instead of the 16 MB
-    /// default, so a still-visible block never gets evicted and force a re-freeze.
+    /// default, so a still-visible block never gets evicted and forced to re-raster.
     /// `windowCount` is a raster-bearing ARTIFACT count, not a feed item count — one item
     /// (e.g. an assistant markdown message) can own many artifacts (paragraphs, a code block's
     /// header and body, tables, math), so callers must count artifacts, not items.

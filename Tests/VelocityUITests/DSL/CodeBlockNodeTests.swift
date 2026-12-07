@@ -78,17 +78,6 @@ final class CodeBlockNodeTests: XCTestCase {
         XCTAssertEqual(table.blockID(at: 0), BlockID("code-1"))
     }
 
-    @MainActor
-    func testFlatten_BlockLifecycle_PropagatesToBothLeaves() {
-        let node = CodeBlockNode(
-            language: "swift", rawCode: "let x = 1",
-            blockID: BlockID("code-1"), blockLifecycle: .hot
-        )
-        let table = flatten(node, itemID: "msg")
-
-        XCTAssertEqual(table.blockLifecycle(at: 0), .hot)
-    }
-
     // MARK: - Parser wiring: fence language flows into the code block
 
     @MainActor
