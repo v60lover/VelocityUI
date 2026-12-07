@@ -82,7 +82,7 @@ public final class FeedScrollView<Item: Identifiable & Sendable>: UIScrollView, 
     // MARK: - Items
 
     /// Does NOT diff/relayout synchronously on assignment. A burst of assignments within one
-    /// display frame (e.g. token-by-token streaming) coalesces to exactly one `itemsDidChange`
+    /// display frame coalesces to exactly one `itemsDidChange`
     /// call, drained at the top of the next `layoutSubviews()` — see `_pendingItemsDiffBase`.
     public var items: [Item] = [] {
         didSet {
@@ -113,9 +113,6 @@ public final class FeedScrollView<Item: Identifiable & Sendable>: UIScrollView, 
 
     /// NodeTables in display order. Parallel to `items`.
     var tables: [NodeTable] = []
-    var documentRevisions: [Item.ID: UInt64] = [:]
-    var documentTableIdentities: [Item.ID: (node: RetainedDocumentNode, layoutHash: Int, appearanceHash: Int)] = [:]
-    var documentChangeStarts: [Item.ID: Int] = [:]
     var forceTableRebuild = false
     /// Absolute frames in scroll-content coordinates. Parallel to `items`.
     var resolvedFrames: [CGRect] = []
@@ -327,7 +324,6 @@ public final class FeedScrollView<Item: Identifiable & Sendable>: UIScrollView, 
             imageActor: environment.imageActor,
             visibleBlockStore: environment.visibleBlockStore,
             frozenBitmapStore: environment.frozenBitmapStore,
-            hotBlockRasterizerStore: environment.hotBlockRasterizerStore,
             contentDeliveryObserver: environment.contentDeliveryObserver,
             rasterDiagnosticsObserver: environment.rasterDiagnosticsObserver
         )
@@ -400,9 +396,6 @@ public final class FeedScrollView<Item: Identifiable & Sendable>: UIScrollView, 
         // itemSignature's cached tables were flattened at the old category and don't encode it,
         // so clear the cache to force every item back through flatten() at the new category.
         tableCache.removeAll(keepingCapacity: true)
-        documentRevisions.removeAll(keepingCapacity: true)
-        documentTableIdentities.removeAll(keepingCapacity: true)
-        environment.streamingDeliveryCoordinator.resetRevisions()
         forceTableRebuild = true
         itemsDidChange(from: items)
     }

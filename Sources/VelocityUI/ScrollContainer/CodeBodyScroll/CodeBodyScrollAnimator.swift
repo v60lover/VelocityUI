@@ -213,7 +213,7 @@ final class CodeBodyScrollAnimator {
 
         case .decelerating(_, let velocity):
             // Read the offset back from the layer rather than trusting the value this enum case
-            // stored last tick: `applyLayout`/`applyCodeBodyTile` may have re-clamped
+            // stored last tick: `applyLayout` may have re-clamped
             // `clip.bounds.origin.x` in between ticks (a content/viewport width change mid-
             // momentum) via `reclampCodeBodyOffset`. Stepping from the stale stored value would
             // silently overwrite that clamp on this tick.

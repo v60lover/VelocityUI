@@ -5,7 +5,7 @@ import UIKit
 
 /// Owns cell recycling for `FeedScrollView`: dequeues a pooled `RenderCell` or allocates a new
 /// one, and returns cells to their kind's pool on recycle. `@MainActor`, no locking — touched
-/// only from the synchronous scroll path, same as `HotBlockRasterizerStore`/`VisibleBlockStore`.
+/// only from the synchronous scroll path, same as `VisibleBlockStore`.
 @MainActor
 final class CellPool {
     private let placeholderRenderer: any PlaceholderRenderer
@@ -20,7 +20,7 @@ final class CellPool {
     private(set) var dequeueHitCount = 0
 
     /// Counts `returnToPool(_:)` calls — a cell's shell handed back to `pools` rather than kept
-    /// bound in `visibleCells`. A same-id streaming update must NOT increment this (the
+    /// bound in `visibleCells`. A same-id content update must NOT increment this (the
     /// `.inPlace` branch keeps the shell); a different-id replacement or scroll eviction does.
     private(set) var returnToPoolCount = 0
 

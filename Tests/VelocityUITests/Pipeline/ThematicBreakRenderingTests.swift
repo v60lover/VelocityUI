@@ -47,9 +47,7 @@ final class ThematicBreakRenderingTests: XCTestCase {
     /// paint a few points wide (VelocityUI-i1xx.2's core acceptance criterion).
     @MainActor
     func testThematicBreak_MeasuredWidth_SpansFullProposedWidth() async {
-        var parser = IncrementalMarkdownParser()
-        parser.append("---\n\n")
-        let nodes = parser.renderNodes
+        let nodes = MarkdownDocument(markdown: "---\n\n").renderNodes
         guard let textNode = nodes.first as? TextNode else {
             return XCTFail("expected a TextNode for the thematic break")
         }

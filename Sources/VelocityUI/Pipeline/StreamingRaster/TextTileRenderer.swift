@@ -11,9 +11,9 @@ struct PlacedLine {
     let maxY: CGFloat
 }
 
-/// Draws single tiles of a text block straight from a laid-out `NSTextLayoutManager`. Shared by
-/// `HotBlockRasterizer` (append) and `rasterizeTextTiles` (cold/repair), so a tile is the same
-/// pixels whichever path drew it.
+/// Draws single tiles of a text block straight from a laid-out `NSTextLayoutManager`. Used by
+/// `rasterizeTextTiles` for both the cold and the repair path, so a tile is the same pixels
+/// whichever path drew it.
 enum TextTileRenderer {
     /// Every line whose bottom reaches below `top` (and whose top is above `bottom`, when given),
     /// found without walking from the document start: hit-test the layout fragment at `top`,

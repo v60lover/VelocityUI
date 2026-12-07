@@ -8,8 +8,7 @@ import XCTest
 /// small literal like `4` or `7` decodes to a near-zero subnormal double, not the weight it
 /// looks like — `IncrementalMarkdownParser.style()` did exactly that until this fix, so every
 /// markdown block (including headings) silently rendered at `.regular` weight. Split from the
-/// UIKit-dependent decode assertions (below, `#if canImport(UIKit)`, device-only per
-/// `HotBlockMeasurerTests.swift`'s precedent) so the math itself is still checked under plain
+/// UIKit-dependent decode assertions (below, `#if canImport(UIKit)`, device-only) so the math itself is still checked under plain
 /// `swift test`.
 final class VFontDescriptorWeightTests: XCTestCase {
 

@@ -54,7 +54,7 @@ public final class RenderCell {
     /// the legacy node-index identity.
     var sublayers: [LayerIdentity: CALayer] = [:]
     private var codeTailSublayers: [LayerIdentity: CALayer] = [:]
-    /// One stacked CALayer per frozen/hot chunk in a code body's current `CodeBodyLayerContent` --
+    /// One stacked CALayer per chunk in a code body's current `CodeBodyLayerContent` --
     /// see `RenderCell+CodeChunks.swift`. Mounted whenever any part of the code card is resident
     /// (no sub-block viewport residency yet).
     var codeChunkSublayers: [LayerIdentity: [CALayer]] = [:]
@@ -77,14 +77,6 @@ public final class RenderCell {
     /// Object identities are enough to detect a new immutable raster without retaining it twice.
     private var appliedRasterIdentityByFragmentID: [Int: ObjectIdentifier] = [:]
     var layerIdentityByFragmentID: [Int: LayerIdentity] = [:]
-    /// Streaming-text reveal mask per hot block -- see `RenderCell+RevealMask.swift`. Removed
-    /// once a reveal finishes so a sealed block's sublayer goes back to unmasked (no permanent
-    /// offscreen-compositing cost on scroll).
-    var revealMaskLayers: [LayerIdentity: CAGradientLayer] = [:]
-    /// Bumped on every `applyRevealRegions` call for an identity so a stale animation-completion
-    /// closure (from a reveal a later token already superseded) can no-op instead of nil-ing out
-    /// a mask that a newer, still-running reveal owns.
-    var revealGeneration: [LayerIdentity: Int] = [:]
     private var codeBackgroundByIdentity: [LayerIdentity: CodeBlockBackgroundDescriptor] = [:]
     /// Ordered frame metadata survives while offscreen block layers are released.
     /// It lets the scroll path find the next resident span without recreating the full cell.
@@ -435,8 +427,8 @@ public final class RenderCell {
                     sub.contents = image
                     appliedRasterIdentityByFragmentID[fragment.id] = ObjectIdentifier(image)
                 } else if let tiles = codeBodyContent[fragment.id] {
-                    // A hot paragraph's tiles, stacked inside this fragment's own layer so its
-                    // reveal mask still covers them; unchanged tiles keep their layer untouched.
+                    // A tall paragraph's tiles, stacked inside this fragment's own layer;
+                    // unchanged tiles keep their layer untouched.
                     sub.contents = nil
                     appliedRasterIdentityByFragmentID.removeValue(forKey: fragment.id)
                     codeBodyContentByFragmentID[fragment.id] = tiles
@@ -459,7 +451,7 @@ public final class RenderCell {
                 // `.codeBody` fragment mounts into (Variant B) -- generalized to any scrollable
                 // content, not code-specific. A table has exactly one raster tile, so it reuses
                 // `codeTailSublayers[identity]` as that single content layer instead of the
-                // chunk-list machinery code bodies need for per-line streaming.
+                // chunk-list machinery code bodies need.
                 let clip: CALayer
                 if let existing = codeBodyClipLayer[identity] {
                     clip = existing
@@ -621,7 +613,7 @@ public final class RenderCell {
     }
 
     /// Hides the full-cell gray gradient for an empty mount of a media-free item, so a brand-new
-    /// text message (e.g. a streaming chat reply) doesn't flash gray for the one async gap before
+    /// text message (e.g. a chat reply) doesn't flash gray for the one async gap before
     /// its first text raster lands. Only affects that empty window: the later real-content delivery
     /// drives placeholder/content opacity itself (see `applyLayout`), and a cross-item recycle
     /// re-raises the placeholder in `prepareForReuse`. Media items skip this — the gray box is their
@@ -864,37 +856,6 @@ public final class RenderCell {
         RenderCell._debugApplyContentCount += 1
 
         return transitionKind
-    }
-
-    /// Applies a late-arriving recolored composite for a still-hot code block's body tile.
-    /// Colorizing never changes a line's measured size (same font, same text, only color), so
-    /// Updates the sealed bitmap and positions the tail directly below it. No crossfade: recoloring
-    /// already-visible text doesn't need one.
-    ///
-    /// `itemID` must match `currentItemID`, mirroring `applyContent`'s cross-item privacy guard
-    /// against a stale callback racing a recycle.
-    @discardableResult
-    func applyCodeBodyTile(id: Int, content: CodeBodyLayerContent, for itemID: AnyHashable) -> Bool {
-        if let currentID = currentItemID, currentID != itemID {
-            RenderCell._privacyGuardFiredCount += 1
-            return false
-        }
-        guard let identity = layerIdentityByFragmentID[id], let clip = codeBodyClipLayer[identity],
-              let tail = codeTailSublayers[identity]
-        else { return false }
-
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        codeBodyContentByFragmentID[id] = content
-        // Chunk/tail layers live at LOCAL coordinates inside `clip` -- see the code-body branch
-        // of `applyLayout`. `clip.bounds.origin.x` (the horizontal scroll offset) is untouched.
-        reconcileChunkLayers(identity: identity, chunks: content.chunks, into: clip, origin: .zero)
-        tail.contents = content.tailImage
-        tail.frame = CGRect(origin: CGPoint(x: 0, y: content.sealedSize.height), size: content.tailSize)
-        codeBodyContentWidth[identity] = content.totalSize.width
-        reclampCodeBodyOffset(identity: identity, clip: clip, contentWidth: content.totalSize.width)
-        CATransaction.commit()
-        return true
     }
 
     // MARK: - Code Body Horizontal Scroll (hot path -- never awaits)

@@ -32,9 +32,8 @@ extension FeedScrollView {
         }.map { TappedActionHit(actionID: $0.value, rect: $0.rect) }
     }
 
-    /// Resolves a long-press to the deepest `.text` node under `contentPoint`. `.hot` blocks
-    /// count too (a finished answer's last block stays hot); a selection on one is dropped by
-    /// `revalidateTextSelection` as soon as its layout hash changes.
+    /// Resolves a long-press to the deepest `.text` node under `contentPoint`. A selection
+    /// is dropped by `revalidateTextSelection` as soon as its layout hash changes.
     func resolveTextNode(at contentPoint: CGPoint, in index: Int) -> TextNodeHit? {
         deepestNode(at: contentPoint, in: index) { (table, nodeIndex) -> (Int, TextDescriptor)? in
             guard case .text(let descriptor) = table.nodes[nodeIndex] else { return nil }

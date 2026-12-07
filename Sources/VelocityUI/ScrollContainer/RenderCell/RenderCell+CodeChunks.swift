@@ -6,12 +6,9 @@ import UIKit
 extension RenderCell {
     /// Reconciles `codeChunkSublayers[identity]` to exactly `chunks.count` layers, stacked
     /// top-to-bottom starting at `origin`, each sized to its own chunk's image (no stretch --
-    /// mirrors the sealed+tail sizing rule). Creates/prunes layers by count. A frozen chunk's
-    /// `CGImage` is never redrawn once pushed (see `HotCodeStreamStore.State.sealedChunks`), so its
-    /// layer is left untouched when neither its image identity nor its geometry changed -- only the
-    /// still-growing hot chunk (and any newly-frozen chunk) actually update on a given call. This
-    /// keeps the per-line-seal MainActor cost bounded by the chunks that changed, not by
-    /// `chunks.count`.
+    /// mirrors the tail sizing rule). Creates/prunes layers by count. A chunk's layer is left
+    /// untouched when neither its image identity nor its geometry changed, so the MainActor cost
+    /// is bounded by the chunks that changed, not by `chunks.count`.
     func reconcileChunkLayers(identity: LayerIdentity, chunks: [CodeBodyChunk], into container: CALayer, origin: CGPoint) {
         var layers = codeChunkSublayers[identity] ?? []
         while layers.count < chunks.count {

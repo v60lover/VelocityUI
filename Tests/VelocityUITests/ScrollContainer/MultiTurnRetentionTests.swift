@@ -6,7 +6,7 @@ import os
 
 /// Multi-turn retention witnesses and text geometry regression tests.
 @MainActor
-final class MultiTurnStreamingResearchTests: XCTestCase {
+final class MultiTurnRetentionTests: XCTestCase {
     private struct Message: Identifiable, Sendable {
         let id: Int
         let revision: Int
@@ -70,7 +70,6 @@ final class MultiTurnStreamingResearchTests: XCTestCase {
         let dispatcher = MediaDispatcher(
             imageActor: environment.imageActor, visibleBlockStore: environment.visibleBlockStore,
             frozenBitmapStore: environment.frozenBitmapStore,
-            hotBlockRasterizerStore: environment.hotBlockRasterizerStore,
             contentDeliveryObserver: nil, rasterDiagnosticsObserver: nil
         )
         let result = dispatcher.buildSyncMap(for: fragments, table: table, ordinals: table.leafOrdinals(), scale: 3)
@@ -85,25 +84,15 @@ final class MultiTurnStreamingResearchTests: XCTestCase {
             events.withLock { $0.append(event) }
         }
         let environment = RenderEnvironment(rasterDiagnosticsObserver: observer)
-        let first = StreamingMarkdownController()
-        let second = StreamingMarkdownController()
-        let third = StreamingMarkdownController()
+        let firstText = "First paragraph" + (1...35).map {
+            "\n\nParagraph \($0): " + String(repeating: "text without external images. ", count: 12)
+        }.joined()
+        let texts = [1: firstText, 2: "Second answer", 3: "Third answer"]
         let feed = FeedScrollView<Message>(environment: environment, frame: CGRect(x: 0, y: 0, width: 390, height: 844))
         feed.cellBuilder = { message in
-            switch message.id {
-            case 1: first.documentNode()
-            case 2: second.documentNode()
-            default: third.documentNode()
-            }
+            MarkdownDocument(markdown: texts[message.id] ?? "").node()
         }
-        first.append("First paragraph")
         feed.items = [Message(id: 1, revision: 0)]
-        await settle(feed)
-        for revision in 1...35 {
-            first.append("\n\nParagraph \(revision): " + String(repeating: "text without external images. ", count: 12))
-            feed.items = [Message(id: 1, revision: revision)]
-            feed.layoutSubviews()
-        }
         await settle(feed)
         await feed.pipeline.waitForCurrentPrefetch()
         let originalFrame = try XCTUnwrap(feed._debugResolvedFrame(at: 0))
@@ -112,15 +101,12 @@ final class MultiTurnStreamingResearchTests: XCTestCase {
         let previousKey = CacheKey(layoutHash: feed.tables[0].layoutHash, width: 390)
         events.withLock { $0.removeAll() }
 
-        second.append("Second answer")
-        feed.items = [Message(id: 1, revision: 35), Message(id: 2, revision: 0)]
+        feed.items = [Message(id: 1, revision: 0), Message(id: 2, revision: 0)]
         await settle(feed)
-        third.append("Third answer")
         feed.items.append(Message(id: 3, revision: 0))
         await settle(feed)
 
         let currentKey = CacheKey(layoutHash: feed.tables[0].layoutHash, width: 390)
-        let afterArtifacts = environment.layoutCache.cachedEntry(for: currentKey)?.artifacts.count ?? 0
         let appendEvents = events.withLock { $0 }
         let oldLayoutResolutions = appendEvents.compactMap { event -> Bool? in
             guard case .layoutResolved(index: 0, recomputed: let recomputed) = event else { return nil }
@@ -128,7 +114,7 @@ final class MultiTurnStreamingResearchTests: XCTestCase {
         }
         let oldRasterWork = appendEvents.contains { event in
             switch event {
-            case .rasterWork(let key, _, _, _, _), .measureCalls(let key, _, _), .rasterMiss(let key, _, _, _):
+            case .rasterMiss(let key, _, _, _):
                 return key.itemID == AnyHashable(1)
             default:
                 return false
@@ -143,10 +129,8 @@ final class MultiTurnStreamingResearchTests: XCTestCase {
             "An unchanged old answer must not be submitted for cold layout resolution")
         XCTAssertFalse(oldRasterWork,
             "Appending later answers must not cold-measure or rerasterize the old answer")
-        XCTAssertLessThan(afterArtifacts, 5,
-            "The old answer must not acquire a full set of cached raster artifacts")
         XCTAssertEqual(previousKey, currentKey)
-        print("MULTITURN_APPEND oldParagraphs=\(originalFragments.count) cachedArtifacts=\(afterArtifacts) oldLayoutEvents=\(oldLayoutResolutions.count) oldRasterWork=\(oldRasterWork)")
+        print("MULTITURN_APPEND oldParagraphs=\(originalFragments.count) oldLayoutEvents=\(oldLayoutResolutions.count) oldRasterWork=\(oldRasterWork)")
         await drainFeedWork(feed)
     }
 
@@ -251,35 +235,20 @@ final class MultiTurnStreamingResearchTests: XCTestCase {
 
     func testSecondAndThirdAnswersPreserveHeadingPixelsAndSelection() async throws {
         let environment = RenderEnvironment()
-        let first = StreamingMarkdownController()
-        let second = StreamingMarkdownController()
-        let third = StreamingMarkdownController()
+        let texts = [1: "## Title extended\n\nSome following text.", 2: "Second answer", 3: "Third answer"]
         let feed = FeedScrollView<Message>(environment: environment, frame: CGRect(x: 0, y: 0, width: 390, height: 844))
         feed.cellBuilder = { message in
-            switch message.id {
-            case 1: first.documentNode()
-            case 2: second.documentNode()
-            default: third.documentNode()
-            }
+            MarkdownDocument(markdown: texts[message.id] ?? "").node()
         }
-        first.append("## Title")
         feed.items = [Message(id: 1, revision: 0)]
-        await settle(feed)
-        first.append(" extended")
-        feed.items = [Message(id: 1, revision: 1)]
-        feed.layoutSubviews()
-        first.append("\n\nSome following text.")
-        feed.items = [Message(id: 1, revision: 2)]
         await settle(feed)
         let sealedHeading = try headingSelection(feed)
         try assertPaintedHeading(feed)
-        second.append("Second answer")
         feed.items.append(Message(id: 2, revision: 0))
         await settle(feed)
         let secondHeading = try headingSelection(feed)
         XCTAssertEqual(secondHeading, sealedHeading)
         try assertPaintedHeading(feed)
-        third.append("Third answer")
         feed.items.append(Message(id: 3, revision: 0))
         await settle(feed)
         try assertPaintedHeading(feed)

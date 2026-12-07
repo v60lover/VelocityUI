@@ -210,34 +210,29 @@ final class MultiTurnAppendInvalidationTests: XCTestCase {
         await drainFeedWork(feed)
     }
 
-    func testRetainedDocumentReplacementAtSameRevisionUsesNewControllerContent() async {
+    func testMarkdownDocumentContentChangeForSameItemIDShowsNewContent() async {
         let feed = makeFeed()
-        let original = StreamingMarkdownController()
-        original.append("Original controller content")
-        let replacement = StreamingMarkdownController()
-        replacement.append("Replacement controller content")
-        var activeController = original
-        feed.cellBuilder = { _ in activeController.documentNode() }
+        var markdown = "Original document content"
+        feed.cellBuilder = { _ in MarkdownDocument(markdown: markdown).node() }
         feed.items = [Message(id: 1, text: "document", accent: false)]
         await waitForItems(feed)
 
-        activeController = replacement
+        markdown = "Replacement document content"
         feed.items = [Message(id: 1, text: "document", accent: false, revision: 1)]
         feed.layoutSubviews()
         await waitForItems(feed)
 
-        XCTAssertTrue(text(at: 0, in: feed).contains("Replacement controller content"))
-        XCTAssertFalse(text(at: 0, in: feed).contains("Original controller content"),
-            "A new controller with the same internal revision must not reuse the previous document table")
+        XCTAssertTrue(text(at: 0, in: feed).contains("Replacement document content"))
+        XCTAssertFalse(text(at: 0, in: feed).contains("Original document content"),
+            "A same-ID content change must re-layout through the cold path, not reuse the old table")
         await drainFeedWork(feed)
     }
 
-    func testRetainedDocumentSpacingChangeAtSameRevisionRebuildsBlockGeometry() async throws {
+    func testMarkdownDocumentSpacingChangeRebuildsBlockGeometry() async throws {
         let feed = makeFeed()
-        let controller = StreamingMarkdownController()
-        controller.append("First retained paragraph\n\nSecond retained paragraph\n\nThird retained paragraph")
+        let markdown = "First paragraph\n\nSecond paragraph\n\nThird paragraph"
         var spacing: CGFloat = 8
-        feed.cellBuilder = { _ in controller.documentNode(spacing: spacing) }
+        feed.cellBuilder = { _ in MarkdownDocument(markdown: markdown).node(spacing: spacing) }
         feed.items = [Message(id: 1, text: "document", accent: false)]
         await waitForItems(feed)
         let originalFragments = feed._debugFragments(at: 0)
@@ -254,7 +249,7 @@ final class MultiTurnAppendInvalidationTests: XCTestCase {
         XCTAssertEqual(text(at: 0, in: feed), originalText)
         let rebuiltGap = rebuiltFragments[1].frame.minY - rebuiltFragments[0].frame.maxY
         XCTAssertGreaterThan(rebuiltGap, originalGap + 10,
-            "A spacing change with an unchanged document revision must rebuild retained block geometry")
+            "A spacing change must rebuild block geometry")
         await drainFeedWork(feed)
     }
 }

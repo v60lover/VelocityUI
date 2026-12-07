@@ -13,7 +13,7 @@ public struct CellEntry: Sendable {
     /// to the requesting item (cheap — see `RenderPipeline`'s hit branch) instead of re-running
     /// `rasterizeTextArtifacts`/`rasterizeTableArtifacts`/`rasterizeMathArtifacts` — those calls
     /// are a full re-raster every time, not a cache-backed lookup, so re-running them on every
-    /// hit is what starved the pipeline during streaming (VelocityUI-4uyk).
+    /// hit is what starved the pipeline on repeated content updates (VelocityUI-4uyk).
     let artifacts: [TextBitmapArtifact]
     /// Theme generation + display scale in effect when `artifacts` was rasterized, mirroring
     /// `CodeBodyRasterIdentity`. A hit under a different (later) identity means the pixels are

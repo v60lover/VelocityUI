@@ -93,10 +93,9 @@ final class CodeBlockNodeTests: XCTestCase {
 
     @MainActor
     func testParser_CodeFenceLanguage_FlowsIntoCodeBlockNode() {
-        var parser = IncrementalMarkdownParser()
-        parser.append("```swift\nlet x = 1\n```\n\n")
+        let nodes = MarkdownDocument(markdown: "```swift\nlet x = 1\n```\n\n").renderNodes
 
-        guard let codeNode = parser.renderNodes.first(where: { $0 is CodeBlockNode }) as? CodeBlockNode else {
+        guard let codeNode = nodes.first(where: { $0 is CodeBlockNode }) as? CodeBlockNode else {
             return XCTFail("a fenced block must render as a CodeBlockNode")
         }
         XCTAssertEqual(codeNode.language, "swift")
@@ -105,10 +104,9 @@ final class CodeBlockNodeTests: XCTestCase {
 
     @MainActor
     func testParser_CodeFenceWithNoLanguage_ProducesNilLanguage() {
-        var parser = IncrementalMarkdownParser()
-        parser.append("```\nplain\n```\n\n")
+        let nodes = MarkdownDocument(markdown: "```\nplain\n```\n\n").renderNodes
 
-        guard let codeNode = parser.renderNodes.first(where: { $0 is CodeBlockNode }) as? CodeBlockNode else {
+        guard let codeNode = nodes.first(where: { $0 is CodeBlockNode }) as? CodeBlockNode else {
             return XCTFail("a fenced block must render as a CodeBlockNode")
         }
         XCTAssertNil(codeNode.language)

@@ -2,6 +2,10 @@
 
 import CoreGraphics
 
+/// Signature of `TextMeasurementContext.measure(_:width:)`. Injected so the pure table solvers
+/// stay nonisolated and testable without linking UIKit.
+public typealias TextMeasure = (TextDescriptor, CGFloat) -> CGSize
+
 /// A column's intrinsic width bounds. `min` is the widest unbreakable token in the column —
 /// below it a word would clip. `max` is the column's widest cell laid out on one line.
 public struct ColumnIntrinsics: Equatable, Sendable {
@@ -88,8 +92,7 @@ public nonisolated func solveColumnWidths(
 /// `layoutTableCells`/`rasterizeTable` subtract the padding back and the guard keeps the last
 /// glyph on one line. `padding` must match theirs.
 ///
-/// `measure` is injected exactly like `TextMeasure` in FreezeState.swift, so this stays
-/// pure/nonisolated and UIKit-free — same sibling pattern as `freeze(_:)`.
+/// `measure` is injected (see `TextMeasure`), so this stays pure/nonisolated and UIKit-free.
 public nonisolated func measureColumnIntrinsics(
     cells: [[TextDescriptor]],
     measure: TextMeasure,

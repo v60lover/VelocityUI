@@ -92,8 +92,7 @@ public final class FrozenBitmapStore: Sendable {
     public static let defaultPerBitmapCost: Int = 512 * 1024
 
     /// `windowCount` bitmaps at `perBitmapCost` bytes, times `headroom` slack — a
-    /// hot-tail re-freeze briefly holds two bitmaps for the same key, so the raw
-    /// footprint alone isn't safe. `windowCount` is a raster-bearing artifact count (see
+    /// re-raster briefly holds two bitmaps for the same key, so the raw footprint alone isn't safe. `windowCount` is a raster-bearing artifact count (see
     /// `init(windowCount:)`), not a feed item count.
     public static func budget(forWindowCount windowCount: Int, perBitmapCost: Int = defaultPerBitmapCost, headroom: Double = 1.5) -> Int {
         guard windowCount > 0, perBitmapCost > 0, headroom > 0 else { return 0 }

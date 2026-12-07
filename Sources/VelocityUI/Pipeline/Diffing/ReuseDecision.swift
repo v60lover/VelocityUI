@@ -1,8 +1,8 @@
 // ReuseDecision.swift
 
 /// Whether a slot receiving `newID` should reconfigure in place or pull from the reuse pool.
-/// `.inPlace` only fires when the same item id streams an update into an already-bound slot
-/// (e.g. a chat message growing token-by-token) — a plain scroll feed never produces it.
+/// `.inPlace` only fires when the same item id delivers updated content into an already-bound slot
+/// (e.g. an edited message) — a plain scroll feed never produces it.
 public enum ReuseDecision: Sendable, Equatable {
     case inPlace
     case pool

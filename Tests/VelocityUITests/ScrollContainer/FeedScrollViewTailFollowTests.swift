@@ -5,8 +5,7 @@ import XCTest
 @testable import VelocityUI
 
 /// Covers VelocityUI-8otc.4: `TailFollowMode.llmChat` — the reserved-height tail spacer and
-/// scroll-to-bottom follow for a top-down LLM-chat transcript. Reuses the `ChatItem`/
-/// `makeChatFeed`/`waitForWorkingRangeCommit` fixture shape from `FeedScrollViewGrowHotBlockTests`.
+/// scroll-to-bottom follow for a top-down LLM-chat transcript.
 @MainActor
 final class FeedScrollViewTailFollowTests: XCTestCase {
 
@@ -26,9 +25,7 @@ final class FeedScrollViewTailFollowTests: XCTestCase {
             gifActor: GIFActor(),
             videoController: VideoController(videoPreparation: videoPrep),
             videoPreparation: videoPrep,
-            frozenBitmapStore: FrozenBitmapStore(),
-            hotBlockRasterizerStore: HotBlockRasterizerStore(),
-            hotCodeStreamStore: HotCodeStreamStore(), hotTableRasterizerStore: HotTableRasterizerStore(), streamingDeliveryCoordinator: StreamingDeliveryCoordinator()
+            frozenBitmapStore: FrozenBitmapStore()
         )
     }
 

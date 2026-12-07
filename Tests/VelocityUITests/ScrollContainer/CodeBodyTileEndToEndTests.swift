@@ -11,17 +11,15 @@ import UIKit
 final class CodeBodyTileEndToEndTests: XCTestCase {
     private struct Message: Identifiable, Sendable {
         let id: Int
-        var parser: IncrementalMarkdownParser
+        var text: String
     }
 
     private func makeFeed() -> (FeedScrollView<Message>, RenderEnvironment) {
         let environment = RenderEnvironment()
         let feed = FeedScrollView<Message>(environment: environment, frame: CGRect(x: 0, y: 0, width: 390, height: 800))
-        feed.cellBuilder = { message in VStackNode(alignment: .leading, spacing: 4) { message.parser.renderNodes } }
-        var parser = IncrementalMarkdownParser()
+        feed.cellBuilder = { message in MarkdownDocument(markdown: message.text).node(spacing: 4) }
         let fence = (0..<300).map { "let value\($0) = compute(\($0), \"token\($0)\") // long enough to scroll sideways \($0)\n" }.joined()
-        parser.append("Intro paragraph.\n\n```swift\n" + fence + "```\n\nOutro paragraph.\n\n")
-        feed.items = [Message(id: 0, parser: parser)]
+        feed.items = [Message(id: 0, text: "Intro paragraph.\n\n```swift\n" + fence + "```\n\nOutro paragraph.\n\n")]
         return (feed, environment)
     }
 

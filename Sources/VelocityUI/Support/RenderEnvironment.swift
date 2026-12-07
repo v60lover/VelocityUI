@@ -31,29 +31,6 @@ public final class RenderEnvironment: Sendable {
     /// has no hard eviction ceiling; `FrozenBitmapStore` owns only inactive, reusable entries.
     public let visibleBlockStore: VisibleBlockStore
 
-    /// Per-`BlockKey` lifecycle owner for the incremental hot-tail text rasterizer. `@MainActor final
-    /// class`, not `Sendable` — touched only from `FeedScrollView`'s synchronous MainActor scroll-path.
-    public let hotBlockRasterizerStore: HotBlockRasterizerStore
-
-    /// Per-`BlockKey` lifecycle owner for streaming a hot code block's body into per-line raster
-    /// tiles. `@MainActor final class`, not `Sendable` -- same touched-only-from-the-scroll-path
-    /// contract as `hotBlockRasterizerStore`, which it replaces for `.body` code descriptors.
-    public let hotCodeStreamStore: HotCodeStreamStore
-
-    /// Per-`BlockKey` scheduler for full-table renders while a streamed table is still growing.
-    /// It owns at most one active and one pending snapshot per key.
-    public let hotTableRasterizerStore: HotTableRasterizerStore
-
-    /// Per-feed owner of streaming document revisions and (once VelocityUI-ln1g.5's dependent
-    /// beads land) measurement/raster scheduling currently inline in `FeedScrollView`.
-    public let streamingDeliveryCoordinator: StreamingDeliveryCoordinator
-
-    /// Gates the trailing hot block between the O(appended) incremental path
-    /// (`hotBlockRasterizerStore.append`) and the O(block) fallback (a full `rasterizeText` pass
-    /// every append). `true` in every production call site — exists so BenchmarkHost can compare
-    /// ON-vs-OFF cost; not a runtime feature flag consumers are expected to toggle.
-    public let hotBlockRasterizeEnabled: Bool
-
     /// Produces a fragment's first-paint image before its real image has decoded. Defaults to
     /// `DefaultPlaceholderRenderer` (thumbnail/BlurHash) — inject a different `PlaceholderRenderer`
     /// for a custom first-paint strategy.
@@ -81,12 +58,6 @@ public final class RenderEnvironment: Sendable {
     /// production.
     public let codeBodyRetokenizeObserver: (@Sendable () -> Void)?
 
-    /// Fires on each parse call, sealed-line tile rasterization, and partial-line rasterization
-    /// `HotCodeStreamStore` performs while streaming a hot code block's body -- production-safe
-    /// counters distinguishing the three, mirroring `codeBodyRetokenizeObserver`. `nil` in
-    /// production.
-    public let codeStreamObserver: (@Sendable (CodeStreamEventKind) -> Void)?
-
     /// Optional feed-local observer for cache and layer diagnostics. Events carry raster identity
     /// and accounting only; node text is never inspected or emitted.
     public let rasterDiagnosticsObserver: RasterDiagnosticsObserver?
@@ -113,13 +84,6 @@ public final class RenderEnvironment: Sendable {
     /// Enforces two identity DI contracts at runtime: `imageActor.dimensionCache === dimensionCache`
     /// (separate instances break `classify()`'s hit contract) and
     /// `videoController.videoPreparation === videoPreparation` (must share one actor).
-    ///
-    /// `hotCodeStreamStore` is a required parameter with no default -- a deliberate, source-breaking
-    /// addition for any external caller of this designated init, matching the existing
-    /// `hotBlockRasterizerStore` convention: owned collaborators get no default here (see the
-    /// "default-arg footguns" rule) so `RenderEnvironment` stays the one place that wires them.
-    /// `HotCodeStreamStore()` has a default-arg convenience init of its own, so callers only need
-    /// to write `HotCodeStreamStore()` at the call site, not construct it by hand.
     public init(
         textPool: TextMeasurementPool,
         layoutCache: LayoutCache,
@@ -130,16 +94,10 @@ public final class RenderEnvironment: Sendable {
         videoPreparation: VideoPreparationActor,
         frozenBitmapStore: FrozenBitmapStore,
         visibleBlockStore: VisibleBlockStore = .init(),
-        hotBlockRasterizerStore: HotBlockRasterizerStore,
-        hotCodeStreamStore: HotCodeStreamStore,
-        hotTableRasterizerStore: HotTableRasterizerStore,
-        streamingDeliveryCoordinator: StreamingDeliveryCoordinator,
-        hotBlockRasterizeEnabled: Bool = true,
         placeholderRenderer: any PlaceholderRenderer = DefaultPlaceholderRenderer(),
         contentDeliveryObserver: (@Sendable (RenderCell.ContentTransitionKind) -> Void)? = nil,
         pipelineTaskSpawnObserver: (@Sendable () -> Void)? = nil,
         codeBodyRetokenizeObserver: (@Sendable () -> Void)? = nil,
-        codeStreamObserver: (@Sendable (CodeStreamEventKind) -> Void)? = nil,
         rasterDiagnosticsObserver: RasterDiagnosticsObserver? = nil,
         highlightRegistry: HighlightRegistry = .init(),
         formulaCache: FormulaCache = .init(),
@@ -162,16 +120,10 @@ public final class RenderEnvironment: Sendable {
         self.videoPreparation = videoPreparation
         self.frozenBitmapStore = frozenBitmapStore
         self.visibleBlockStore = visibleBlockStore
-        self.hotBlockRasterizerStore = hotBlockRasterizerStore
-        self.hotCodeStreamStore = hotCodeStreamStore
-        self.hotTableRasterizerStore = hotTableRasterizerStore
-        self.streamingDeliveryCoordinator = streamingDeliveryCoordinator
-        self.hotBlockRasterizeEnabled = hotBlockRasterizeEnabled
         self.placeholderRenderer = placeholderRenderer
         self.contentDeliveryObserver = contentDeliveryObserver
         self.pipelineTaskSpawnObserver = pipelineTaskSpawnObserver
         self.codeBodyRetokenizeObserver = codeBodyRetokenizeObserver
-        self.codeStreamObserver = codeStreamObserver
         self.rasterDiagnosticsObserver = rasterDiagnosticsObserver
         frozenBitmapStore.setRasterDiagnosticsObserver(rasterDiagnosticsObserver)
         self.highlightRegistry = highlightRegistry
@@ -185,8 +137,8 @@ public final class RenderEnvironment: Sendable {
     ///
     /// Auto-wires: `session` into both `DimensionCache` and `ImageActor` (shared HTTP/2 connection
     /// pool); the same `DimensionCache` into `imageActor`; the same `VideoPreparationActor` into both
-    /// `videoController` and `videoPreparation`; a fresh `FrozenBitmapStore`/`HotBlockRasterizerStore`
-    /// at default budget — pass either explicitly to share one across a caller-managed graph.
+    /// `videoController` and `videoPreparation`; a fresh `FrozenBitmapStore` at default budget —
+    /// pass one explicitly to share it across a caller-managed graph.
     @MainActor
     public convenience init(
         textPool: TextMeasurementPool = .init(),
@@ -197,16 +149,10 @@ public final class RenderEnvironment: Sendable {
         decodeScaleCeiling: CGFloat = 2.0,
         frozenBitmapStore: FrozenBitmapStore = .init(),
         visibleBlockStore: VisibleBlockStore = .init(),
-        hotBlockRasterizerStore: HotBlockRasterizerStore = .init(),
-        hotCodeStreamStore: HotCodeStreamStore = .init(),
-        hotTableRasterizerStore: HotTableRasterizerStore = .init(),
-        streamingDeliveryCoordinator: StreamingDeliveryCoordinator = .init(),
-        hotBlockRasterizeEnabled: Bool = true,
         placeholderRenderer: any PlaceholderRenderer = DefaultPlaceholderRenderer(),
         contentDeliveryObserver: (@Sendable (RenderCell.ContentTransitionKind) -> Void)? = nil,
         pipelineTaskSpawnObserver: (@Sendable () -> Void)? = nil,
         codeBodyRetokenizeObserver: (@Sendable () -> Void)? = nil,
-        codeStreamObserver: (@Sendable (CodeStreamEventKind) -> Void)? = nil,
         rasterDiagnosticsObserver: RasterDiagnosticsObserver? = nil,
         highlightRegistry: HighlightRegistry = .init(),
         formulaCache: FormulaCache = .init(),
@@ -227,16 +173,10 @@ public final class RenderEnvironment: Sendable {
             videoPreparation: videoPrep,
             frozenBitmapStore: frozenBitmapStore,
             visibleBlockStore: visibleBlockStore,
-            hotBlockRasterizerStore: hotBlockRasterizerStore,
-            hotCodeStreamStore: hotCodeStreamStore,
-            hotTableRasterizerStore: hotTableRasterizerStore,
-            streamingDeliveryCoordinator: streamingDeliveryCoordinator,
-            hotBlockRasterizeEnabled: hotBlockRasterizeEnabled,
             placeholderRenderer: placeholderRenderer,
             contentDeliveryObserver: contentDeliveryObserver,
             pipelineTaskSpawnObserver: pipelineTaskSpawnObserver,
             codeBodyRetokenizeObserver: codeBodyRetokenizeObserver,
-            codeStreamObserver: codeStreamObserver,
             rasterDiagnosticsObserver: rasterDiagnosticsObserver,
             highlightRegistry: highlightRegistry,
             formulaCache: formulaCache,

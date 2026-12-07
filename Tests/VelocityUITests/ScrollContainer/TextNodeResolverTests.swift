@@ -15,9 +15,7 @@ final class TextNodeResolverTests: XCTestCase {
             textPool: TextMeasurementPool(), layoutCache: LayoutCache(), dimensionCache: dc,
             imageActor: ImageActor(dimensionCache: dc), gifActor: GIFActor(),
             videoController: VideoController(videoPreparation: videoPrep),
-            videoPreparation: videoPrep, frozenBitmapStore: FrozenBitmapStore(),
-            hotBlockRasterizerStore: HotBlockRasterizerStore(),
-            hotCodeStreamStore: HotCodeStreamStore(), hotTableRasterizerStore: HotTableRasterizerStore(), streamingDeliveryCoordinator: StreamingDeliveryCoordinator()
+            videoPreparation: videoPrep, frozenBitmapStore: FrozenBitmapStore()
         )
         let feed = FeedScrollView<TestItem>(environment: env, frame: CGRect(x: 0, y: 0, width: 375, height: 812))
         feed.cellBuilder = { item in

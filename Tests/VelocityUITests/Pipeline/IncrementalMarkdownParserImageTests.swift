@@ -44,9 +44,7 @@ final class IncrementalMarkdownParserImageTests: XCTestCase {
 
     @MainActor
     func testImageBlock_RenderNodes_ProducesAsyncImageNodeWithMatchingURL() {
-        var parser = IncrementalMarkdownParser()
-        parser.append("![alt](https://example.com/y.png)\n\n")
-        let nodes = parser.renderNodes
+        let nodes = MarkdownDocument(markdown: "![alt](https://example.com/y.png)\n\n").renderNodes
 
         guard nodes.count > 0 else {
             return XCTFail("renderNodes must produce at least one node")

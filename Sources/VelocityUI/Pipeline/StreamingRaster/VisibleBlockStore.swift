@@ -6,7 +6,7 @@ import os
 ///
 /// Unlike `FrozenBitmapStore`, this store never applies LRU eviction: a visible bitmap may
 /// temporarily exceed `targetByteBudget` rather than being dropped and rasterized again on the
-/// next streaming token. Leaving blocks are demoted to the evictable frozen cache.
+/// next content update. Leaving blocks are demoted to the evictable frozen cache.
 public final class VisibleBlockStore: Sendable {
     struct Entry: @unchecked Sendable {
         let bitmap: CGImage

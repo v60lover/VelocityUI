@@ -47,8 +47,7 @@ extension FeedScrollView {
             codeIdentity: CodeBodyRasterIdentity(
                 themeGeneration: environment.highlightRegistry.themeSnapshot.generation,
                 scale: max(1, traitCollection.displayScale)
-            ),
-            isHotCode: { [hot = environment.hotCodeStreamStore] in hot.content(for: $0) != nil }
+            )
         )
         if result.missingRaster {
             _pendingRasterRepairIndices.insert(index)
@@ -158,20 +157,13 @@ extension FeedScrollView {
             guard case .text(let descriptor) = fragment.content else { continue }
             let key = canonicalBlockKey(boxedItemID: itemID, fragment: fragment, logicalOrdinal: ordinals[fragment.id] ?? fragment.id)
             guard case .body = descriptor.codeBlockRole else {
-                // A hot paragraph's live tiles -- `MediaDispatcher.buildSyncMap` skips this key.
-                if let tiles = environment.hotBlockRasterizerStore.content(for: key) {
-                    map[fragment.id] = tiles
-                } else if let grid = MediaDispatcher.tileGrid(for: fragment, scale: scale) {
+                if let grid = MediaDispatcher.tileGrid(for: fragment, scale: scale) {
                     let window = index.flatMap { resolvedFrames.indices.contains($0) ? tileViewport(for: resolvedFrames[$0]) : nil }
                     map[fragment.id] = mediaDispatcher.tiledContent(
                         key: key, grid: grid, canvasWidth: fragment.frame.width,
                         window: window.map { (fragment, $0) }
                     )
                 }
-                continue
-            }
-            if let content = environment.hotCodeStreamStore.content(for: key) {
-                map[fragment.id] = content
                 continue
             }
             if let grid = MediaDispatcher.tileGrid(for: fragment, scale: scale) {

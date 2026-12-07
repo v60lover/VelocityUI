@@ -19,7 +19,6 @@ final class TextRasterGeometryTests: XCTestCase {
         MediaDispatcher(
             imageActor: environment.imageActor, visibleBlockStore: environment.visibleBlockStore,
             frozenBitmapStore: environment.frozenBitmapStore,
-            hotBlockRasterizerStore: environment.hotBlockRasterizerStore,
             contentDeliveryObserver: nil, rasterDiagnosticsObserver: nil
         )
     }

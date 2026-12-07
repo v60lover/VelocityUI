@@ -52,8 +52,8 @@ extension FeedScrollView {
             _recycleBuffer.append(index)
         }
         // Leaving blocks transfer to the evictable cache instead of being discarded. The resident
-        // tier owns visible artifacts, so this avoids an LRU eviction/re-rasterize loop while a
-        // token stream keeps updating neighboring blocks.
+        // tier owns visible artifacts, so this avoids an LRU eviction/re-rasterize loop while
+        // neighboring items keep updating.
         if !_recycleBuffer.isEmpty {
             var leavingKeys: Set<BlockKey> = []
             for index in _recycleBuffer where index < tables.count && index < items.count {
@@ -61,24 +61,7 @@ extension FeedScrollView {
             }
             if !leavingKeys.isEmpty {
                 environment.visibleBlockStore.demote(leavingKeys, to: environment.frozenBitmapStore)
-                // Generic hot text owns an NSTextLayoutManager and can be discarded here. A code
-                // stream retains its split sealed/tail delivery until it seals or its item leaves,
-                // so a viewport re-entry cannot reconstruct a stretched single-layer bitmap.
-                environment.hotBlockRasterizerStore.evict(leavingKeys)
             }
-        }
-
-        // Bound stranded (off-window) HotCodeStreamStore entries: a block that streams, scrolls
-        // out before its fence seals, and is never removed must not strand its tiles + composites
-        // for the life of the RenderEnvironment (VelocityUI-whsy). Guarded by the entry count so
-        // the common single-hot-stream case pays nothing; only past the cap do we pay the same
-        // keepRange-iteration cost `rasterArtifactCount(in:)` already pays above.
-        if environment.hotCodeStreamStore.entries.count > environment.hotCodeStreamStore.strandedEntryCap {
-            var windowKeys: Set<BlockKey> = []
-            for index in keepRange where index < tables.count && index < items.count {
-                flatBlockKeys(for: tables[index], itemID: items[index].id, into: &windowKeys)
-            }
-            environment.hotCodeStreamStore.updateWindow(windowKeys)
         }
         for index in _recycleBuffer {
             _pendingFragmentIndices.remove(index)
@@ -116,7 +99,7 @@ extension FeedScrollView {
                 if let entry = workingRange.entry(at: index) {
                     let ordinals = tables[index].leafOrdinals()
                     let syncMap = buildSyncMap(for: entry.fragments, table: tables[index], ordinals: ordinals, index: index)
-                    // A code body scrolling into view inside an already-mounted (tall, streaming)
+                    // A code body scrolling into view inside an already-mounted (tall)
                     // cell enters here, not the fresh-mount branch below -- so it needs the same
                     // codeBodyContent map. Without it the body mounts with an empty chunk list and
                     // paints nothing (background + header still show), the "scroll to a sealed code
@@ -196,7 +179,7 @@ extension FeedScrollView {
                 // Real fragments arrive via refineKnownFrames once the pipeline commits.
                 cell.layer.frame = frame
                 cell.applyLayout([])
-                // A media-free item (e.g. a streaming chat message) has no image to gray-box, so the
+                // A media-free item (e.g. a chat message) has no image to gray-box, so the
                 // full-cell gradient would just flash gray for the one async gap before the first
                 // text raster arrives. Suppress it; refineKnownFrames' real-content delivery reveals
                 // the text itself. Media items keep the gray box as the intended loading affordance.
@@ -358,7 +341,11 @@ extension FeedScrollView {
                 availableWidth: capturedWidth,
                 scale: capturedScale,
                 direction: capturedDirection,
-                invalidate: shouldInvalidate
+                invalidate: shouldInvalidate,
+                isTableCurrent: { [weak self] index in
+                    guard let self, index < self.tables.count, index < capturedTables.count else { return false }
+                    return self.tables[index].layoutHash == capturedTables[index].layoutHash
+                }
             )
             await self.pipeline.waitForCurrentPrefetch()
             self.setNeedsLayout()

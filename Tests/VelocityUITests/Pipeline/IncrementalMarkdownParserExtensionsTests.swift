@@ -464,7 +464,7 @@ final class IncrementalMarkdownParserExtensionsTests: XCTestCase {
 
     /// Regression guard for the hash-collision bug found while implementing this bead: plain
     /// "bold" text and "**bold**" markdown both render to the SAME content ("bold"), but they
-    /// must NOT collide onto the same contentHash — HotBlockRasterizerStore/BlockDiff key their
+    /// must NOT collide onto the same contentHash — bitmap caches key their
     /// cached raster off Block.contentHash, so a collision would serve a stale bitmap for one of
     /// the two after only the other one's styling changed.
     func testDifferentInlineStylingWithIdenticalRenderedText_ProducesDifferentContentHash() {

@@ -194,10 +194,8 @@ private nonisolated func rasterizeTiledTextArtifacts(
 /// `materializeCodeBlockFragments`'s callers re-derive code text from `CodeBlockDescriptor`) --
 /// `extractFragments` only carries geometry forward, not the cell grid itself.
 ///
-/// Always a full re-raster, never an incremental append -- a table's column widths are a
-/// function of every row, so a newly-arrived row can retroactively resize columns under
-/// already-rasterized rows. TABLE_RENDER_DESIGN.md "Streaming" describes exactly this: a hot
-/// table re-rasterizes whole, unlike a hot code body's independent per-line tiles.
+/// Always a full re-raster -- a table's column widths are a function of every row, so
+/// rows cannot be rasterized independently.
 nonisolated func rasterizeTableArtifacts(
     table: NodeTable,
     fragments: [Fragment],
@@ -241,10 +239,8 @@ nonisolated func rasterizeTableArtifacts(
 /// same pure function `LayoutEngine`'s `.mathBlock` case already called, so the two can never
 /// disagree on which branch applies (Section 3 cross-site consistency).
 ///
-/// Always a full re-raster on every call, mirroring the table contract's "never an incremental
-/// append, a change re-solves whole" -- matches MATH_RENDER_DESIGN.md's streaming behavior: "on
-/// each token that completes a formula the block re-typesets — cheap, off-MainActor" (SwaTex
-/// parse+layout is ~70µs uncached, ~100ns on a `FormulaCache` hit).
+/// Always a full re-raster on every call, mirroring the table contract. SwaTex parse+layout
+/// is ~70µs uncached, ~100ns on a `FormulaCache` hit.
 nonisolated func rasterizeMathArtifacts(
     table: NodeTable,
     fragments: [Fragment],

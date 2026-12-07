@@ -19,33 +19,12 @@ final class FeedScrollViewTestHooks {
     /// Does NOT count the one-shot `onReachEnd` spawn — that fires at most once per page.
     var taskSpawnCount = 0
 
-    /// Counts calls into the in-place block-diff's text measure/rasterize primitives. The
-    /// anti-jank invariant under test: these counts per streaming update stay flat (bounded by
-    /// the hot tail plus at most one just-finalized block) as a message's block count grows —
-    /// never O(message length).
-    var blockDiffMeasureCallCount = 0
-    var blockDiffRasterizeCallCount = 0
-
-    /// Counts calls into the hot-append path (`environment.hotBlockRasterizerStore.append`).
-    /// The correct proxy for "the incremental rasterizer engaged" — the two counters above
-    /// legitimately stop growing for the hot tail once this path is wired in.
-    var blockDiffHotAppendCallCount = 0
-
-    /// Counts successful `growHotBlock(_:)` calls — the side-channel engaged and painted the
-    /// update without touching `items`/`differ`/`snapshot`.
-    var growHotBlockSuccessCount = 0
-
     /// Branch counters for `AsyncFeed.itemsDiffer`'s buffer-identity fast path (O(1)) vs the
     /// `Equatable` deep-comparison fallback (O(n)). Incremented by `itemsDiffer` itself (a
     /// different type, hence not `private(set)` at the box level). Verifies the fast path is
     /// taken for CoW-preserved items arrays.
     var itemsDifferBufferHitCount = 0
     var itemsDifferDeepEqualCount = 0
-
-    /// Overrides `isGestureActive` for tests, since UIKit's gesture-driven `isTracking`/
-    /// `isDragging`/`isDecelerating` can't be set without a live touch. `nil` (default) falls
-    /// back to the real UIKit signals.
-    var gestureActiveOverride: Bool?
 
     /// Overrides `isInBounceRegion` for tests, since driving a real edge rubber-band needs a live
     /// pan gesture. `nil` (default) falls back to the real `contentOffset`/`contentSize` check.
@@ -87,10 +66,6 @@ final class FeedScrollViewTestHooks {
 #if canImport(XCTest)
 extension FeedScrollView {
     var _taskSpawnCount: Int { _testHooks.taskSpawnCount }
-    var _blockDiffMeasureCallCount: Int { _testHooks.blockDiffMeasureCallCount }
-    var _blockDiffRasterizeCallCount: Int { _testHooks.blockDiffRasterizeCallCount }
-    var _blockDiffHotAppendCallCount: Int { _testHooks.blockDiffHotAppendCallCount }
-    var _growHotBlockSuccessCount: Int { _testHooks.growHotBlockSuccessCount }
     var _dequeueAllocCount: Int { cellPool.dequeueAllocCount }
     var _dequeueHitCount: Int { cellPool.dequeueHitCount }
     var _returnToPoolCount: Int { cellPool.returnToPoolCount }
@@ -104,10 +79,6 @@ extension FeedScrollView {
         set { _testHooks.itemsDifferDeepEqualCount = newValue }
     }
 
-    var _debugGestureActiveOverride: Bool? {
-        get { _testHooks.gestureActiveOverride }
-        set { _testHooks.gestureActiveOverride = newValue }
-    }
     var _debugBounceRegionOverride: Bool? {
         get { _testHooks.bounceRegionOverride }
         set { _testHooks.bounceRegionOverride = newValue }

@@ -6,8 +6,7 @@ import UIKit
 /// Right-side ink guard for every code-body raster path (whole-block and per-line). A
 /// `layoutFragmentFrame`'s width is the typographic advance, which can end a hair inside the
 /// last glyph's actual ink (e.g. bold/italic right-side bearing); a canvas exactly that wide
-/// shaves the glyph's tail. Shared by `rasterizeCodeBlock`, `rasterizeCodeBlockSync`, and
-/// `HotCodeStreamStore.rasterizeLine` so all three stay in agreement.
+/// shaves the glyph's tail. Shared by `rasterizeCodeBlock` and `rasterizeCodeBlockSync` so both stay in agreement.
 let codeInkRightGuard: CGFloat = 2
 
 /// Draws code with the same unbounded layout used for measurement. Re-laying out at the tight
@@ -237,9 +236,8 @@ func rasterizeCodeBlock(
     return rasterizeMeasuredCodeText(descriptor, measuredSize: size, scale: scale)
 }
 
-/// Sync sibling of `rasterizeCodeBlock`, for call sites that can't `await` -- the scroll-adjacent
-/// in-place block diff's `measureTextSync` and `RenderPipeline`'s nonisolated free-function
-/// rasterize path both measure/rasterize synchronously by contract. Shares
+/// Sync sibling of `rasterizeCodeBlock`, for call sites that can't `await` -- `RenderPipeline`'s
+/// nonisolated free-function rasterize path measures/rasterizes synchronously by contract. Shares
 /// `makeCodeTextDescriptor` with the async version (Section 3 cross-site consistency): only the
 /// measurement hop differs (caller-supplied sync `measure` vs `textPool.withContext`).
 func rasterizeCodeBlockSync(

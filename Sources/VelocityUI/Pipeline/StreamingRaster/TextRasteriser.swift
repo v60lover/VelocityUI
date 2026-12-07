@@ -304,8 +304,7 @@ public nonisolated func rasterizeText(
     // is the typographic advance, which can sit a hair inside the glyph ink (bold right-side
     // bearing); a canvas exactly that wide clips the last glyph's tail — the horizontal twin of
     // the vertical clip the layout/output split already fixes. `inkGuard` is 0 via the compat
-    // wrapper for the hot-block (wrapping) text path, which redraws only a tail fragment against
-    // a retained image and can't tolerate the canvas growing out from under it. Round up to a
+    // wrapper for wrapping text, whose canvas must stay at the layout width. Round up to a
     // whole device pixel so CoreGraphics can't shave a hair rounding down.
     let safeWidth = textCanvasWidth(lm, outputWidth: outputSize.width, inkGuard: inkGuard, scale: scale)
     let renderSize = CGSize(width: safeWidth, height: outputSize.height)
@@ -349,7 +348,7 @@ public nonisolated func rasterizeText(
 private let thematicBreakRuleThickness: CGFloat = 1
 
 /// Compatibility wrapper for callers that measured and rasterize at the same width (code
-/// bodies at `.greatestFiniteMagnitude`, hot-path compositing already at the layout width).
+/// bodies at `.greatestFiniteMagnitude`).
 public nonisolated func rasterizeText(
     _ descriptor: TextDescriptor,
     size: CGSize,

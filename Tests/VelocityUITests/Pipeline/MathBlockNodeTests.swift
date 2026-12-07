@@ -23,7 +23,6 @@ import SwaTexRender
 /// | 9 | `extractFragments` emits one `.mathBlock` Fragment with that natural content size, frame pinned to width | fragment content + frame assertions |
 /// | 10 | Variant B: `RenderCell.codeBodyIdentity(at:)` is non-nil only when mounted content overflows the frame | mount narrow vs. wide, assert nil vs. non-nil |
 /// | 11 | No `CATextLayer` anywhere in the mounted math-block layers | `!(layer is CATextLayer)` |
-/// | 12 | Sealed math block caches once (StreamingMarkdownController) | NOT a new test -- the cache is `NodeKind`-agnostic, already covered by `testStreamingMarkdownController_NewlySealedBlock_StylesOnceThenCaches` |
 final class MathBlockNodeTests: XCTestCase {
     private let font = VFontDescriptor(size: 20, weight: VFontDescriptor.regularWeight)
 

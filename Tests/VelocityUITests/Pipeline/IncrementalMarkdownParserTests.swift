@@ -372,45 +372,6 @@ final class IncrementalMarkdownParserTests: XCTestCase {
         XCTAssertEqual(parser.frontier, 0, "still unclosed — must not have sealed")
     }
 
-    // MARK: - T2: flat per-token cost through the parser, asserted via call counts (not timing)
-
-    /// Where the test above proxies the Theta(n) vs Theta(n^2) claim via hot-region character
-    /// count, this one proxies it directly: drives the real parser -> diff -> freeze pipeline and
-    /// asserts `measure`/`rasterize` CALL COUNTS — once a block seals and freezes, it must incur
-    /// ZERO further calls no matter how much more streams in after it. Reuses
-    /// `BlockReuseTests.MeasureRasterizeSpy` and avoids `Task.sleep`/wall-clock timing (flake risk
-    /// on loaded CI) — purely structural call-count arithmetic.
-    func testFlatPerTokenCost_SealedBlocksIncurZeroFurtherMeasureRasterizeCallsAsStreamGrows() {
-        let spy = BlockReuseTests.MeasureRasterizeSpy()
-        var cache: [BlockKey: FreezeState] = [:]
-        var parser = IncrementalMarkdownParser()
-        var previousBlocks: [Block] = []
-        var sealedFrozenCount = 0
-
-        for i in 0..<100 {
-            parser.append("Paragraph number \(i) with a bit of filler text to bulk it out.\n\n")
-            let newBlocks = parser.blockList(itemID: "msg", width: 300)
-            let d = diff(previous: previousBlocks, new: newBlocks, frontier: parser.frontier)
-
-            // Mirrors the bind site's persist path: freeze exactly the newly-sealed indices this
-            // round. `d.unchanged` (everything sealed on an EARLIER round) is intentionally never
-            // touched here — that is the whole point of the assertion below.
-            for idx in d.sealedChanged {
-                freeze(newBlocks[idx], scale: 2, cache: &cache, measure: spy.measure, rasterize: spy.rasterize)
-                sealedFrozenCount += 1
-            }
-            previousBlocks = newBlocks
-        }
-
-        XCTAssertEqual(parser.frontier, 100, "every fully blank-line-terminated paragraph must have sealed")
-        XCTAssertGreaterThan(sealedFrozenCount, 0, "at least some paragraphs must have sealed and been frozen")
-        XCTAssertEqual(spy.measureCallCount, sealedFrozenCount,
-            "cumulative measure calls must equal the number of sealed blocks frozen (each measured exactly once) — "
-            + "if a sealed block were re-measured on a later round, this would grow past sealedFrozenCount as the stream grows")
-        XCTAssertEqual(spy.rasterizeCallCount, sealedFrozenCount,
-            "cumulative rasterize calls must equal the number of sealed blocks frozen, for the same reason")
-    }
-
     // MARK: - VelocityUI-fzvf.4: frontier holds with inline runs present (bold/italic/code/link)
 
     /// Same shape as `testSealedBlocks_StableContentAcrossLaterAppends`, but the sealed block
@@ -449,7 +410,7 @@ final class IncrementalMarkdownParserTests: XCTestCase {
     /// Locks in the claim documented at `IncrementalMarkdownParser.makeDescriptor`'s comment
     /// (IncrementalMarkdownParser.swift:648-651): two blocks that render to the SAME final text
     /// but differ only in inline styling must NOT collide onto the same `contentHash` — otherwise
-    /// `HotBlockRasterizerStore`/`BlockDiff` would serve a stale cached raster for the wrong style.
+    /// a bitmap cache keyed by `contentHash` would serve a stale raster for the wrong style.
     func testContentHash_DistinguishesInlineStylingFromPlainTextWithSameRenderedContent() {
         var plainParser = IncrementalMarkdownParser()
         plainParser.append("just bold text\n\n")
@@ -466,37 +427,5 @@ final class IncrementalMarkdownParserTests: XCTestCase {
         XCTAssertEqual(plainDescriptor.content, boldDescriptor.content, "precondition: both must render to the identical final string once markers are stripped")
         XCTAssertNotEqual(plainBlock.contentHash, boldBlock.contentHash,
             "contentHash must reflect TextRuns, not just rendered text — a plain vs. all-bold block with identical text must not collide")
-    }
-
-    /// Extends `testFlatPerTokenCost_SealedBlocksIncurZeroFurtherMeasureRasterizeCallsAsStreamGrows`
-    /// to blocks that carry inline runs (bold/code/link per paragraph) — proves inline-run
-    /// tokenization on the hot tail doesn't leak into re-measuring/re-rasterizing already-sealed
-    /// blocks as the stream grows.
-    func testFlatPerTokenCost_SealedBlocksWithInlineRuns_IncurZeroFurtherCalls() {
-        let spy = BlockReuseTests.MeasureRasterizeSpy()
-        var cache: [BlockKey: FreezeState] = [:]
-        var parser = IncrementalMarkdownParser()
-        var previousBlocks: [Block] = []
-        var sealedFrozenCount = 0
-
-        for i in 0..<100 {
-            parser.append("Paragraph **\(i)** with `inline code` and a [link](https://example.com/\(i)).\n\n")
-            let newBlocks = parser.blockList(itemID: "msg", width: 300)
-            let d = diff(previous: previousBlocks, new: newBlocks, frontier: parser.frontier)
-
-            for idx in d.sealedChanged {
-                freeze(newBlocks[idx], scale: 2, cache: &cache, measure: spy.measure, rasterize: spy.rasterize)
-                sealedFrozenCount += 1
-            }
-            previousBlocks = newBlocks
-        }
-
-        XCTAssertEqual(parser.frontier, 100, "every fully blank-line-terminated paragraph must have sealed")
-        XCTAssertGreaterThan(sealedFrozenCount, 0, "at least some paragraphs must have sealed and been frozen")
-        XCTAssertEqual(spy.measureCallCount, sealedFrozenCount,
-            "cumulative measure calls must equal the number of sealed blocks frozen, even with inline runs present on every block — "
-            + "if a sealed block were re-measured on a later round, this would grow past sealedFrozenCount as the stream grows")
-        XCTAssertEqual(spy.rasterizeCallCount, sealedFrozenCount,
-            "cumulative rasterize calls must equal the number of sealed blocks frozen, for the same reason")
     }
 }

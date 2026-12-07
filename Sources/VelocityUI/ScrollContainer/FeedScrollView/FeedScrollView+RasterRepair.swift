@@ -85,8 +85,8 @@ extension FeedScrollView {
     }
 
     /// A measure of a since-replaced table is dropped at commit. Re-queueing at once would repeat a
-    /// full measure per token while streaming, so retry after a quiet delay: at most about four
-    /// measures a second, and once tokens stop the newest table commits without a scroll.
+    /// full measure per update burst, so retry after a quiet delay: at most about four measures a
+    /// second, and once updates stop the newest table commits without a scroll.
     private func scheduleStaleRepairRetry(_ stale: Set<Int>) {
         guard !stale.isEmpty else { return }
         _staleRepairRetryIndices.formUnion(stale)

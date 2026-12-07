@@ -1,15 +1,12 @@
 // MarkdownTheme.swift
 
-/// Maps each markdown block kind to the font it renders in — the explicit replacement for the
-/// old hardcoded size formula in `IncrementalMarkdownParser.style(_:)`. A plain value type: set
-/// it once at `StreamingMarkdownController` construction (or pass it into `renderNodes(theme:)` /
-/// `blockList(itemID:width:theme:)`) and leave it fixed for that parser's lifetime — sealed
-/// blocks are styled once and cached, so mutating a live controller's theme mid-stream won't
-/// restyle blocks already sealed.
+/// Maps each markdown block kind to the font it renders in. A plain value type: pass it to
+/// `MarkdownDocument(markdown:theme:)` (and to `blockList(itemID:width:theme:)` on the
+/// measurement path) so styled font and measured layout agree.
 ///
 ///     var theme = MarkdownTheme.default
 ///     theme.headings[2] = VFontDescriptor(size: 22, weight: VFontDescriptor.boldWeight)  // ## -> 22pt
-///     let message = StreamingMarkdownController(theme: theme)
+///     let doc = MarkdownDocument(markdown: text, theme: theme)
 public struct MarkdownTheme: Sendable, Hashable {
     /// Body-like blocks: paragraphs, list items, blockquotes, table rows, thematic breaks.
     public var body: VFontDescriptor

@@ -53,8 +53,7 @@ final class TextTileEndToEndTests: XCTestCase {
 
     func testColdTiles_matchWholeRenderAndStayOneTileTall() throws {
         let d = descriptor(tallText)
-        let rasterizer = HotBlockRasterizer()
-        let height = rasterizer.append(d, width: width, scale: scale).height
+        let height = TextMeasurementContext().measure(d, width: width, formulaCache: nil).height
         let grid = try XCTUnwrap(TextTileGrid(blockHeight: height, scale: scale))
         XCTAssertGreaterThan(grid.count, 4)
         let size = CGSize(width: width, height: height)
@@ -67,16 +66,6 @@ final class TextTileEndToEndTests: XCTestCase {
             let top = Int(CGFloat(k) * grid.pointHeight * scale)
             let expected = pixels(whole, rows: top..<(top + image.height))
             XCTAssertEqual(pixels(image, rows: 0..<image.height), expected, "tile \(k) pixels match the whole render")
-        }
-    }
-
-    func testHotSeal_handsOverTilesWithoutComposing() throws {
-        let rasterizer = HotBlockRasterizer()
-        _ = rasterizer.append(descriptor(tallText), width: width, scale: scale)
-        let sealed = try XCTUnwrap(rasterizer.sealedTiles())
-        XCTAssertGreaterThan(sealed.tiles.count, 4)
-        for image in sealed.tiles {
-            XCTAssertLessThanOrEqual(image.height, Int(sealed.grid.pointHeight * scale))
         }
     }
 

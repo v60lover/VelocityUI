@@ -64,11 +64,10 @@ final class MarkdownTableNodeTests: XCTestCase {
 
     @MainActor
     func testParser_GFMTable_ProducesExactlyOneMarkdownTableNode() {
-        var parser = IncrementalMarkdownParser()
-        parser.append("| Name | Role |\n|:---|---:|\n| Ann | Lead |\n| Bo | Eng |\n\n")
+        let nodes = MarkdownDocument(markdown: "| Name | Role |\n|:---|---:|\n| Ann | Lead |\n| Bo | Eng |\n\n").renderNodes
 
-        XCTAssertEqual(parser.renderNodes.count, 1, "a complete GFM table must seal as one block and produce one render node")
-        guard let tableNode = parser.renderNodes.first as? MarkdownTableNode else {
+        XCTAssertEqual(nodes.count, 1, "a complete GFM table must be one block and produce one render node")
+        guard let tableNode = nodes.first as? MarkdownTableNode else {
             return XCTFail("a GFM table block must render as a MarkdownTableNode")
         }
         XCTAssertEqual(tableNode.tableRows.count, 3, "header row + 2 body rows")
@@ -122,33 +121,13 @@ final class MarkdownTableNodeTests: XCTestCase {
         )
     }
 
-    // MARK: - Caching: StreamingMarkdownController
-
-    @MainActor
-    func testStreamingMarkdownController_NewlySealedTable_StylesOnceThenCaches() {
-        let controller = StreamingMarkdownController()
-        controller.append("| Name | Role |\n|:---|---:|\n| Ann | Lead |\n")
-        _ = controller.renderNodes // still hot: rebuilt, not cached
-
-        controller.append("| Bo | Eng |\n\n") // completes the table and opens nothing new
-        let callCountBeforeSeal = controller._styleCallCount
-        _ = controller.renderNodes // this read must style the newly-sealed table once
-        XCTAssertEqual(controller._styleCallCount - callCountBeforeSeal, 1)
-
-        let callCountAfterSeal = controller._styleCallCount
-        _ = controller.renderNodes
-        _ = controller.renderNodes
-        XCTAssertEqual(controller._styleCallCount - callCountAfterSeal, 0, "a cached sealed table must never re-style")
-    }
-
     // MARK: - Regression: existing code/text nodes remain unaffected
 
     @MainActor
     func testParser_CodeFence_StillProducesCodeBlockNode() {
-        var parser = IncrementalMarkdownParser()
-        parser.append("```swift\nlet x = 1\n```\n\n")
+        let nodes = MarkdownDocument(markdown: "```swift\nlet x = 1\n```\n\n").renderNodes
 
-        guard let codeNode = parser.renderNodes.first(where: { $0 is CodeBlockNode }) as? CodeBlockNode else {
+        guard let codeNode = nodes.first(where: { $0 is CodeBlockNode }) as? CodeBlockNode else {
             return XCTFail("a fenced code block must render as a CodeBlockNode")
         }
         XCTAssertEqual(codeNode.language, "swift")

@@ -155,7 +155,8 @@ public actor RenderPipeline {
         availableWidth: CGFloat,
         scale: CGFloat,
         direction: ScrollDirection = .down,
-        invalidate: Bool = false
+        invalidate: Bool = false,
+        isTableCurrent: (@MainActor @Sendable (Int) -> Bool)? = nil
     ) {
         if invalidate {
             performInvalidation()
@@ -408,7 +409,9 @@ public actor RenderPipeline {
             }
 
             await MainActor.run {
-                for (i, layout, fragments, _) in results {
+                // Drop results from a superseded batch or for a table the feed has since replaced.
+                guard !Task.isCancelled, token.generation == myGen else { return }
+                for (i, layout, fragments, _) in results where isTableCurrent?(i) ?? true {
                     workingRange.commit(layout, fragments, at: i)
                 }
             }
