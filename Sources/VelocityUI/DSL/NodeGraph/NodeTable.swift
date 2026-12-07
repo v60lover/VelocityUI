@@ -493,6 +493,7 @@ public enum NodeKind: Sendable {
     case video(VideoDescriptor)
     case hosting(HostingDescriptor)
     case customLayer(CGSize)
+    case shelf(ShelfDescriptor)
 }
 
 // MARK: - NodeTable

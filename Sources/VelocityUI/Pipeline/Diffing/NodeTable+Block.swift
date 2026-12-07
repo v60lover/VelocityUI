@@ -40,6 +40,8 @@ public extension NodeTable {
                 presentation: .mathBlock(MathBlockRasterDescriptor(naturalContentSize: .zero, layoutHash: d.layoutHash, appearanceHash: d.appearanceHash)),
                 geometryHash: d.layoutHash, appearanceHash: d.appearanceHash
             )
+        case .shelf(let d):
+            return BlockRenderContract(key: key, geometry: .spacer(d.height), presentation: .geometry, geometryHash: d.layoutHash, appearanceHash: d.appearanceHash)
         case .vstack, .hstack, .zstack: return nil
         }
     }
@@ -47,7 +49,7 @@ public extension NodeTable {
     func isBlockLeaf(at index: Int) -> Bool {
         guard index >= 0, index < nodes.count else { return false }
         switch nodes[index] {
-        case .text, .codeBlock, .image, .spacer, .hosting, .gif, .video, .customLayer, .table, .mathBlock: return true
+        case .text, .codeBlock, .image, .spacer, .hosting, .gif, .video, .customLayer, .table, .mathBlock, .shelf: return true
         case .vstack, .hstack, .zstack: return false
         }
     }

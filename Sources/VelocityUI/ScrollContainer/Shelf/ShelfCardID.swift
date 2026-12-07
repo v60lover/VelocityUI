@@ -13,4 +13,9 @@ struct ShelfCardID: Hashable, @unchecked Sendable {
         self.shelf = shelf
         self.card = AnyHashable(card)
     }
+
+    init(shelf: BlockKey, boxedCard: AnyHashable) {
+        self.shelf = shelf
+        self.card = boxedCard
+    }
 }

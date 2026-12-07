@@ -188,6 +188,9 @@ private func measureContent(
     case .spacer(let size):
         return ResolvedLayout(totalFrame: CGRect(x: 0, y: 0, width: width, height: size), nodeIndex: nodeIndex)
 
+    case .shelf(let d):
+        return ResolvedLayout(totalFrame: CGRect(x: 0, y: 0, width: width, height: d.height), nodeIndex: nodeIndex)
+
     case .hosting(let d):
         return ResolvedLayout(totalFrame: CGRect(origin: .zero, size: d.size), nodeIndex: nodeIndex)
 

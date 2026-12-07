@@ -201,7 +201,7 @@ private nonisolated func collectFragments(
             layoutHash: descriptor.layoutHash,
             appearanceHash: descriptor.appearanceHash
         )))
-    case .spacer, .hosting, .gif, .video, .customLayer:
+    case .spacer, .hosting, .gif, .video, .customLayer, .shelf:
         appendLeaf(.geometry)
     case .vstack, .hstack, .zstack:
         // A framed container narrows the clip to its own slot; an unframed one

@@ -59,6 +59,24 @@ public func flatten<ID: Hashable & Sendable>(
             }
         }
 
+        if let shelf = node as? ShelfNode {
+            assert(!spec.isSpecified && actionID == nil,
+                "ShelfNode does not support .frame()/.action() — size it with .shelfHeight()/.cardWidth()")
+            let myIndex = nodes.count
+            // Same ordinal `NodeTable.leafOrdinals()` assigns this node later: leaves before it.
+            let ordinal = nodes.reduce(0) { count, kind in
+                switch kind {
+                case .vstack, .hstack, .zstack: count
+                default: count + 1
+                }
+            }
+            let key = canonicalBlockKey(itemID: itemID, blockID: blockID, logicalOrdinal: ordinal)
+            parentIndices.append(parent)
+            nodes.append(.shelf(shelf.makeDescriptor(shelfKey: key, contentSizeCategory: contentSizeCategory)))
+            if let blockID { blockIDByIndex[myIndex] = blockID }
+            return
+        }
+
         if let codeBlock = node as? CodeBlockNode {
             assert(!spec.isSpecified && blockID == nil && actionID == nil,
                 "CodeBlockNode does not support .frame()/.renderID()/.action() — use its own blockID: parameter")
