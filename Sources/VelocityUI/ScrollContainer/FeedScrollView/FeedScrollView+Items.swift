@@ -357,37 +357,12 @@ extension FeedScrollView {
         return (blocks, vstackDescriptor.spacing)
     }
 
-    /// Emits just the BlockKeys for the flat-vstack-of-leaves shape `flatBlocks` recognizes,
-    /// without building any `Block`/`Fragment`/`ResolvedLayout` — scroll-path bookkeeping needs
-    /// only the keys, and a full `Block` alloc on every keep-range crossing during a fling would
-    /// violate the zero-allocation scroll-path invariant. Mirrors `flatBlocks`' guards exactly.
-    /// Returns `true` when it inserted the full flat key set, `false` on a non-flat shape.
-    ///
-    /// A code block's header/body rasters live under their own `codePartID(..., part:)` keys
-    /// (`codePartID(..., part: .codeBody)`), separate from the block's own key — those
-    /// part keys must also be emitted here or `updateVisibleCells` never demotes/evicts them when
-    /// the block leaves the visible range.
+    /// Forwards to `collectFlatBlockKeys` — see its docs.
     @discardableResult
     func flatBlockKeys<ID: Hashable & Sendable>(
         for table: NodeTable, itemID: ID, into keys: inout Set<BlockKey>
     ) -> Bool {
-        guard !table.nodes.isEmpty, case .vstack = table.nodes[0] else { return false }
-        let childIndices = table.children(of: 0)
-        guard !childIndices.isEmpty, childIndices.count == table.nodes.count - 1 else { return false }
-        // Validate the whole shape is flat first, without touching `keys` — a nested container
-        // found partway through must bail without partially mutating the caller's accumulator.
-        for nodeIndex in childIndices where !table.isBlockLeaf(at: nodeIndex) { return false }
-        let ordinals = table.leafOrdinals()
-        for nodeIndex in childIndices {
-            let ownerBlockID = table.blockID(at: nodeIndex)
-            let key = canonicalBlockKey(itemID: itemID, blockID: ownerBlockID, logicalOrdinal: ordinals[nodeIndex] ?? nodeIndex)
-            keys.insert(key)
-            if case .codeBlock = table.nodes[nodeIndex] {
-                keys.insert(BlockKey(itemID: itemID, blockID: codePartID(owner: ownerBlockID, nodeIndex: nodeIndex, part: .codeHeader)))
-                keys.insert(BlockKey(itemID: itemID, blockID: codePartID(owner: ownerBlockID, nodeIndex: nodeIndex, part: .codeBody)))
-            }
-        }
-        return true
+        collectFlatBlockKeys(for: table, boxedItemID: AnyHashable(itemID), into: &keys)
     }
 }
 #endif

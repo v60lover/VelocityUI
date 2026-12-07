@@ -8,10 +8,18 @@ import CoreGraphics
 public struct HorizontalLayoutProvider: LayoutProvider, Sendable {
     public let spacing: CGFloat
     public let height: CGFloat
+    /// Fixed card width. When set, every card is measured at this width instead of the shelf width.
+    public let cardWidth: CGFloat?
 
-    public init(spacing: CGFloat = 8, height: CGFloat) {
+    public init(spacing: CGFloat = 8, height: CGFloat, cardWidth: CGFloat? = nil) {
         self.spacing = spacing
         self.height = height
+        self.cardWidth = cardWidth
+    }
+
+    /// The fixed `cardWidth` when set, else `availableWidth`. Keep in lockstep with `frames(for:)`.
+    public nonisolated func measureWidth(availableWidth: CGFloat) -> CGFloat {
+        cardWidth ?? availableWidth
     }
 
     public nonisolated func frames(for layouts: [ResolvedLayout], availableWidth: CGFloat) -> [CGRect] {
