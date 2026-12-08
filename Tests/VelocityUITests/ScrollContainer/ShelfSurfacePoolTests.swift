@@ -220,6 +220,36 @@ final class ShelfScrollSurfaceTests: XCTestCase {
         XCTAssertFalse(ShelfScrollSurface.shouldBeginPan(velocity: .zero))
     }
 
+    func testPanBeginsOnInterruptedDecelerationWithZeroVelocity() {
+        XCTAssertTrue(ShelfScrollSurface.shouldBeginPan(velocity: .zero, isDecelerating: true))
+        XCTAssertFalse(ShelfScrollSurface.shouldBeginPan(velocity: .zero, isDecelerating: false))
+    }
+
+    func testZeroVelocityFallsBackToTranslation() {
+        XCTAssertTrue(ShelfScrollSurface.shouldBeginPan(velocity: .zero, translation: CGPoint(x: 12, y: 2)))
+        XCTAssertFalse(ShelfScrollSurface.shouldBeginPan(velocity: .zero, translation: CGPoint(x: 2, y: 12),
+                                                         isDecelerating: true))
+    }
+
+    func testVerticalDragStillFailsWhileDecelerating() {
+        XCTAssertFalse(ShelfScrollSurface.shouldBeginPan(velocity: CGPoint(x: 10, y: 300), isDecelerating: true))
+    }
+
+    func testEdgePanMustWaitForShelfPanOnlyWhenScrolledAway() {
+        XCTAssertTrue(ShelfScrollSurface.shelfPanBlocksEdgePan(otherIsScreenEdgePan: true, offsetX: 40))
+        XCTAssertFalse(ShelfScrollSurface.shelfPanBlocksEdgePan(otherIsScreenEdgePan: true, offsetX: 0))
+        XCTAssertFalse(ShelfScrollSurface.shelfPanBlocksEdgePan(otherIsScreenEdgePan: false, offsetX: 40))
+    }
+
+    func testSurfaceRequiresEdgePanToFailOnlyWhenScrolledAway() {
+        let s = configured()
+        let edge = UIScreenEdgePanGestureRecognizer()
+        s.setOffsetX(100)
+        XCTAssertTrue(s.gestureRecognizer(s.panGestureRecognizer, shouldBeRequiredToFailBy: edge))
+        s.setOffsetX(0)
+        XCTAssertFalse(s.gestureRecognizer(s.panGestureRecognizer, shouldBeRequiredToFailBy: edge))
+    }
+
     func testSurfaceInsideOuterScrollViewKeepsOuterVerticallyScrollable() {
         let outer = UIScrollView(frame: CGRect(x: 0, y: 0, width: 300, height: 600))
         outer.contentSize = CGSize(width: 300, height: 3000)

@@ -11,6 +11,8 @@ final class ShelfScrollSurface: UIScrollView, UIScrollViewDelegate {
     /// Called on every offset change with the new `contentOffset.x`. Cleared by `reset()`.
     var onScroll: ((CGFloat) -> Void)?
     private(set) var contentLayer: CALayer?
+    /// UIKit clears `isDecelerating` on touch-down, before the pan's begin check runs.
+    private var decelerationInterrupted = false
 
     init() {
         super.init(frame: .zero)
@@ -74,6 +76,7 @@ final class ShelfScrollSurface: UIScrollView, UIScrollViewDelegate {
     /// not report a scroll to the previous owner. The saved offset lives in the residency layer.
     func reset() {
         onScroll = nil
+        decelerationInterrupted = false
         detachContentLayer()
         layer.removeAllAnimations()
         setContentOffset(.zero, animated: false)
@@ -82,15 +85,50 @@ final class ShelfScrollSurface: UIScrollView, UIScrollViewDelegate {
     }
 
     /// Horizontal-dominant only; a vertical-dominant drag fails and the outer feed scrolls.
-    nonisolated static func shouldBeginPan(velocity: CGPoint) -> Bool {
-        abs(velocity.x) > abs(velocity.y)
+    /// A zero velocity falls back to translation; with both zero (touch-down on a decelerating
+    /// shelf) the pan may begin only if the shelf was decelerating.
+    nonisolated static func shouldBeginPan(
+        velocity: CGPoint, translation: CGPoint = .zero, isDecelerating: Bool = false
+    ) -> Bool {
+        if velocity != .zero { return abs(velocity.x) > abs(velocity.y) }
+        if translation != .zero { return abs(translation.x) > abs(translation.y) }
+        return isDecelerating
+    }
+
+    /// While the shelf is scrolled away from its start, a screen-edge pan must wait for the shelf
+    /// pan to fail, so a swipe back scrolls the shelf instead of triggering a host back gesture.
+    nonisolated static func shelfPanBlocksEdgePan(otherIsScreenEdgePan: Bool, offsetX: CGFloat) -> Bool {
+        otherIsScreenEdgePan && offsetX > 0
     }
 
     override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
         if gestureRecognizer === panGestureRecognizer {
-            guard Self.shouldBeginPan(velocity: panGestureRecognizer.velocity(in: self)) else { return false }
+            let pan = panGestureRecognizer
+            guard Self.shouldBeginPan(
+                velocity: pan.velocity(in: self),
+                translation: pan.translation(in: self),
+                isDecelerating: isDecelerating || decelerationInterrupted
+            ) else { return false }
         }
         return super.gestureRecognizerShouldBegin(gestureRecognizer)
+    }
+
+    /// UIScrollView is its pan's delegate; this method is not in its Swift interface, so it is
+    /// declared here without `override` and there is no super implementation to defer to.
+    @objc func gestureRecognizer(
+        _ gestureRecognizer: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer
+    ) -> Bool {
+        gestureRecognizer === panGestureRecognizer
+            && Self.shelfPanBlocksEdgePan(otherIsScreenEdgePan: other is UIScreenEdgePanGestureRecognizer,
+                                          offsetX: contentOffset.x)
+    }
+
+    func scrollViewWillBeginDecelerating(_ scrollView: UIScrollView) {
+        decelerationInterrupted = true
+    }
+
+    func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+        decelerationInterrupted = false
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
