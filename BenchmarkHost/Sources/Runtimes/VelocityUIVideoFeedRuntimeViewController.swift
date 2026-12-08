@@ -4,16 +4,16 @@ import SwiftUI
 import UIKit
 import VelocityUI
 
-/// Live-only demo for video (VelocityUI-ns55.6): image rows mixed with 16:9 and 9:16 video rows
-/// and one shelf of video cards. Clips carry no `posterURL`: the poster is the generated first
-/// frame, so the poster-to-video switch is seamless.
+/// Live-only demo for video (VelocityUI-ns55.6): an Instagram-style 3-column grid of square
+/// photos with 3-4 square videos per 15 tiles, at seeded-random spots. Clips carry no
+/// `posterURL`: the poster is the generated first frame, so the poster-to-video switch is seamless.
 @MainActor
 final class VelocityUIVideoFeedRuntimeViewController: UIViewController {
-    private let rows: [VideoFeedRow]
+    private let tiles: [VideoFeedRow]
     private let environment = RenderEnvironment()
 
     init(items: [BenchmarkItem]) {
-        self.rows = VideoFeedRow.mix(items)
+        self.tiles = VideoFeedRow.mix(items)
         super.init(nibName: nil, bundle: nil)
         title = "VelocityUI — Video feed"
     }
@@ -23,7 +23,7 @@ final class VelocityUIVideoFeedRuntimeViewController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        let hostVC = UIHostingController(rootView: VideoFeedView(rows: rows, environment: environment))
+        let hostVC = UIHostingController(rootView: VideoFeedView(tiles: tiles, environment: environment))
         addChild(hostVC)
         hostVC.view.frame = view.bounds
         hostVC.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -38,19 +38,17 @@ struct VideoClip: Sendable, Equatable {
     let url: URL
     /// Must show this clip (it stands in until the first frame renders); nil generates one.
     let posterURL: URL?
-    let aspectRatio: Double
 }
 
+/// One grid tile: a photo or a video.
 enum VideoFeedRow: Identifiable, Sendable, Equatable {
     case image(BenchmarkItem)
-    case video(id: Int, clip: VideoClip, caption: String)
-    case shelf(id: Int, clips: [VideoClip])
+    case video(id: Int, clip: VideoClip)
 
     var id: Int {
         switch self {
         case .image(let item): return item.id
-        case .video(let id, _, _): return 1_000_000 + id
-        case .shelf(let id, _): return 2_000_000 + id
+        case .video(let id, _): return 1_000_000 + id
         }
     }
 
@@ -62,80 +60,86 @@ enum VideoFeedRow: Identifiable, Sendable, Equatable {
         "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/friday.mp4",
     ].compactMap(URL.init(string:))
 
-    static let shelfHeight: CGFloat = 220
-    static let cardWidth: CGFloat = 124
+    static let columns = 3
+    static let spacing: CGFloat = 2
+    /// Tiles per block; each block holds 3 or 4 videos.
+    static let blockSize = 15
 
-    /// A video row after every two image rows, alternating 16:9 and 9:16; a shelf of video cards
-    /// after every eighth. No clip has a hosted poster of its own, so none gets a `posterURL`.
-    static func mix(_ items: [BenchmarkItem]) -> [VideoFeedRow] {
+    /// Photos in order, with 3-4 videos dropped into every block of 15 tiles at seeded-random
+    /// spots: the same layout on every launch. No clip gets a `posterURL`.
+    static func mix(_ items: [BenchmarkItem], seed: UInt64 = 0x5EED) -> [VideoFeedRow] {
+        var rng = SplitMix64(seed: seed)
         var result: [VideoFeedRow] = []
+        var photos = items[...]
         var clipNumber = 0
-        func clip(aspect: Double) -> VideoClip {
-            defer { clipNumber += 1 }
-            return VideoClip(url: videoURLs[clipNumber % videoURLs.count], posterURL: nil, aspectRatio: aspect)
-        }
-        for (index, item) in items.enumerated() {
-            result.append(.image(item))
-            guard (index + 1) % 2 == 0 else { continue }
-            let portrait = (index / 2) % 2 == 1
-            result.append(.video(id: index, clip: clip(aspect: portrait ? 9.0 / 16 : 16.0 / 9), caption: item.caption))
-            if (index + 1) % 8 == 0 {
-                let clips = (0..<6).map { _ in clip(aspect: 9.0 / 16) }
-                result.append(.shelf(id: index, clips: clips))
+        while !photos.isEmpty {
+            let videoCount = 3 + Int(rng.next() % 2)
+            var spots = Set<Int>()
+            while spots.count < videoCount { spots.insert(Int(rng.next() % UInt64(blockSize))) }
+            for slot in 0..<blockSize {
+                if spots.contains(slot) {
+                    let url = videoURLs[clipNumber % videoURLs.count]
+                    result.append(.video(id: clipNumber, clip: VideoClip(url: url, posterURL: nil)))
+                    clipNumber += 1
+                } else if let photo = photos.popFirst() {
+                    result.append(.image(photo))
+                } else {
+                    break
+                }
             }
         }
         return result
     }
 }
 
+/// Small deterministic generator, so the demo grid is stable between launches and in tests.
+struct SplitMix64: RandomNumberGenerator {
+    private var state: UInt64
+    init(seed: UInt64) { state = seed }
+
+    mutating func next() -> UInt64 {
+        state &+= 0x9E37_79B9_7F4A_7C15
+        var z = state
+        z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+        z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+        return z ^ (z >> 31)
+    }
+}
+
 // MARK: - SwiftUI feed view
 
 private struct VideoFeedView: View {
-    let rows: [VideoFeedRow]
+    let tiles: [VideoFeedRow]
     let environment: RenderEnvironment
 
     var body: some View {
-        AsyncFeed(items: rows, environment: environment) { row in
-            VideoBenchmarkCell(row: row)
+        AsyncFeed(
+            items: tiles, environment: environment,
+            layout: .grid(columns: VideoFeedRow.columns, spacing: VideoFeedRow.spacing)
+        ) { tile in
+            VideoGridTile(tile: tile)
         }
-        .prefetchWindow(ahead: 6, behind: 3)
     }
 }
 
 // MARK: - Cell DSL
 
-private struct VideoBenchmarkCell: RenderView {
-    let row: VideoFeedRow
+private struct VideoGridTile: RenderView {
+    let tile: VideoFeedRow
 
     var renderBody: VStackNode {
-        VStackNode(alignment: .leading, spacing: 8) {
-            if case .image(let item) = row {
-                AsyncImageNode(url: item.imageURL, aspectRatio: CGFloat(item.aspectRatio), contentMode: .fill)
-                    .cornerRadius(CGFloat(item.cornerRadius))
+        VStackNode(alignment: .leading, spacing: 0) {
+            if case .image(let item) = tile {
+                AsyncImageNode(url: item.imageURL, aspectRatio: 1, contentMode: .fill)
                     .placeholder(thumbnail: item.thumbnailData)
                     .placeholder(blurHash: item.blurHash)
             }
-            if case .video(_, let clip, let caption) = row {
-                videoNode(clip)
-                TextNode(caption, font: .body).lineLimit(2)
-            }
-            if case .shelf(_, let clips) = row {
-                TextNode("Video shelf", font: VFontDescriptor(size: 20, weight: VFontDescriptor.boldWeight))
-                ShelfNode(items: Array(clips.enumerated()), id: \.offset) { entry in
-                    videoNode(entry.element)
-                }
-                .shelfHeight(VideoFeedRow.shelfHeight)
-                .cardWidth(VideoFeedRow.cardWidth)
+            if case .video(_, let clip) = tile {
+                AsyncVideoNode(url: clip.url, posterURL: clip.posterURL, aspectRatio: 1, contentMode: .fill)
+                    .autoplay(.onVisible(threshold: 0.6))
+                    .loop(true)
+                    .muted(true)
             }
         }
-    }
-
-    private func videoNode(_ clip: VideoClip) -> AsyncVideoNode {
-        AsyncVideoNode(
-            url: clip.url, posterURL: clip.posterURL, aspectRatio: CGFloat(clip.aspectRatio), contentMode: .fill)
-            .cornerRadius(12)
-            .autoplay(.onVisible(threshold: 0.6))
-            .loop(true)
-            .muted(true)
     }
 }
