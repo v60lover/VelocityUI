@@ -63,7 +63,7 @@ final class RuntimePickerViewController: UITableViewController {
     override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
         switch section {
         case 0: return runtimes.count
-        default: return 5
+        default: return 7
         }
     }
 
@@ -88,6 +88,15 @@ final class RuntimePickerViewController: UITableViewController {
             content.secondaryText = "Scroll benchmark"
             content.image = UIImage(systemName: "square.stack.3d.up")
         default:
+            if indexPath.row >= 5 {
+                let grid = indexPath.row == 5
+                content.text = grid ? "VelocityUI — GIF grid" : "VelocityUI — GIF feed"
+                content.secondaryText = grid
+                    ? "3 columns of animated GIFs; GIF memory and decode HUD"
+                    : "GIF rows between photo rows; GIF memory and decode HUD"
+                content.image = UIImage(systemName: grid ? "square.grid.3x3" : "photo.stack")
+                break
+            }
             if indexPath.row == 4 {
                 content.text = "VelocityUI — Video feed"
                 content.secondaryText = "Image rows, 16:9 and 9:16 video rows, one video shelf"
@@ -124,6 +133,12 @@ final class RuntimePickerViewController: UITableViewController {
             let vc = makeRuntimeVC(runtime: runtime)
             navigationController?.pushViewController(vc, animated: true)
         default:
+            if indexPath.row >= 5 {
+                let mode: VelocityUIGIFRuntimeViewController.Mode = indexPath.row == 5 ? .grid : .feed
+                navigationController?.pushViewController(
+                    VelocityUIGIFRuntimeViewController(mode: mode, items: items, harness: harness), animated: true)
+                return
+            }
             if indexPath.row == 4 {
                 navigationController?.pushViewController(VelocityUIVideoFeedRuntimeViewController(items: items), animated: true)
                 return

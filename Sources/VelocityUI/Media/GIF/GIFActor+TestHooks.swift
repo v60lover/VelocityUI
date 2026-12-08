@@ -9,14 +9,12 @@ import Foundation
 final class GIFActorTestHooks {
     /// When set, every decode suspends here while holding its decode slot.
     var decodeBodyGate: (@Sendable () async -> Void)?
-    /// Network/file loads started (coalesced joins do not count).
-    var fetchCount = 0
 }
 
 #if canImport(XCTest)
 extension GIFActor {
     func _testSetDecodeBodyGate(_ gate: (@Sendable () async -> Void)?) { _testHooks.decodeBodyGate = gate }
-    func _testFetchCount() -> Int { _testHooks.fetchCount }
+    func _testFetchCount() -> Int { counters.fetches }
     func _testResidentIndices(for key: BlockKey) -> [Int] { players[key].map { $0.frames.keys.sorted() } ?? [] }
     func _testResidentBytes() -> Int { residentBytes }
     func _testFrameBytes(for key: BlockKey) -> Int? { players[key]?.frameBytes }

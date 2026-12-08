@@ -29,6 +29,8 @@ public actor GIFActor {
     var bytes: [URL: Data] = [:]
     private var fetches: [URL: Task<Data?, Never>] = [:]
     var pressure = GIFPressureState()
+    /// Running totals read by `stats()`.
+    var counters = GIFActorCounters()
     let _testHooks = GIFActorTestHooks()
 
     /// - Parameters:
@@ -129,6 +131,7 @@ public actor GIFActor {
     /// stay at 1 frame for a cool-down; after the third warning they stay at 1 frame for good.
     public func evictAll() {
         pressure.warnings += 1
+        counters.memoryWarnings += 1
         pressure.refillAt = now() + GIFPressureState.coolDown
         for player in players.values {
             trim(player, to: 1)
@@ -167,7 +170,7 @@ public actor GIFActor {
         let session = self.session
         let task = Task<Data?, Never> { await Self.load(url, session: session) }
         fetches[url] = task
-        _testHooks.fetchCount += 1
+        counters.fetches += 1
         let data = await task.value
         fetches[url] = nil
         return data
@@ -198,6 +201,7 @@ public actor GIFActor {
             await self.runDecode(index, source: source, spec: spec, key: key, id: id, priority: priority)
         }
         player.decodes[index] = GIFPlayer.InFlightDecode(task: task, id: id, priority: priority)
+        counters.decodes += 1
         let image = await task.value
         // Released or replaced while decoding: the frame belongs to nobody.
         guard players[key] === player else { return nil }
