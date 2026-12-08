@@ -5,15 +5,16 @@ import UIKit
 import VelocityUI
 
 /// Live-only demo for video (VelocityUI-ns55.6): an Instagram-style 3-column grid of square
-/// photos with 3-4 square videos per 15 tiles, at seeded-random spots. Clips carry no
+/// photos with 3-4 square videos and 2 GIFs per 15 tiles, at seeded-random spots. Clips carry no
 /// `posterURL`: the poster is the generated first frame, so the poster-to-video switch is seamless.
+/// GIFs come from `GIFFixtureFactory` (generated on device, cached), so they need no network.
 @MainActor
 final class VelocityUIVideoFeedRuntimeViewController: UIViewController {
-    private let tiles: [VideoFeedRow]
+    private let items: [BenchmarkItem]
     private let environment = RenderEnvironment()
 
     init(items: [BenchmarkItem]) {
-        self.tiles = VideoFeedRow.mix(items)
+        self.items = items
         super.init(nibName: nil, bundle: nil)
         title = "VelocityUI — Video feed"
     }
@@ -23,6 +24,16 @@ final class VelocityUIVideoFeedRuntimeViewController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        view.backgroundColor = .systemBackground
+        let items = self.items
+        Task { [weak self] in
+            // Cached after the first launch; a failure only drops the GIF tiles.
+            let gifs = await Task.detached(priority: .userInitiated) { (try? GIFFixtureFactory.urls()) ?? [] }.value
+            self?.mountFeed(tiles: VideoFeedRow.mix(items, gifs: gifs))
+        }
+    }
+
+    private func mountFeed(tiles: [VideoFeedRow]) {
         let hostVC = UIHostingController(rootView: VideoFeedView(tiles: tiles, environment: environment))
         addChild(hostVC)
         hostVC.view.frame = view.bounds
@@ -40,15 +51,17 @@ struct VideoClip: Sendable, Equatable {
     let posterURL: URL?
 }
 
-/// One grid tile: a photo or a video.
+/// One grid tile: a photo, a video or a GIF.
 enum VideoFeedRow: Identifiable, Sendable, Equatable {
     case image(BenchmarkItem)
     case video(id: Int, clip: VideoClip)
+    case gif(id: Int, url: URL)
 
     var id: Int {
         switch self {
         case .image(let item): return item.id
         case .video(let id, _): return 1_000_000 + id
+        case .gif(let id, _): return 2_000_000 + id
         }
     }
 
@@ -62,25 +75,36 @@ enum VideoFeedRow: Identifiable, Sendable, Equatable {
 
     static let columns = 3
     static let spacing: CGFloat = 2
-    /// Tiles per block; each block holds 3 or 4 videos.
+    /// Tiles per block; each block holds 3 or 4 videos, and 2 GIFs when `gifs` is not empty.
     static let blockSize = 15
+    static let gifsPerBlock = 2
 
-    /// Photos in order, with 3-4 videos dropped into every block of 15 tiles at seeded-random
-    /// spots: the same layout on every launch. No clip gets a `posterURL`.
-    static func mix(_ items: [BenchmarkItem], seed: UInt64 = 0x5EED) -> [VideoFeedRow] {
+    /// Photos in order, with 3-4 videos (and `gifsPerBlock` GIFs) dropped into every block of 15
+    /// tiles at seeded-random spots: the same layout on every launch. No clip gets a `posterURL`.
+    /// With no `gifs` the layout is exactly the video-only one.
+    static func mix(_ items: [BenchmarkItem], gifs: [URL] = [], seed: UInt64 = 0x5EED) -> [VideoFeedRow] {
         var rng = SplitMix64(seed: seed)
         var result: [VideoFeedRow] = []
         var photos = items[...]
         var clipNumber = 0
+        var gifNumber = 0
         while !photos.isEmpty {
             let videoCount = 3 + Int(rng.next() % 2)
             var spots = Set<Int>()
             while spots.count < videoCount { spots.insert(Int(rng.next() % UInt64(blockSize))) }
+            var gifSpots = Set<Int>()
+            while !gifs.isEmpty && gifSpots.count < gifsPerBlock {
+                let spot = Int(rng.next() % UInt64(blockSize))
+                if !spots.contains(spot) { gifSpots.insert(spot) }
+            }
             for slot in 0..<blockSize {
                 if spots.contains(slot) {
                     let url = videoURLs[clipNumber % videoURLs.count]
                     result.append(.video(id: clipNumber, clip: VideoClip(url: url, posterURL: nil)))
                     clipNumber += 1
+                } else if gifSpots.contains(slot) {
+                    result.append(.gif(id: gifNumber, url: gifs[gifNumber % gifs.count]))
+                    gifNumber += 1
                 } else if let photo = photos.popFirst() {
                     result.append(.image(photo))
                 } else {
@@ -139,6 +163,9 @@ private struct VideoGridTile: RenderView {
                     .autoplay(.onVisible(threshold: 0.6))
                     .loop(true)
                     .muted(true)
+            }
+            if case .gif(_, let url) = tile {
+                AsyncGIFNode(url: url, aspectRatio: 1, contentMode: .fill)
             }
         }
     }

@@ -99,7 +99,7 @@ final class RuntimePickerViewController: UITableViewController {
             }
             if indexPath.row == 4 {
                 content.text = "VelocityUI — Video feed"
-                content.secondaryText = "Image rows, 16:9 and 9:16 video rows, one video shelf"
+                content.secondaryText = "3-column grid: photos, videos and GIFs together"
                 content.image = UIImage(systemName: "play.square.stack")
                 break
             }
