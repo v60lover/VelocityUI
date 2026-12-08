@@ -57,6 +57,7 @@ public actor RenderPipeline {
     private let textPool: TextMeasurementPool
     private let layoutCache: LayoutCache
     private let imageActor: ImageActor
+    private let videoPosterPrefetcher: VideoPosterPrefetcher?
     private let bitmapCache: BitmapCache
     private let highlightRegistry: HighlightRegistry
     private let formulaCache: FormulaCache
@@ -102,8 +103,10 @@ public actor RenderPipeline {
         formulaCache: FormulaCache = .init(),
         mathFontProvider: KaTeXFontProvider = .init(),
         codeBodyRetokenizeObserver: (@Sendable () -> Void)? = nil,
-        rasterDiagnosticsObserver: RasterDiagnosticsObserver? = nil
+        rasterDiagnosticsObserver: RasterDiagnosticsObserver? = nil,
+        videoPosterPrefetcher: VideoPosterPrefetcher? = nil
     ) {
+        self.videoPosterPrefetcher = videoPosterPrefetcher
         self.textPool = textPool
         self.layoutCache = layoutCache
         self.imageActor = imageActor
@@ -121,6 +124,7 @@ public actor RenderPipeline {
         self.textPool = TextMeasurementPool()
         self.layoutCache = LayoutCache()
         self.imageActor = ImageActor()
+        self.videoPosterPrefetcher = nil
         self.bitmapCache = BitmapCache()
         self.highlightRegistry = HighlightRegistry()
         self.formulaCache = FormulaCache()
@@ -201,6 +205,7 @@ public actor RenderPipeline {
         let capturedWarmRange = warmRange
         let diagnostics = rasterDiagnosticsObserver
         let retokenizeObserver = codeBodyRetokenizeObserver
+        let posterGenerator = videoPosterPrefetcher
 
         prefetchTask = Task {
             // Keep the pixels and their cache identity on the same locked theme snapshot.
@@ -242,20 +247,28 @@ public actor RenderPipeline {
             // repair or a layout-cache hit still gets its request (a cached or in-flight image
             // returns immediately).
             func spawnImagePrefetches(index i: Int, fragments: [Fragment]) {
+                // Direction flips which side of leadingIndex is "ahead": downward
+                // scroll means higher indices come next, upward inverts it.
+                let p: DecodePriority
+                switch direction {
+                case .down: p = i >= leadingIndex ? .ahead : .behind
+                case .up:   p = i <= leadingIndex ? .ahead : .behind
+                }
                 for fragment in fragments {
+                    if case .video(let video) = fragment.content {
+                        if let task = Self.videoPosterPrefetch(
+                            video, targetSize: fragment.frame.size, scale: capturedScale, priority: p,
+                            imageActor: actor, generator: posterGenerator) {
+                            spawnedPrefetches.append(task)
+                        }
+                        continue
+                    }
                     guard case .image(let d) = fragment.content, let url = d.url else { continue }
                     let capturedURL = url
                     let capturedSize = fragment.frame.size
                     let capturedMode = VContentMode(rawValue: d.contentMode) ?? .fit
                     let capturedRadius = d.cornerRadius
                     let gen = myGen
-                    // Direction flips which side of leadingIndex is "ahead": downward
-                    // scroll means higher indices come next, upward inverts it.
-                    let p: DecodePriority
-                    switch direction {
-                    case .down: p = i >= leadingIndex ? .ahead : .behind
-                    case .up:   p = i <= leadingIndex ? .ahead : .behind
-                    }
                     spawnedPrefetches.append(Task {
                         await actor.prefetch(
                             for: capturedURL,

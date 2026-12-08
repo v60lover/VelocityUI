@@ -30,6 +30,8 @@ public actor VideoPreparationActor {
     var lruOrder: [URL] = []
     var inFlight: [URL: InFlight] = [:]
     nonisolated let posters = PosterStore()
+    /// Poster generations in flight, so a prefetch and a cell share one AVAssetImageGenerator run.
+    var posterInFlight: [ImageCacheKey: Task<CGImage?, Never>] = [:]
 
     /// - Parameters:
     ///   - budget: max prepared assets kept (min 1). Default 8.
@@ -101,6 +103,8 @@ public actor VideoPreparationActor {
         inFlight.removeAll()
         assets.removeAll()
         lruOrder.removeAll()
+        for task in posterInFlight.values { task.cancel() }
+        posterInFlight.removeAll()
         posters.removeAll()
     }
 

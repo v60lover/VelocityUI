@@ -312,7 +312,8 @@ public final class FeedScrollView<Item: Identifiable & Sendable>: UIScrollView, 
             formulaCache: environment.formulaCache,
             mathFontProvider: environment.mathFontProvider,
             codeBodyRetokenizeObserver: environment.codeBodyRetokenizeObserver,
-            rasterDiagnosticsObserver: environment.rasterDiagnosticsObserver
+            rasterDiagnosticsObserver: environment.rasterDiagnosticsObserver,
+            videoPosterPrefetcher: environment.videoPreparation.posterPrefetcher
         )
         self.workingRange = WorkingRange()
         self.differ = RenderDiffer(dimensionCache: environment.dimensionCache)

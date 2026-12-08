@@ -161,7 +161,8 @@ public final class RenderEnvironment: Sendable {
                 bitmapCache: bitmapCache, highlightRegistry: highlightRegistry,
                 formulaCache: formulaCache, mathFontProvider: mathFontProvider,
                 codeBodyRetokenizeObserver: codeBodyRetokenizeObserver,
-                rasterDiagnosticsObserver: rasterDiagnosticsObserver
+                rasterDiagnosticsObserver: rasterDiagnosticsObserver,
+                videoPosterPrefetcher: videoPreparation.posterPrefetcher
             )
         }
     }
