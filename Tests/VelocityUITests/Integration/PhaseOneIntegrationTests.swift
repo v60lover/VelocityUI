@@ -120,12 +120,14 @@ final class PhaseOneIntegrationTests: XCTestCase {
     // MARK: - Helpers
 
     /// Returns the contentLayer (non-gradient sublayer) of the first currently-mounted cell.
-    /// "First mounted" means sublayers[0], which equals item 0 only when offset=0 and
+    /// "First mounted" means the first cell layer, which equals item 0 only when offset=0 and
     /// items are mounted in ascending-index order. Callers must scroll to top before using
     /// this helper if they need to assert about item 0 specifically.
     private func findFirstMountedContentLayer(in feed: FeedScrollView<FeedItem>) -> CALayer? {
-        guard let subs = feed.layer.sublayers, !subs.isEmpty else { return nil }
-        return subs[0].sublayers?.first { !($0 is CAGradientLayer) }
+        // The feed's layer also hosts the text-selection overlay and highlight; a cell layer is
+        // the one carrying a placeholder gradient.
+        let cell = feed.layer.sublayers?.first { $0.sublayers?.contains { $0 is CAGradientLayer } == true }
+        return cell?.sublayers?.first { !($0 is CAGradientLayer) }
     }
 
     /// Returns the contentLayer of the cell mounted for item at `index` (by visibleCells lookup).

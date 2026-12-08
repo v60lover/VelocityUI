@@ -94,9 +94,11 @@ final class ShelfTapRoutingTests: XCTestCase {
         let env = makeEnvironment()
         let feed = makeFeed(env: env)
         let host = try await unwrappedHost(feed, cards: 2)
-        // Drop card 1's ring entry and its layout-cache copy: the state of a not-yet-committed card.
-        host.controller.slot.workingRange.invalidate(at: 1)
+        // Drop card 1's layout-cache copy and then its ring entry: the state of a not-yet-committed
+        // card. The ring drop comes last, with no suspension before the taps, so an in-flight shelf
+        // pipeline task cannot re-commit the card in between.
         await env.layoutCache.invalidateAll()
+        host.controller.slot.workingRange.invalidate(at: 1)
         XCTAssertNil(host.controller.actionHit(atContentPoint: CGPoint(x: 133, y: 5)))
         var nodeTaps = 0
         var rowTaps = 0

@@ -193,8 +193,7 @@ final class RenderCellTests: XCTestCase {
     /// animation creation for speed=0 layers.
     private func makeCellInWindow(size: CGSize = CGSize(width: 320, height: 400))
         -> (cell: RenderCell, window: UIWindow) {
-        let window = UIWindow(frame: CGRect(origin: .zero, size: size))
-        window.isHidden = false
+        let window = makeSceneWindow(frame: CGRect(origin: .zero, size: size))
         let cell = RenderCell()
         cell.layer.frame = CGRect(origin: .zero, size: size)
         cell.layer.speed = 0
@@ -207,8 +206,7 @@ final class RenderCellTests: XCTestCase {
     /// checks work because 0.15–0.2 s >> test-method execution time.
     private func makeCellInWindowUnfrozen(size: CGSize = CGSize(width: 320, height: 400))
         -> (cell: RenderCell, window: UIWindow) {
-        let window = UIWindow(frame: CGRect(origin: .zero, size: size))
-        window.isHidden = false
+        let window = makeSceneWindow(frame: CGRect(origin: .zero, size: size))
         let cell = RenderCell()
         cell.layer.frame = CGRect(origin: .zero, size: size)
         window.layer.addSublayer(cell.layer)
@@ -1269,6 +1267,26 @@ final class RenderCellTests: XCTestCase {
         else { return XCTFail("Expected code-body clip and tail layers") }
         XCTAssertTrue((tail.contents as! CGImage?) === newTail,
             "A fresh code-body payload must repaint on the incremental viewport path")
+    }
+
+    // MARK: - One image fetch per fragment
+
+    func testImageFetchIsClaimedOncePerFragmentUntilItEndsOrTheLayerIsCleared() {
+        let cell = RenderCell()
+        cell.applyLayout([imageFragment(id: 0, frame: CGRect(x: 0, y: 0, width: 100, height: 100))])
+        let a: AnyHashable = "url-a@100"
+        let b: AnyHashable = "url-b@100"
+
+        XCTAssertTrue(cell.beginImageFetch(a, for: 0), "first pass starts the fetch")
+        XCTAssertFalse(cell.beginImageFetch(a, for: 0), "a second viewport pass must not start it again")
+        XCTAssertTrue(cell.beginImageFetch(b, for: 0), "a new url is a new fetch")
+
+        cell.endImageFetch(b, for: 0)
+        _ = cell.applyContent(id: 0, image: makeCGImage(), for: AnyHashable("item"))
+        XCTAssertFalse(cell.beginImageFetch(b, for: 0), "its image is on screen: nothing to fetch")
+
+        cell.prepareForReuse(for: AnyHashable("other"))
+        XCTAssertTrue(cell.beginImageFetch(b, for: 0), "a recycled cell fetches again")
     }
 }
 #endif

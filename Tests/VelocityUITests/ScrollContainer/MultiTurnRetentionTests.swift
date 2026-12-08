@@ -43,7 +43,9 @@ final class MultiTurnRetentionTests: XCTestCase {
         let reported = environment.debugImageReport()
         print("MULTITURN_CACHE revisions=\(keys.count) retainedBytes=\(omitted.uniqueBytes) reportedBytes=\(reported.uniqueBytes)")
         XCTAssertEqual(images.count, 6)
-        XCTAssertGreaterThan(omitted.uniqueBytes, 20 * 1024 * 1024)
+        // Tall paragraphs are tiled, so each revision retains one tile rather than the whole block;
+        // what this witnesses is that the pixels are retained at all and missing from the report.
+        XCTAssertGreaterThan(omitted.uniqueBytes, 0)
         XCTAssertEqual(reported.uniqueBytes, 0, "Current report omits the retained LayoutCache images")
     }
 
