@@ -97,6 +97,10 @@ public final class RenderCell {
     weak var videoController: VideoController?
     private var mediaHandles: [MediaHandle] = []
     private var mediaHandlesByFragmentID: [Int: [MediaHandle]] = [:]
+    /// The image fetch (url + size) last started per fragment. Cleared with the fragment's handles.
+    private var imageFetchKeys: [Int: AnyHashable] = [:]
+    /// Fragments whose image fetch has not returned yet.
+    private var imageFetchesInFlight: Set<Int> = []
     /// Sticky true once all media has loaded for the current item; cleared on cross-item recycle.
     private var allMediaLoaded = false
     private(set) var currentItemID: AnyHashable?
@@ -158,6 +162,8 @@ public final class RenderCell {
         mediaHandles.removeAll(keepingCapacity: true)
         for handles in mediaHandlesByFragmentID.values { handles.forEach { $0.cancel() } }
         mediaHandlesByFragmentID.removeAll(keepingCapacity: true)
+        imageFetchKeys.removeAll(keepingCapacity: true)
+        imageFetchesInFlight.removeAll(keepingCapacity: true)
 
         if !isSameItem {
             resetVideoHostsForNewItem()
@@ -845,6 +851,9 @@ public final class RenderCell {
             return nil
         }
         guard let sub = layer(for: id) else { return nil }
+        // Already on screen (a sync paint from cache beat this fetch's hop to main): no second fade,
+        // and no delivery to report.
+        if let current = sub.contents, (current as AnyObject) === image { return nil }
 
         let transitionKind: ContentTransitionKind = placeholderPaintedFragmentIDs.remove(id) != nil
             ? .fromThumbnailPlaceholder
@@ -967,6 +976,25 @@ public final class RenderCell {
         mediaHandles.append(handle)
     }
 
+    /// Claims the image fetch `key` for `fragmentID`. False when the same fetch is still running or
+    /// its image is already on screen: a re-entered viewport pass must not fetch and fade it twice.
+    /// A cleared layer (repair) or a new url/size starts a fresh fetch.
+    func beginImageFetch(_ key: AnyHashable, for fragmentID: Int) -> Bool {
+        if imageFetchKeys[fragmentID] == key {
+            if imageFetchesInFlight.contains(fragmentID) { return false }
+            if appliedRasterIdentityByFragmentID[fragmentID] != nil, layer(for: fragmentID)?.contents != nil { return false }
+        }
+        imageFetchKeys[fragmentID] = key
+        imageFetchesInFlight.insert(fragmentID)
+        return true
+    }
+
+    /// Marks the fetch `key` for `fragmentID` as returned (delivered, failed or cancelled).
+    func endImageFetch(_ key: AnyHashable, for fragmentID: Int) {
+        guard imageFetchKeys[fragmentID] == key else { return }
+        imageFetchesInFlight.remove(fragmentID)
+    }
+
     /// Registers a fetch owned by one resident block so leaving that block cancels it eagerly.
     func addMediaHandle(_ handle: MediaHandle, for fragmentID: Int) {
         mediaHandlesByFragmentID[fragmentID, default: []].append(handle)
@@ -979,11 +1007,15 @@ public final class RenderCell {
         mediaHandles.removeAll(keepingCapacity: true)
         for handles in mediaHandlesByFragmentID.values { handles.forEach { $0.cancel() } }
         mediaHandlesByFragmentID.removeAll(keepingCapacity: true)
+        imageFetchKeys.removeAll(keepingCapacity: true)
+        imageFetchesInFlight.removeAll(keepingCapacity: true)
     }
 
     private func cancelPendingMedia(for fragmentIDs: Set<Int>) {
         for id in fragmentIDs {
             mediaHandlesByFragmentID.removeValue(forKey: id)?.forEach { $0.cancel() }
+            imageFetchKeys.removeValue(forKey: id)
+            imageFetchesInFlight.remove(id)
         }
     }
 

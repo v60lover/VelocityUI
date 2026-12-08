@@ -71,7 +71,11 @@ final class MediaDispatcher {
             let contentMode = VContentMode(rawValue: d.contentMode) ?? .fit
             let cornerRadius = d.cornerRadius
 
+            let fetchKey = AnyHashable(ImageFetchKey(
+                url: url, size: targetSize, scale: scale, contentMode: d.contentMode, cornerRadius: cornerRadius))
+            guard cell.beginImageFetch(fetchKey, for: fragmentID) else { continue }
             let task = Task { [weak cell] in
+                defer { cell?.endImageFetch(fetchKey, for: fragmentID) }
                 guard let img = await imageActor.image(
                     for: url,
                     targetSize: targetSize,
@@ -209,6 +213,23 @@ final class MediaDispatcher {
         let tolerance = 1 / max(1, scale)
         return abs(actual.width - expectedSize.width) <= tolerance
             && abs(actual.height - expectedSize.height) <= tolerance
+    }
+}
+/// Identity of one image fetch: same url, size, scale, content mode and rounding is the same fetch.
+private struct ImageFetchKey: Hashable {
+    let url: URL
+    let size: CGSize
+    let scale: CGFloat
+    let contentMode: Int
+    let cornerRadius: CGFloat
+
+    func hash(into h: inout Hasher) {
+        h.combine(url)
+        h.combine(size.width)
+        h.combine(size.height)
+        h.combine(scale)
+        h.combine(contentMode)
+        h.combine(cornerRadius)
     }
 }
 #endif
