@@ -66,6 +66,15 @@ final class CommitLink {
         }
     }
 
+    /// Asks for a tick rate; the link is created by `setRunning(true)` first.
+    func setFrameRateRange(_ range: CAFrameRateRange) {
+        guard link?.preferredFrameRateRange != range else { return }
+        link?.preferredFrameRateRange = range
+    }
+
+    /// Whether the link exists and is ticking.
+    var isRunning: Bool { link.map { !$0.isPaused } ?? false }
+
     deinit { link?.invalidate() }
 }
 

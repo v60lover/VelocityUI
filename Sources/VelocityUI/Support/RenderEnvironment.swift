@@ -14,12 +14,15 @@ import SwaTexRender
 /// DI contracts enforced by the designated init:
 /// - `imageActor.dimensionCache === dimensionCache` (same instance)
 /// - `videoController.videoPreparation === videoPreparation` (same instance)
+/// - `gifPlayback.gifActor === gifActor` (same instance)
 public final class RenderEnvironment: Sendable {
     public let textPool: TextMeasurementPool
     public let layoutCache: LayoutCache
     public let dimensionCache: DimensionCache
     public let imageActor: ImageActor
     public let gifActor: GIFActor
+    /// Main-actor GIF playback for this feed; one display link, fed by `mediaVisibilitySink`.
+    public let gifPlayback: GIFPlaybackDriver
     public let videoController: VideoController
     public let videoPreparation: VideoPreparationActor
 
@@ -121,8 +124,14 @@ public final class RenderEnvironment: Sendable {
         shelfSurfacePoolCapacity: Int = 4,
         mediaVisibilitySink: (any MediaVisibilitySink)? = nil,
         notificationCenter: NotificationCenter = .default,
-        evictionObserver: (@Sendable (MediaEvictionTarget) -> Void)? = nil
+        evictionObserver: (@Sendable (MediaEvictionTarget) -> Void)? = nil,
+        gifPlayback: GIFPlaybackDriver? = nil
     ) {
+        let gifPlayback = gifPlayback ?? GIFPlaybackDriver(gifActor: gifActor, notificationCenter: notificationCenter)
+        precondition(
+            gifPlayback.gifActor === gifActor,
+            "RenderEnvironment: gifPlayback.gifActor must be the same instance as gifActor"
+        )
         precondition(
             imageActor.dimensionCache === dimensionCache,
             "RenderEnvironment: imageActor.dimensionCache must be the same instance as dimensionCache — separate instances break the classify() hit contract"
@@ -136,6 +145,7 @@ public final class RenderEnvironment: Sendable {
         self.dimensionCache = dimensionCache
         self.imageActor = imageActor
         self.gifActor = gifActor
+        self.gifPlayback = gifPlayback
         self.videoController = videoController
         self.videoPreparation = videoPreparation
         self.bitmapCache = bitmapCache
@@ -149,7 +159,7 @@ public final class RenderEnvironment: Sendable {
         self.highlightRegistry = highlightRegistry
         self.formulaCache = formulaCache
         self.mathFontProvider = mathFontProvider
-        let sink = mediaVisibilitySink ?? videoController
+        let sink = mediaVisibilitySink ?? MediaSinkFanOut([videoController, gifPlayback])
         self.mediaVisibilitySink = sink
         self.lifecycleObserver = MediaLifecycleObserver(
             center: notificationCenter, sink: sink, gifActor: gifActor, videoPreparation: videoPreparation,

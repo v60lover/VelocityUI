@@ -82,7 +82,7 @@ final class MediaLifecycleObserverTests: XCTestCase {
         XCTAssertEqual(sink.backgroundCount, 1, "no delivery after deinit")
     }
 
-    func testDefaultSinkIsTheVideoController() {
+    func testDefaultSinkFansOutToVideoThenGIF() throws {
         let dc = DimensionCache()
         let videoPrep = VideoPreparationActor()
         let controller = VideoController(videoPreparation: videoPrep)
@@ -91,7 +91,11 @@ final class MediaLifecycleObserverTests: XCTestCase {
             imageActor: ImageActor(dimensionCache: dc), gifActor: GIFActor(),
             videoController: controller, videoPreparation: videoPrep, bitmapCache: BitmapCache(),
             notificationCenter: NotificationCenter())
-        XCTAssertTrue(env.mediaVisibilitySink === controller)
+        let fanOut = try XCTUnwrap(env.mediaVisibilitySink as? MediaSinkFanOut)
+        XCTAssertEqual(fanOut.receivers.count, 2)
+        XCTAssertTrue(fanOut.receivers[0] === controller)
+        XCTAssertTrue(fanOut.receivers[1] === env.gifPlayback)
+        XCTAssertTrue(env.gifPlayback.gifActor === env.gifActor)
     }
 }
 #endif
