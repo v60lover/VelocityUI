@@ -68,6 +68,13 @@ enum ShelvesFeedRow: Identifiable, Sendable, Equatable {
     }
 
     static let shelfEvery = 4
+    static let cardWidth: CGFloat = 140
+
+    /// Tallest card image (width / ratio) plus room for the two-line caption.
+    static func shelfHeight(for cards: [BenchmarkItem]) -> CGFloat {
+        let minRatio = cards.map { CGFloat($0.aspectRatio) }.min() ?? 1
+        return (cardWidth / minRatio + 44).rounded(.up)
+    }
     static let cardsPerShelf = 20
 
     /// A shelf after every `shelfEvery` rows; shelf cards are windows of the same item list.
@@ -128,8 +135,8 @@ private struct ShelvesBenchmarkCell: RenderView {
                     TextNode(card.caption, font: VFontDescriptor(size: 12, weight: VFontDescriptor.regularWeight))
                         .lineLimit(2)
                 }
-                .shelfHeight(330)
-                .cardWidth(140)
+                .shelfHeight(ShelvesFeedRow.shelfHeight(for: cards))
+                .cardWidth(ShelvesFeedRow.cardWidth)
             }
         }
     }

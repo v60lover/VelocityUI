@@ -3,7 +3,11 @@
 import UIKit
 
 final class RuntimePickerViewController: UITableViewController {
-    private let items: [BenchmarkItem]
+    private let mixedItems: [BenchmarkItem]
+    private let squareItems: [BenchmarkItem]
+    /// Toggled from the nav bar: all photos 1:1 (a typical uniform feed) vs mixed 1:2…2:1 ratios.
+    private var squarePhotos = false
+    private var items: [BenchmarkItem] { squarePhotos ? squareItems : mixedItems }
     private let imageSource: any ImageSource
     private let harness: BenchmarkHarness
 
@@ -23,7 +27,8 @@ final class RuntimePickerViewController: UITableViewController {
     private static let shelvesRowTitle = "VelocityUI — Shelves"
 
     init(items: [BenchmarkItem], imageSource: any ImageSource, harness: BenchmarkHarness) {
-        self.items = items
+        self.mixedItems = items
+        self.squareItems = BenchmarkDataset.generate(count: items.count, uniformAspectRatio: 1)
         self.imageSource = imageSource
         self.harness = harness
         super.init(style: .insetGrouped)
@@ -39,6 +44,18 @@ final class RuntimePickerViewController: UITableViewController {
         tableView.rowHeight = UITableView.automaticDimension
         tableView.estimatedRowHeight = 60
         navigationController?.navigationBar.prefersLargeTitles = true
+        updatePhotoModeButton()
+    }
+
+    private func updatePhotoModeButton() {
+        navigationItem.rightBarButtonItem = UIBarButtonItem(
+            title: squarePhotos ? "Photos: 1:1" : "Photos: mixed", style: .plain,
+            target: self, action: #selector(togglePhotoMode))
+    }
+
+    @objc private func togglePhotoMode() {
+        squarePhotos.toggle()
+        updatePhotoModeButton()
     }
 
     override func numberOfSections(in tableView: UITableView) -> Int { 2 }

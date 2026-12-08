@@ -3,13 +3,16 @@
 import Foundation
 
 enum BenchmarkDataset {
-    static func generate(count: Int, seed: UInt64 = 0) -> [BenchmarkItem] {
+    /// `uniformAspectRatio` forces every item to one ratio (e.g. 1 for square photos); the RNG
+    /// sequence is unchanged, so ids, photos and corner radii match the mixed dataset.
+    static func generate(count: Int, seed: UInt64 = 0, uniformAspectRatio: Double? = nil) -> [BenchmarkItem] {
         var rng = LCG(state: seed)
         return (0..<count).map { i in
             let aspectRatios: [Double] = [0.5, 0.75, 1.0, 1.33, 1.5, 2.0]
             let cornerRadii: [Double] = [0, 8, 16]
 
-            let aspectRatio = aspectRatios[Int(rng.next() % UInt64(aspectRatios.count))]
+            let randomRatio = aspectRatios[Int(rng.next() % UInt64(aspectRatios.count))]
+            let aspectRatio = uniformAspectRatio ?? randomRatio
             let cornerRadius = cornerRadii[Int(rng.next() % UInt64(cornerRadii.count))]
 
             // 800px wide covers full-width display up to 2× retina on most iPhones.
