@@ -1,20 +1,162 @@
 // VideoPreparationActor.swift
 
 #if canImport(UIKit)
+import AVFoundation
 import Foundation
 
-/// Stub: off-main video preparation pipeline, deferred to Phase 4 (Video support).
+/// Loads `AVURLAsset`s off-main and keeps the prepared ones in a small LRU.
+///
+/// Stores assets, not `AVPlayerItem`s: the asset is `Sendable`, the item is built on the main
+/// actor at attach time. Concurrent `prepare` calls for one URL share a single load; the load is
+/// cancelled once every waiter is gone. AVFoundation does its own networking, so the injected
+/// `URLSession` config does not apply to video loads.
 public actor VideoPreparationActor {
     nonisolated let _executor: DispatchQueueExecutor
     public nonisolated var unownedExecutor: UnownedSerialExecutor {
         _executor.asUnownedSerialExecutor()
     }
 
-    public init() {
-        _executor = DispatchQueueExecutor(label: "velocityui.video.preparation.actor")
+    struct InFlight {
+        let id: UUID
+        let task: Task<AVURLAsset?, Never>
+        var waiters: Int
     }
 
-    /// Drops prepared assets under memory pressure. No-op until the video pipeline lands.
-    public func evictAll() {}
+    let budget: Int
+    let dimensionCache: DimensionCache?
+    let beforeLoad: (@Sendable (URL) async -> Void)?
+    var assets: [URL: AVURLAsset] = [:]
+    /// Oldest first; the head is the next eviction victim.
+    var lruOrder: [URL] = []
+    var inFlight: [URL: InFlight] = [:]
+    nonisolated let posters = PosterStore()
+
+    /// - Parameters:
+    ///   - budget: max prepared assets kept (min 1). Default 8.
+    ///   - dimensionCache: when set, a video's natural size is stored under its URL if absent.
+    public init(budget: Int = 8, dimensionCache: DimensionCache? = nil) {
+        self.init(budget: budget, dimensionCache: dimensionCache, beforeLoad: nil)
+    }
+
+    init(budget: Int, dimensionCache: DimensionCache?, beforeLoad: (@Sendable (URL) async -> Void)?) {
+        _executor = DispatchQueueExecutor(label: "velocityui.video.preparation.actor")
+        self.budget = max(1, budget)
+        self.dimensionCache = dimensionCache
+        self.beforeLoad = beforeLoad
+    }
+
+    /// URLs currently prepared, least recently used first.
+    var cachedURLs: [URL] { lruOrder }
+    var inFlightCount: Int { inFlight.count }
+
+    /// Returns the prepared asset, loading it if needed. Nil when the file is not playable, the
+    /// load fails, or the call was cancelled; failures are never cached.
+    public func prepare(url: URL) async -> AVURLAsset? {
+        if let hit = assets[url] {
+            touch(url)
+            return hit
+        }
+        let entry: InFlight
+        if let existing = inFlight[url] {
+            entry = existing
+        } else {
+            let id = UUID()
+            let task = Task { await self.load(url: url, id: id) }
+            entry = InFlight(id: id, task: task, waiters: 0)
+        }
+        inFlight[url] = entry
+        inFlight[url]?.waiters += 1
+        let id = entry.id
+        let asset = await withTaskCancellationHandler {
+            await entry.task.value
+        } onCancel: {
+            Task { await self.waiterLeft(url: url, id: id) }
+        }
+        return Task.isCancelled ? nil : asset
+    }
+
+    /// Prepared asset for `url`, or nil. Counts as a use for LRU purposes.
+    public func asset(for url: URL) -> AVURLAsset? {
+        guard let hit = assets[url] else { return nil }
+        touch(url)
+        return hit
+    }
+
+    /// Abandons an in-flight load (the cell left the warm range). Prepared assets are kept.
+    public func cancel(url: URL) {
+        guard let entry = inFlight.removeValue(forKey: url) else { return }
+        entry.task.cancel()
+    }
+
+    /// Drops the prepared asset and any in-flight load for `url`.
+    public func evict(url: URL) {
+        cancel(url: url)
+        assets[url] = nil
+        lruOrder.removeAll { $0 == url }
+    }
+
+    /// Drops everything: assets, in-flight loads and cached posters. Called on memory warning.
+    public func evictAll() {
+        for entry in inFlight.values { entry.task.cancel() }
+        inFlight.removeAll()
+        assets.removeAll()
+        lruOrder.removeAll()
+        posters.removeAll()
+    }
+
+    // MARK: - Private
+
+    private func load(url: URL, id: UUID) async -> AVURLAsset? {
+        await beforeLoad?(url)
+        var result: AVURLAsset?
+        if !Task.isCancelled {
+            let asset = AVURLAsset(url: url)
+            if let playable = try? await asset.load(.isPlayable), playable, !Task.isCancelled {
+                await storeNaturalSize(of: asset, url: url)
+                result = asset
+            }
+        }
+        // Only the entry that still owns the slot may publish; cancel/evict removed it already.
+        guard inFlight[url]?.id == id else { return nil }
+        inFlight[url] = nil
+        guard let result, !Task.isCancelled else { return nil }
+        insert(result, for: url)
+        return result
+    }
+
+    private func storeNaturalSize(of asset: AVURLAsset, url: URL) async {
+        guard let cache = dimensionCache, cache.get(url) == nil,
+            let track = try? await asset.loadTracks(withMediaType: .video).first,
+            let (size, transform) = try? await track.load(.naturalSize, .preferredTransform)
+        else { return }
+        let oriented = size.applying(transform)
+        let natural = CGSize(width: abs(oriented.width), height: abs(oriented.height))
+        if natural.width > 0, natural.height > 0 { cache.store(natural, for: url) }
+    }
+
+    private func waiterLeft(url: URL, id: UUID) {
+        guard var entry = inFlight[url], entry.id == id else { return }
+        entry.waiters -= 1
+        if entry.waiters <= 0 {
+            inFlight[url] = nil
+            entry.task.cancel()
+        } else {
+            inFlight[url] = entry
+        }
+    }
+
+    private func insert(_ asset: AVURLAsset, for url: URL) {
+        assets[url] = asset
+        lruOrder.removeAll { $0 == url }
+        lruOrder.append(url)
+        while lruOrder.count > budget {
+            assets[lruOrder.removeFirst()] = nil
+        }
+    }
+
+    private func touch(_ url: URL) {
+        lruOrder.removeAll { $0 == url }
+        lruOrder.append(url)
+    }
 }
 #endif

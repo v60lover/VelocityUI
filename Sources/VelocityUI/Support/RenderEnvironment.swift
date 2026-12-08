@@ -201,7 +201,7 @@ public final class RenderEnvironment: Sendable {
         evictionObserver: (@Sendable (MediaEvictionTarget) -> Void)? = nil
     ) {
         let dc = DimensionCache(session: session)
-        let videoPrep = VideoPreparationActor()
+        let videoPrep = VideoPreparationActor(dimensionCache: dc)
         self.init(
             textPool: textPool,
             layoutCache: layoutCache,
