@@ -459,15 +459,6 @@ public struct GIFDescriptor: Sendable {
     public let appearanceHash: Int
 }
 
-public struct VideoDescriptor: Sendable {
-    public let url: URL?
-    public let autoplayThreshold: CGFloat?  // nil = never, 0.0–1.0 = onVisible
-    public let muted: Bool
-    public let loopEnabled: Bool
-    public let layoutHash: Int
-    public let appearanceHash: Int
-}
-
 public struct HostingDescriptor: Sendable {
     public let size: CGSize
     public let layoutHash: Int

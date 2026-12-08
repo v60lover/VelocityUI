@@ -19,7 +19,7 @@ public extension NodeTable {
             return BlockRenderContract(key: key, geometry: .measured, presentation: .geometry, geometryHash: d.layoutHash, appearanceHash: d.appearanceHash, contentRequest: d.url.map { _ in BlockContentRequest(key: key, generation: generation, kind: .gif(d)) })
         case .video(let d):
             let generation = Block.hash(d.layoutHash, d.appearanceHash)
-            return BlockRenderContract(key: key, geometry: .measured, presentation: .geometry, geometryHash: d.layoutHash, appearanceHash: d.appearanceHash, contentRequest: d.url.map { _ in BlockContentRequest(key: key, generation: generation, kind: .video(d)) })
+            return BlockRenderContract(key: key, geometry: d.aspectRatio.map(BlockGeometryPolicy.aspectRatio) ?? .measured, presentation: .geometry, geometryHash: d.layoutHash, appearanceHash: d.appearanceHash, contentRequest: d.url.map { _ in BlockContentRequest(key: key, generation: generation, kind: .video(d)) })
         case .customLayer(let size): return BlockRenderContract(key: key, geometry: .fixed(size), presentation: .geometry, geometryHash: Block.hash(size.width, size.height), appearanceHash: 0)
         // `naturalContentSize` is unknown at contract time (no measurement has run yet) --
         // this synthesized Block's fragment is only ever consulted for diffing (contentHash,

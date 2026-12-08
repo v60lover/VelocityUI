@@ -156,8 +156,16 @@ public func flatten<ID: Hashable & Sendable>(
                 layoutHash: n.layoutHash, appearanceHash: n.appearanceHash,
                 thumbnailData: n.thumbnailData, blurHash: n.blurHash,
                 customPlaceholderPayload: n.customPlaceholderPayload)))
+        case let n as AsyncVideoNode:
+            nodes.append(.video(VideoDescriptor(
+                url: n.url, autoplayThreshold: n.autoplay.threshold,
+                muted: n.muted, loopEnabled: n.loop,
+                layoutHash: n.layoutHash, appearanceHash: n.appearanceHash,
+                posterURL: n.posterURL, aspectRatio: n.aspectRatio,
+                contentMode: n.contentMode.rawValue, cornerRadius: n.cornerRadius,
+                thumbnailData: n.thumbnailData, blurHash: n.blurHash)))
         default:
-            // GIF / Video / Hosting DSL nodes are Phase 3–4; add a case here when they land.
+            // GIF / Hosting DSL nodes are Phase 3–4; add a case here when they land.
             // Unknown user-defined RenderNode types are not supported in Phase 1 — use RenderView.
             assertionFailure("flatten: unknown DSL node \(type(of: node)) — add a case to visit(_:parent:)")
             nodes.append(.spacer(0))
