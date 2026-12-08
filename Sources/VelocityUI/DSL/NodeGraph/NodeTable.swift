@@ -451,14 +451,6 @@ public struct ImageDescriptor: Sendable {
     }
 }
 
-public struct GIFDescriptor: Sendable {
-    public let url: URL?
-    public let loopCount: Int
-    public let autoplay: Bool
-    public let layoutHash: Int
-    public let appearanceHash: Int
-}
-
 public struct HostingDescriptor: Sendable {
     public let size: CGSize
     public let layoutHash: Int
