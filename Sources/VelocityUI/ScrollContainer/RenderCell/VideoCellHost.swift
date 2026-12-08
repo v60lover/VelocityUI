@@ -18,6 +18,8 @@ final class VideoCellHost: VideoSurfaceHost {
     private(set) var isPlayerReady = false
     private(set) weak var playerLayer: AVPlayerLayer?
     private var backgroundRadius: CGFloat = -1
+    /// The poster layer holds the last played frame; a first-frame poster must not replace it.
+    private var showsFrozenFrame = false
 
     init(container: CALayer, descriptor: VideoDescriptor) {
         self.container = container
@@ -41,6 +43,7 @@ final class VideoCellHost: VideoSurfaceHost {
     }
 
     func update(descriptor next: VideoDescriptor, size newSize: CGSize) {
+        if next.url != descriptor.url { showsFrozenFrame = false }
         descriptor = next
         size = newSize
         let bounds = CGRect(origin: .zero, size: newSize)
@@ -53,6 +56,7 @@ final class VideoCellHost: VideoSurfaceHost {
     }
 
     func setPoster(_ image: CGImage?) {
+        guard !showsFrozenFrame else { return }
         withoutActions { posterLayer.contents = image }
     }
 
@@ -61,6 +65,7 @@ final class VideoCellHost: VideoSurfaceHost {
 
     /// Drops the previous item's poster and any player layer; the poster is shown again.
     func resetForNewItem() {
+        showsFrozenFrame = false
         withoutActions {
             posterLayer.contents = nil
             posterLayer.opacity = 1
@@ -113,6 +118,14 @@ final class VideoCellHost: VideoSurfaceHost {
         guard playerLayer === layer else { return }
         isPlayerReady = true
         withoutActions { posterLayer.opacity = 0 }
+    }
+
+    func showFrozenFrame(_ image: CGImage) {
+        showsFrozenFrame = true
+        withoutActions {
+            posterLayer.contents = image
+            posterLayer.opacity = 1
+        }
     }
 
     // MARK: - Private

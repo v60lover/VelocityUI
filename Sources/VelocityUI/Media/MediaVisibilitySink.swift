@@ -54,6 +54,13 @@ enum MediaVisibilityMath {
         return max(0, visible.width * visible.height) / area
     }
 
+    /// Gap in points between `frame` and `viewport` (the larger of the two axes); 0 when they touch.
+    static func distance(of frame: CGRect, to viewport: CGRect) -> CGFloat {
+        let dx = max(0, frame.minX - viewport.maxX, viewport.minX - frame.maxX)
+        let dy = max(0, frame.minY - viewport.maxY, viewport.minY - frame.maxY)
+        return max(dx, dy)
+    }
+
     /// Floors to steps of 0.1; the epsilon keeps 0.3 from landing in bucket 2.
     static func bucket(for fraction: CGFloat) -> Int {
         min(10, max(0, Int(fraction * 10 + 1e-6)))

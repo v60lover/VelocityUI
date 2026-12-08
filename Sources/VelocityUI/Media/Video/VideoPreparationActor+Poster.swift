@@ -78,8 +78,32 @@ extension VideoPreparationActor {
             contentMode: contentMode, cornerRadius: cornerRadius)
     }
 
+    /// The frame at `time`, sized and rounded like a poster; not cached. Used to hold an evicted
+    /// player's last frame on screen.
+    public func frame(
+        for url: URL, at time: CMTime, targetSize: CGSize, scale: CGFloat,
+        contentMode: VContentMode = .fill, cornerRadius: CGFloat = 0
+    ) async -> CGImage? {
+        await decodeFrame(
+            url: url, at: time, exact: true, targetSize: targetSize, scale: scale,
+            contentMode: contentMode, cornerRadius: cornerRadius)
+    }
+
     private func generatePoster(
         url: URL, key: ImageCacheKey, targetSize: CGSize, scale: CGFloat,
+        contentMode: VContentMode, cornerRadius: CGFloat
+    ) async -> CGImage? {
+        guard let poster = await decodeFrame(
+            url: url, at: .zero, exact: false, targetSize: targetSize, scale: scale,
+            contentMode: contentMode, cornerRadius: cornerRadius) else { return nil }
+        // evictAll cancels this task; a memory warning must not be refilled by a late frame.
+        guard !Task.isCancelled else { return nil }
+        posters.store(poster, for: key)
+        return poster
+    }
+
+    private func decodeFrame(
+        url: URL, at time: CMTime, exact: Bool, targetSize: CGSize, scale: CGFloat,
         contentMode: VContentMode, cornerRadius: CGFloat
     ) async -> CGImage? {
         guard let asset = await prepare(url: url) else { return nil }
@@ -89,18 +113,17 @@ extension VideoPreparationActor {
 
         let generator = AVAssetImageGenerator(asset: asset)
         generator.appliesPreferredTrackTransform = true
+        if exact {
+            generator.requestedTimeToleranceBefore = .zero
+            generator.requestedTimeToleranceAfter = .zero
+        }
         // maximumSize fits the frame inside the box; .fill needs both sides covered, so it decodes
         // at full size and lets normaliseAndRound crop and downsample.
         if contentMode != .fill { generator.maximumSize = CGSize(width: w, height: h) }
-        guard let (frame, _) = try? await generator.image(at: .zero),
-            let poster = normaliseAndRound(
-                frame, targetSize: targetSize, cornerRadius: cornerRadius,
-                scale: scale, contentMode: contentMode)
-        else { return nil }
-        // evictAll cancels this task; a memory warning must not be refilled by a late frame.
-        guard !Task.isCancelled else { return nil }
-        posters.store(poster, for: key)
-        return poster
+        guard let (frame, _) = try? await generator.image(at: time) else { return nil }
+        return normaliseAndRound(
+            frame, targetSize: targetSize, cornerRadius: cornerRadius,
+            scale: scale, contentMode: contentMode)
     }
 }
 #endif

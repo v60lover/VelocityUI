@@ -19,7 +19,13 @@ extension VideoController {
     func commit() {
         let time = now()
         for entry in entries.values { startFetchIfNeeded(entry) }
-        if !isBackgrounded, let newcomer = attachCandidate(at: time) { attachOrSwap(newcomer) }
+        if !isBackgrounded {
+            if let newcomer = attachCandidate(at: time) {
+                attachOrSwap(newcomer, at: time)
+            } else if let early = prerollCandidate(), let slot = freeSlot() {
+                attach(early, using: slot)
+            }
+        }
         updatePlayback()
         needsCommit = hasPendingWork(at: time)
         commitLink?.setRunning(needsCommit)
@@ -30,7 +36,7 @@ extension VideoController {
         return time - since >= configuration.attachDwell - 1e-9
     }
 
-    private func isAttachable(_ entry: VideoEntry) -> Bool {
+    func isAttachable(_ entry: VideoEntry) -> Bool {
         entry.slot == nil && entry.asset != nil && !entry.failed && entry.host != nil && entry.descriptor != nil
     }
 
@@ -42,16 +48,39 @@ extension VideoController {
             }
     }
 
-    private func attachOrSwap(_ newcomer: VideoEntry) {
+    /// A swap does not attach right away: the victim first freezes its frame, then frees the slot,
+    /// and a later commit attaches the best candidate. One swap in flight at a time.
+    private func attachOrSwap(_ newcomer: VideoEntry, at time: TimeInterval) {
         if let slot = freeSlot() {
             attach(newcomer, using: slot)
             return
         }
-        guard let victim = Self.evictionVictim(entries.values.filter { $0.slot != nil }),
-              let slot = victim.slot,
+        guard !slots.contains(where: { $0.freeze != nil }) else { return }
+        let evictable = entries.values.filter { $0.slot != nil && isEvictable($0, at: time) }
+        guard let victim = Self.evictionVictim(evictable), let slot = victim.slot,
               newcomer.visibility - victim.visibility >= configuration.swapMargin - 1e-9 else { return }
-        unbind(slot)
-        attach(newcomer, using: slot)
+        if let distance = victim.distance, distance > 0 {
+            // Fully off screen (e.g. a preroll): hand the slot over now, freeze in the background.
+            releaseNow(slot)
+            attach(newcomer, using: slot)
+        } else {
+            releaseHoldingFrame(slot)
+        }
+    }
+
+    /// Off-screen players always go. Otherwise a player stays for `minAttachHold` after attach,
+    /// and while it plays at its autoplay threshold: without this, shelf scrolling ping-pongs slots.
+    private func isEvictable(_ entry: VideoEntry, at time: TimeInterval) -> Bool {
+        if entry.visibility < configuration.attachThreshold - 1e-9 { return true }
+        if isHeld(entry, at: time) { return false }
+        if entry.isPlaying, let threshold = entry.descriptor?.autoplayThreshold,
+           entry.visibility >= Double(threshold) - 1e-9 { return false }
+        return true
+    }
+
+    private func isHeld(_ entry: VideoEntry, at time: TimeInterval) -> Bool {
+        guard entry.slot != nil, let since = entry.attachedAt else { return false }
+        return time - since < configuration.minAttachHold - 1e-9
     }
 
     /// Lowest visibility, then paused before playing, then older attach, then stable key order.
@@ -68,7 +97,7 @@ extension VideoController {
     private func updatePlayback() {
         let allowed = !isBackgrounded && signals.isAutoplayAllowed()
         for entry in entries.values {
-            guard let slot = entry.slot, let threshold = entry.descriptor?.autoplayThreshold else { continue }
+            guard let slot = entry.slot, slot.freeze == nil, let threshold = entry.descriptor?.autoplayThreshold else { continue }
             let visibility = entry.visibility
             if slot.isPlaying {
                 if !allowed || visibility < Double(threshold) - configuration.pauseHysteresis - 1e-9 { pause(slot) }
@@ -79,7 +108,7 @@ extension VideoController {
     }
 
     private func startFetchIfNeeded(_ entry: VideoEntry) {
-        guard entry.aboveSince != nil, entry.asset == nil, entry.fetch == nil, !entry.failed,
+        guard entry.aboveSince != nil || entry.distance != nil, entry.asset == nil, entry.fetch == nil, !entry.failed,
               let url = entry.descriptor?.url else { return }
         let preparation = videoPreparation
         let key = entry.key
@@ -99,8 +128,12 @@ extension VideoController {
     /// Keep the display link alive only while a dwell is running or an attach could still happen.
     private func hasPendingWork(at time: TimeInterval) -> Bool {
         let slotAvailable = slots.contains(where: \.isFree) || slots.count < maxAttached
-        return !isBackgrounded && entries.values.contains { entry in
-            isAttachable(entry) && entry.aboveSince != nil && (!dwellElapsed(entry, at: time) || slotAvailable)
+        let holdRunning = entries.values.contains { isHeld($0, at: time) }
+        guard !isBackgrounded else { return false }
+        if slotAvailable && prerollCandidate() != nil { return true }
+        return entries.values.contains { entry in
+            isAttachable(entry) && entry.aboveSince != nil
+                && (!dwellElapsed(entry, at: time) || slotAvailable || holdRunning)
         }
     }
 }

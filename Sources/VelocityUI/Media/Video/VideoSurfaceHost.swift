@@ -13,5 +13,7 @@ protocol VideoSurfaceHost: AnyObject {
     func removePlayerLayer(_ layer: AVPlayerLayer)
     /// First frame is ready on `layer`; the poster can be hidden.
     func playerLayerDidBecomeReady(_ layer: AVPlayerLayer)
+    /// The player is about to be taken away: show `image` (its current frame) in place of it.
+    func showFrozenFrame(_ image: CGImage)
 }
 #endif

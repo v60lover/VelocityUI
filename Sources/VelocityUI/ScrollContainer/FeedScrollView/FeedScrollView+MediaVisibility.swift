@@ -27,7 +27,9 @@ extension FeedScrollView {
             let origin = resolvedFrames[ref.itemIndex].origin
             let frame = local.offsetBy(dx: origin.x, dy: origin.y)
             if ref.kind == .video {
-                visibleCells[ref.itemIndex]?.syncVideoRegistration(nodeIndex: ref.nodeIndex, key: ref.key, scale: scale)
+                visibleCells[ref.itemIndex]?.syncVideoRegistration(
+                    nodeIndex: ref.nodeIndex, key: ref.key, scale: scale,
+                    distance: MediaVisibilityMath.distance(of: frame, to: viewport))
             }
             mediaTracker.report(
                 ref.key, kind: ref.kind, fraction: MediaVisibilityMath.fraction(of: frame, clippedTo: viewport))

@@ -8,8 +8,9 @@ import Foundation
 ///
 /// Stores assets, not `AVPlayerItem`s: the asset is `Sendable`, the item is built on the main
 /// actor at attach time. Concurrent `prepare` calls for one URL share a single load; the load is
-/// cancelled once every waiter is gone. AVFoundation does its own networking, so the injected
-/// `URLSession` config does not apply to video loads.
+/// cancelled once every waiter is gone. `prefetchFile` downloads whole files with the injected
+/// `URLSession` into a disk cache; `prepare` opens the local copy when there is one, else the
+/// remote URL (AVFoundation then streams with its own networking).
 public actor VideoPreparationActor {
     nonisolated let _executor: DispatchQueueExecutor
     public nonisolated var unownedExecutor: UnownedSerialExecutor {
@@ -32,19 +33,35 @@ public actor VideoPreparationActor {
     nonisolated let posters = PosterStore()
     /// Poster generations in flight, so a prefetch and a cell share one AVAssetImageGenerator run.
     var posterInFlight: [ImageCacheKey: Task<CGImage?, Never>] = [:]
+    /// Disk cache of whole files; `prepare` opens the local copy when there is one.
+    nonisolated let files: VideoFileStore
+    var fileInFlight: [URL: Task<Void, Never>] = [:]
 
     /// - Parameters:
     ///   - budget: max prepared assets kept (min 1). Default 8.
     ///   - dimensionCache: when set, a video's natural size is stored under its URL if absent.
-    public init(budget: Int = 8, dimensionCache: DimensionCache? = nil) {
-        self.init(budget: budget, dimensionCache: dimensionCache, beforeLoad: nil)
+    ///   - session: downloads video files for the disk cache (`prefetchFile`).
+    ///   - fileDirectory: where cached files live. Default `Caches/VelocityUI-video`.
+    public init(
+        budget: Int = 8, dimensionCache: DimensionCache? = nil,
+        session: URLSession = .shared, fileDirectory: URL? = nil
+    ) {
+        self.init(
+            budget: budget, dimensionCache: dimensionCache, beforeLoad: nil,
+            session: session, fileDirectory: fileDirectory)
     }
 
-    init(budget: Int, dimensionCache: DimensionCache?, beforeLoad: (@Sendable (URL) async -> Void)?) {
+    init(
+        budget: Int, dimensionCache: DimensionCache?, beforeLoad: (@Sendable (URL) async -> Void)?,
+        session: URLSession = .shared, fileDirectory: URL? = nil
+    ) {
         _executor = DispatchQueueExecutor(label: "velocityui.video.preparation.actor")
         self.budget = max(1, budget)
         self.dimensionCache = dimensionCache
         self.beforeLoad = beforeLoad
+        self.files = VideoFileStore(
+            directory: fileDirectory ?? VideoFileStore.defaultDirectory(), session: session,
+            maxFileBytes: 16 << 20, maxTotalBytes: 200 << 20)
     }
 
     /// URLs currently prepared, least recently used first.
@@ -104,6 +121,8 @@ public actor VideoPreparationActor {
         assets.removeAll()
         lruOrder.removeAll()
         for task in posterInFlight.values { task.cancel() }
+        for task in fileInFlight.values { task.cancel() }
+        fileInFlight.removeAll()
         posterInFlight.removeAll()
         posters.removeAll()
     }
@@ -114,7 +133,7 @@ public actor VideoPreparationActor {
         await beforeLoad?(url)
         var result: AVURLAsset?
         if !Task.isCancelled {
-            let asset = AVURLAsset(url: url)
+            let asset = AVURLAsset(url: playableURL(for: url))
             if let playable = try? await asset.load(.isPlayable), playable, !Task.isCancelled {
                 await storeNaturalSize(of: asset, url: url)
                 result = asset

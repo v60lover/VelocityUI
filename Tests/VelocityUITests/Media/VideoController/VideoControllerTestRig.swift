@@ -14,6 +14,8 @@ final class RecordingHost: VideoSurfaceHost {
     func installPlayerLayer(_ layer: AVPlayerLayer) { installCount += 1; layer.frame = CGRect(x: 0, y: 0, width: 320, height: 180); container.addSublayer(layer) }
     func removePlayerLayer(_ layer: AVPlayerLayer) { removeCount += 1; layer.removeFromSuperlayer() }
     func playerLayerDidBecomeReady(_ layer: AVPlayerLayer) { readyCount += 1; onReady?() }
+    var frozenFrames: [CGImage] = []
+    func showFrozenFrame(_ image: CGImage) { frozenFrames.append(image) }
 }
 
 final class RecordingAudioConfigurator: VideoAudioSessionConfiguring, @unchecked Sendable {

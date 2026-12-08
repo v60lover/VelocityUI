@@ -45,8 +45,11 @@ extension ShelfController {
                 y: placement.hostFrame.minY + card.minY + local.minY,
                 width: local.width, height: local.height)
             if ref.kind == .video {
+                let shown = placement.hostFrame.intersection(placement.feedViewport)
                 visibleCells[ref.itemIndex]?.syncVideoRegistration(
-                    nodeIndex: ref.nodeIndex, key: ref.key, scale: displayScale)
+                    nodeIndex: ref.nodeIndex, key: ref.key, scale: displayScale,
+                    distance: MediaVisibilityMath.distance(
+                        of: frame, to: shown.isNull ? placement.feedViewport : shown))
             }
             mediaTracker.report(
                 ref.key, kind: ref.kind,

@@ -13,6 +13,8 @@ final class PlayerSlot {
     var isPlaying = false
     var readyObservation: NSKeyValueObservation?
     var statusObservation: NSKeyValueObservation?
+    /// Swap-out in progress: the frame is being captured before the slot is unbound.
+    var freeze: Task<Void, Never>?
 
     init() {
         player.isMuted = true
@@ -71,6 +73,9 @@ extension VideoController {
         slot.layer.cornerRadius = descriptor.cornerRadius
         slot.layer.masksToBounds = descriptor.cornerRadius > 0
         slot.player.replaceCurrentItem(with: item)
+        if let resume = entry.resumeTime {
+            slot.player.seek(to: resume, toleranceBefore: .zero, toleranceAfter: .zero)
+        }
         slot.layer.player = slot.player
         slot.readyObservation = slot.layer.observe(\.isReadyForDisplay, options: [.new]) { [weak self, weak slot] layer, change in
             guard change.newValue == true else { return }
@@ -89,6 +94,7 @@ extension VideoController {
         }
         attachCounter += 1
         entry.attachSeq = attachCounter
+        entry.attachedAt = now()
         entry.slot = slot
         host.installPlayerLayer(slot.layer)
         if slot.layer.isReadyForDisplay { host.playerLayerDidBecomeReady(slot.layer) }
@@ -96,14 +102,21 @@ extension VideoController {
 
     /// Pauses, empties and unbinds `slot`; the player stays in the pool for reuse.
     func unbind(_ slot: PlayerSlot) {
+        slot.freeze?.cancel()
+        slot.freeze = nil
         slot.readyObservation = nil
         slot.statusObservation = nil
+        if let key = slot.key, let entry = entries[key], let time = slot.player.currentItem?.currentTime(),
+           time.isNumeric, time.seconds >= Self.minResumeSeconds {
+            entry.resumeTime = time
+        }
         slot.player.pause()
         slot.isPlaying = false
         slot.player.replaceCurrentItem(with: nil)
         slot.layer.player = nil
         if let key = slot.key, let entry = entries[key] {
             entry.slot = nil
+            entry.attachedAt = nil
             if let host = entry.host { host.removePlayerLayer(slot.layer) } else { slot.layer.removeFromSuperlayer() }
         } else {
             slot.layer.removeFromSuperlayer()

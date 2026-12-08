@@ -37,16 +37,19 @@ extension RenderCell {
     }
 
     /// Keeps the controller's registration in step with this cell's host. Called from the
-    /// visibility pass with the exact `key` the tracker reports under.
-    func syncVideoRegistration(nodeIndex: Int, key: BlockKey, scale: CGFloat) {
+    /// visibility pass with the exact `key` the tracker reports under. `distance` is the gap in
+    /// points to the visible area; it lets the controller attach a player before the video shows.
+    func syncVideoRegistration(nodeIndex: Int, key: BlockKey, scale: CGFloat, distance: CGFloat? = nil) {
         guard let controller = videoController, let host = videoHosts[nodeIndex] else { return }
-        if host.registeredKey == key, controller.isRegistered(key, host: host) { return }
-        if let old = host.registeredKey, old != key { controller.unregister(key: old) }
-        host.registeredKey = key
-        let size = host.size
-        controller.register(
-            key: key, descriptor: host.descriptor,
-            pixelSize: CGSize(width: size.width * scale, height: size.height * scale), host: host)
+        if host.registeredKey != key || !controller.isRegistered(key, host: host) {
+            if let old = host.registeredKey, old != key { controller.unregister(key: old) }
+            host.registeredKey = key
+            let size = host.size
+            controller.register(
+                key: key, descriptor: host.descriptor,
+                pixelSize: CGSize(width: size.width * scale, height: size.height * scale), host: host)
+        }
+        if let distance { controller.updateDistance(key: key, distance: distance) }
     }
 
     /// Unregisters every host and shows its poster again; poster pixels stay for a same-item rebind.

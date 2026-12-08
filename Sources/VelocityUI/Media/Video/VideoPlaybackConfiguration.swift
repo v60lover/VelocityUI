@@ -13,6 +13,8 @@ struct VideoPlaybackConfiguration: Sendable {
     var pauseHysteresis: Double = 0.15
     /// A newcomer must beat the eviction victim's visibility by this much.
     var swapMargin: Double = 0.1
+    /// A just-attached player is not evicted for this long (unless it left the screen).
+    var minAttachHold: TimeInterval = 1.0
 }
 
 /// Reads the system switches that forbid autoplay. Injected so tests can flip them.

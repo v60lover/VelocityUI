@@ -91,7 +91,10 @@ public final class VideoController {
     func register(key: BlockKey, descriptor: VideoDescriptor, pixelSize: CGSize, host: any VideoSurfaceHost) {
         applyAudioPolicyOnce()
         let entry = entry(for: key)
-        if entry.descriptor?.url != descriptor.url { resetPlayback(of: entry) }
+        if entry.descriptor?.url != descriptor.url {
+            resetPlayback(of: entry)
+            entry.resumeTime = nil
+        }
         entry.descriptor = descriptor
         entry.pixelSize = pixelSize
         entry.host = host
@@ -170,6 +173,12 @@ final class VideoEntry {
     var failed = false
     var slot: PlayerSlot?
     var attachSeq = 0
+    /// Gap in points to the visible area, reported by the scroll container; nil if never reported.
+    var distance: CGFloat?
+    /// Where playback stopped when the slot was taken; the next attach continues from here.
+    var resumeTime: CMTime?
+    /// When the current slot was attached; nil while detached.
+    var attachedAt: TimeInterval?
 
     init(key: BlockKey) { self.key = key }
     var visibility: Double { Double(bucket) / 10 }
