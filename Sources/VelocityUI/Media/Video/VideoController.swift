@@ -25,6 +25,8 @@ public final class VideoController {
     let signals: VideoPlaybackSignals
     let now: @MainActor () -> TimeInterval
     let audioConfigurator: any VideoAudioSessionConfiguring
+    /// Serial queue that runs the audio-session call; keeps it off the main thread.
+    let audioQueue: DispatchQueue
     let notificationCenter: NotificationCenter
 
     var entries: [BlockKey: VideoEntry] = [:]
@@ -66,7 +68,8 @@ public final class VideoController {
         signals: VideoPlaybackSignals,
         scheduling: VideoCommitScheduling,
         now: @escaping @MainActor () -> TimeInterval,
-        audioConfigurator: any VideoAudioSessionConfiguring
+        audioConfigurator: any VideoAudioSessionConfiguring,
+        audioQueue: DispatchQueue = DispatchQueue(label: "VelocityUI.VideoController.audio", qos: .utility)
     ) {
         self.videoPreparation = videoPreparation
         self.maxAttached = min(max(1, maxAttached), Self.maxAttachedLimit)
@@ -76,6 +79,7 @@ public final class VideoController {
         self.signals = signals
         self.now = now
         self.audioConfigurator = audioConfigurator
+        self.audioQueue = audioQueue
         if scheduling == .displayLink { commitLink = CommitLink { [weak self] in self?.commit() } }
         observers = makeObservers()
     }
@@ -85,6 +89,7 @@ public final class VideoController {
     /// Gives the controller what the sink callbacks do not carry. Call on mount of a video
     /// fragment, with the same `key` later passed to the sink. `pixelSize` is the cell size in pixels.
     func register(key: BlockKey, descriptor: VideoDescriptor, pixelSize: CGSize, host: any VideoSurfaceHost) {
+        applyAudioPolicyOnce()
         let entry = entry(for: key)
         if entry.descriptor?.url != descriptor.url { resetPlayback(of: entry) }
         entry.descriptor = descriptor
@@ -92,6 +97,15 @@ public final class VideoController {
         entry.host = host
         entry.slot?.player.isMuted = descriptor.muted
         setNeedsCommit()
+    }
+
+    /// Fire-and-forget, once per controller; `setCategory` can block, so never on main.
+    private func applyAudioPolicyOnce() {
+        guard !audioApplied else { return }
+        audioApplied = true
+        let configurator = audioConfigurator
+        let policy = audioPolicy
+        audioQueue.async { configurator.apply(policy) }
     }
 
     /// Drops what `register` gave the key: detaches its player (the host shows its poster) and

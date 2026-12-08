@@ -16,10 +16,15 @@ final class RecordingHost: VideoSurfaceHost {
     func playerLayerDidBecomeReady(_ layer: AVPlayerLayer) { readyCount += 1; onReady?() }
 }
 
-@MainActor
-final class RecordingAudioConfigurator: VideoAudioSessionConfiguring {
-    var applied: [VideoAudioPolicy] = []
-    func apply(_ policy: VideoAudioPolicy) { applied.append(policy) }
+final class RecordingAudioConfigurator: VideoAudioSessionConfiguring, @unchecked Sendable {
+    private let lock = NSLock()
+    private var calls: [(policy: VideoAudioPolicy, onMain: Bool)] = []
+    func apply(_ policy: VideoAudioPolicy) {
+        lock.lock(); defer { lock.unlock() }
+        calls.append((policy, Thread.isMainThread))
+    }
+    var applied: [VideoAudioPolicy] { lock.lock(); defer { lock.unlock() }; return calls.map(\.policy) }
+    var appliedOnMain: [Bool] { lock.lock(); defer { lock.unlock() }; return calls.map(\.onMain) }
 }
 
 /// Controller wired with a manual commit, an injected clock and fake autoplay signals.
@@ -29,6 +34,7 @@ final class VideoRig {
     let center = NotificationCenter()
     let preparation = VideoPreparationActor()
     let controller: VideoController
+    let audioQueue = DispatchQueue(label: "VideoRig.audio")
     var hosts: [BlockKey: RecordingHost] = [:]
     var urls: [BlockKey: URL] = [:]
 
@@ -40,7 +46,7 @@ final class VideoRig {
             videoPreparation: preparation, maxAttached: maxAttached, audioPolicy: policy,
             notificationCenter: center, configuration: .init(),
             signals: VideoPlaybackSignals { state.autoplayAllowed },
-            scheduling: .manual, now: { state.time }, audioConfigurator: recorder)
+            scheduling: .manual, now: { state.time }, audioConfigurator: recorder, audioQueue: audioQueue)
     }
 
     @MainActor final class StateBox {
@@ -48,6 +54,9 @@ final class VideoRig {
         var autoplayAllowed = true
     }
     let state: StateBox
+
+    /// Waits for the audio queue to run everything queued so far.
+    func drainAudio() { audioQueue.sync {} }
 
     func advance(_ dt: TimeInterval) { state.time += dt }
     func setAutoplay(_ allowed: Bool) { state.autoplayAllowed = allowed }

@@ -60,7 +60,6 @@ extension VideoController {
     /// Binds a free (or new) slot to `entry`. Caller guarantees a slot is available.
     func attach(_ entry: VideoEntry, using slot: PlayerSlot) {
         guard let descriptor = entry.descriptor, let asset = entry.asset, let host = entry.host else { return }
-        applyAudioPolicyOnce()
         let item = AVPlayerItem(asset: asset)
         if entry.pixelSize.width > 0, entry.pixelSize.height > 0 {
             item.preferredMaximumResolution = entry.pixelSize
@@ -173,12 +172,6 @@ extension VideoController {
             entry.asset = nil
         }
         setNeedsCommit()
-    }
-
-    private func applyAudioPolicyOnce() {
-        guard !audioApplied else { return }
-        audioApplied = true
-        audioConfigurator.apply(audioPolicy)
     }
 }
 #endif

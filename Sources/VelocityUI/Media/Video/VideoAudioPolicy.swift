@@ -3,8 +3,8 @@
 #if canImport(UIKit)
 import AVFoundation
 
-/// How `VideoController` treats the shared `AVAudioSession`. Applied once, at the first attach,
-/// never from the scroll path; the controller never calls `setActive(false)`.
+/// How `VideoController` treats the shared `AVAudioSession`. Applied once, off the main thread,
+/// when the first video registers; the controller never calls `setActive(false)`.
 ///
 /// Sound-on playback is the app's job: set your own session category (for example `.playback`)
 /// before unmuting a video.
@@ -16,9 +16,9 @@ public enum VideoAudioPolicy: Sendable {
     case ambientMixWithOthers
 }
 
-/// Applies a `VideoAudioPolicy`. Injected so tests never touch the real session.
-@MainActor
-protocol VideoAudioSessionConfiguring {
+/// Applies a `VideoAudioPolicy`. Injected so tests never touch the real session. Called on the
+/// controller's audio queue, never on main.
+protocol VideoAudioSessionConfiguring: Sendable {
     func apply(_ policy: VideoAudioPolicy)
 }
 

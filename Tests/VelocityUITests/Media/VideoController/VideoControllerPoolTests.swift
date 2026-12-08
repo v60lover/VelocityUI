@@ -102,6 +102,23 @@ final class VideoControllerPoolTests: XCTestCase {
         XCTAssertEqual(rig.hosts[a]?.removeCount, 1)
     }
 
+    func testBucketJitterWithinSwapMarginDoesNotChurnAttachedPlayers() async {
+        let rig = VideoRig(maxAttached: 3)
+        for i in 0..<5 { rig.mount(i, url: fixture, bucket: [10, 9, 8, 7, 6][i], threshold: nil) }
+        await rig.settleAndCommit()
+        for _ in 0..<5 { rig.controller.commit() }
+        let attached = rig.controller._attachedKeys
+        XCTAssertEqual(attached.count, 3)
+        let installs = rig.hosts.values.map(\.installCount).reduce(0, +)
+        let removes = rig.hosts.values.map(\.removeCount).reduce(0, +)
+        // A drag pass: cards shift by a bucket, nobody beats a victim by the 0.1 margin.
+        for (i, bucket) in [9, 10, 8, 8, 5].enumerated() { rig.setBucket(i, bucket) }
+        for _ in 0..<5 { rig.advance(0.2); rig.controller.commit() }
+        XCTAssertEqual(rig.controller._attachedKeys, attached)
+        XCTAssertEqual(rig.hosts.values.map(\.installCount).reduce(0, +), installs)
+        XCTAssertEqual(rig.hosts.values.map(\.removeCount).reduce(0, +), removes)
+    }
+
     func testUnmountDetachesAndFreesSlot() async {
         let rig = VideoRig(maxAttached: 1)
         let a = rig.mount(0, url: fixture, bucket: 8)

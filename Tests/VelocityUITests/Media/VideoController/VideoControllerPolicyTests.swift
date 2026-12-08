@@ -94,17 +94,18 @@ final class VideoControllerPolicyTests: XCTestCase {
         XCTAssertFalse(rig.controller._isPlaying(key), "kept playing after autoplay was disabled")
     }
 
-    func testAudioPolicyAppliedOnceAtFirstAttach() async {
+    func testAudioPolicyAppliedOnceOffMainWhenFirstVideoRegisters() async {
         let rig = VideoRig(maxAttached: 2, policy: .ambientMixWithOthers)
+        rig.drainAudio()
+        XCTAssertTrue(rig.audio.applied.isEmpty, "policy applied before any video registered")
         rig.mount(0, url: fixture, bucket: 5)
         rig.mount(1, url: fixture, bucket: 5)
-        rig.controller.commit()
-        XCTAssertTrue(rig.audio.applied.isEmpty, "policy applied before any attach")
         await rig.settleAndCommit()
         rig.controller.commit()
+        rig.drainAudio()
         XCTAssertEqual(rig.controller._attachedKeys.count, 2)
-        XCTAssertEqual(rig.audio.applied.count, 1, "policy must be applied exactly once")
-        XCTAssertEqual(rig.audio.applied.first, .ambientMixWithOthers)
+        XCTAssertEqual(rig.audio.applied, [.ambientMixWithOthers], "policy must be applied exactly once")
+        XCTAssertEqual(rig.audio.appliedOnMain, [false], "AVAudioSession must never be touched on main")
     }
 
     func testAttachConfiguresPlayerAndLayer() async {
