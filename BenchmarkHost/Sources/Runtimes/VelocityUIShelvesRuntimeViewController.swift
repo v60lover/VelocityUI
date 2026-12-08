@@ -70,11 +70,8 @@ enum ShelvesFeedRow: Identifiable, Sendable, Equatable {
     static let shelfEvery = 4
     static let cardWidth: CGFloat = 140
 
-    /// Tallest card image (width / ratio) plus room for the two-line caption.
-    static func shelfHeight(for cards: [BenchmarkItem]) -> CGFloat {
-        let minRatio = cards.map { CGFloat($0.aspectRatio) }.min() ?? 1
-        return (cardWidth / minRatio + 44).rounded(.up)
-    }
+    /// Square card image (`.fill` crops any ratio) plus room for the two-line caption.
+    static let shelfHeight: CGFloat = cardWidth + 44
     static let cardsPerShelf = 20
 
     /// A shelf after every `shelfEvery` rows; shelf cards are windows of the same item list.
@@ -126,16 +123,14 @@ private struct ShelvesBenchmarkCell: RenderView {
             if case .shelf(_, let title, let cards) = row {
                 TextNode(title, font: VFontDescriptor(size: 20, weight: VFontDescriptor.boldWeight))
                 ShelfNode(items: cards, id: \.id) { card in
-                    // Real aspect ratio: `.fill` sizes the slot but does not crop yet, so a forced
-                    // square would stretch the image.
-                    AsyncImageNode(url: card.imageURL, aspectRatio: CGFloat(card.aspectRatio), contentMode: .fit)
+                    AsyncImageNode(url: card.imageURL, aspectRatio: 1, contentMode: .fill)
                         .cornerRadius(8)
                         .placeholder(thumbnail: card.thumbnailData)
                         .placeholder(blurHash: card.blurHash)
                     TextNode(card.caption, font: VFontDescriptor(size: 12, weight: VFontDescriptor.regularWeight))
                         .lineLimit(2)
                 }
-                .shelfHeight(ShelvesFeedRow.shelfHeight(for: cards))
+                .shelfHeight(ShelvesFeedRow.shelfHeight)
                 .cardWidth(ShelvesFeedRow.cardWidth)
             }
         }
