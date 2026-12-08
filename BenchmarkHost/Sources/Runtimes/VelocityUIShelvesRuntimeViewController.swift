@@ -34,7 +34,9 @@ final class VelocityUIShelvesRuntimeViewController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        let hostVC = UIHostingController(rootView: VelocityUIShelvesFeedView(rows: rows, environment: environment))
+        let hostVC = UIHostingController(rootView: VelocityUIShelvesFeedView(rows: rows, environment: environment) { [weak self] text in
+            self?.showTapToast(text)
+        })
         addChild(hostVC)
         hostVC.view.frame = view.bounds
         hostVC.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -64,6 +66,14 @@ enum ShelvesFeedRow: Identifiable, Sendable, Equatable {
         switch self {
         case .row(let item): return item.id
         case .shelf(let id, _, _): return id
+        }
+    }
+
+    /// "row 12" or "Shelf 3", for the tap toast.
+    var tapLabel: String {
+        switch self {
+        case .row(let item): return "row \(item.id)"
+        case .shelf(_, let title, _): return title
         }
     }
 
@@ -97,10 +107,15 @@ enum ShelvesFeedRow: Identifiable, Sendable, Equatable {
 private struct VelocityUIShelvesFeedView: View {
     let rows: [ShelvesFeedRow]
     let environment: RenderEnvironment
+    let toast: @MainActor (String) -> Void
 
     var body: some View {
         AsyncFeed(items: rows, environment: environment) { row in
             ShelvesBenchmarkCell(row: row)
+        }
+        .onTap { row, _ in toast("tap: \(row.tapLabel)") }
+        .onNodeTap { row, action, _ in
+            toast("tap: card \(action.rawValue) in \(row.tapLabel) (action \(action.rawValue))")
         }
         .prefetchWindow(ahead: 10, behind: 5)
     }
@@ -127,8 +142,10 @@ private struct ShelvesBenchmarkCell: RenderView {
                         .cornerRadius(8)
                         .placeholder(thumbnail: card.thumbnailData)
                         .placeholder(blurHash: card.blurHash)
+                        .action(card.id)
                     TextNode(card.caption, font: VFontDescriptor(size: 12, weight: VFontDescriptor.regularWeight))
                         .lineLimit(2)
+                        .action(card.id)
                 }
                 .shelfHeight(ShelvesFeedRow.shelfHeight)
                 .cardWidth(ShelvesFeedRow.cardWidth)

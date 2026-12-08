@@ -331,6 +331,7 @@ public final class FeedScrollView<Item: Identifiable & Sendable>: UIScrollView, 
         addSubview(interactionOverlay)
         let tap = UITapGestureRecognizer(target: self, action: #selector(handleTapGesture(_:)))
         interactionOverlay.addGestureRecognizer(tap)
+        shelves.onTap = { [weak self] point in self?.handleTap(at: point) }
 
         let codePan = HorizontalCodePanRecognizer(target: self, action: #selector(handleCodePan(_:)))
         codePan.hitTest = { [weak self] point in self?.resolveCodeBodyTarget(at: point) != nil }
@@ -492,7 +493,7 @@ public final class FeedScrollView<Item: Identifiable & Sendable>: UIScrollView, 
         }
         guard let index = resolveTappedIndex(at: contentPoint), index < items.count,
               let contentFrame = frameMap[index] else { return }
-        if let hit = resolveTappedAction(at: contentPoint, in: index) {
+        if let hit = resolveShelfCardAction(at: contentPoint, in: index) ?? resolveTappedAction(at: contentPoint, in: index) {
             onNodeTap?(items[index], hit.actionID, convert(hit.rect, to: nil))
             return
         }

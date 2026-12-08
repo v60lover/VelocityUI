@@ -23,6 +23,8 @@ final class ShelfHostCoordinator {
     private var idleClips: [ShelfClipView] = []
     private var staleBuffer: [BlockKey] = []
     private var pass = 0
+    /// Receives taps on any hosted surface, as a point in the feed's content space.
+    var onTap: ((CGPoint) -> Void)?
 
     init(environment: RenderEnvironment, cellPool: CellPool, mediaDispatcher: MediaDispatcher) {
         self.environment = environment
@@ -99,6 +101,7 @@ final class ShelfHostCoordinator {
             let frame = local.offsetBy(dx: origin.x, dy: origin.y)
             guard let host = host(for: ref, frame: frame, displayScale: displayScale) else { continue }
             host.seenPass = pass
+            host.itemIndex = ref.itemIndex
             if host.appearanceHash != ref.descriptor.appearanceHash {
                 host.appearanceHash = ref.descriptor.appearanceHash
                 host.controller.setTables(ref.descriptor.cards)
@@ -162,6 +165,7 @@ final class ShelfHostCoordinator {
             _ = ensureClip(for: victim, in: view, below: anchor)
         }
         host.controller.attach(surface: lease.surface)
+        lease.surface.onTap = { [weak self] point in self?.onTap?(point) }
         lease.surface.frame = frame
         if lease.surface.superview !== view { view.addSubview(lease.surface) }
         retireClip(of: host)

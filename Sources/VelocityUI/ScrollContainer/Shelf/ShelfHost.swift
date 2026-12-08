@@ -23,6 +23,8 @@ final class ShelfHost {
     let key: BlockKey
     let controller: ShelfController
     var appearanceHash: Int
+    /// Index of the outer row hosting this shelf; refreshed every sync pass.
+    var itemIndex = 0
     var frame: CGRect = .zero
     var clip: ShelfClipView?
     var seenPass = 0

@@ -218,7 +218,7 @@ final class ShelfController {
     }
 
     /// The ring entry, or a `LayoutCache` hit materialised into the ring (same as the outer feed).
-    private func committedEntry(for table: NodeTable, at index: Int) -> CellEntry? {
+    func committedEntry(for table: NodeTable, at index: Int) -> CellEntry? {
         if let entry = slot.workingRange.entry(at: index) { return entry }
         guard let entry = environment.layoutCache.cachedEntry(
             for: CacheKey(layoutHash: table.layoutHash, width: measureWidth)) else { return nil }

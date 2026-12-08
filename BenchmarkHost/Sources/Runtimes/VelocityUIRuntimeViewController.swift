@@ -42,7 +42,9 @@ final class VelocityUIRuntimeViewController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        let feedView = VelocityUIFeedView(items: benchmarkItems, environment: environment)
+        let feedView = VelocityUIFeedView(items: benchmarkItems, environment: environment) { [weak self] text in
+            self?.showTapToast(text)
+        }
         let hostVC = UIHostingController(rootView: feedView)
         addChild(hostVC)
         hostVC.view.frame = view.bounds
@@ -68,11 +70,14 @@ final class VelocityUIRuntimeViewController: UIViewController {
 private struct VelocityUIFeedView: View {
     let items: [BenchmarkItem]
     let environment: RenderEnvironment
+    let toast: @MainActor (String) -> Void
 
     var body: some View {
         AsyncFeed(items: items, environment: environment) { item in
             VelocityUIBenchmarkCell(item: item)
         }
+        .onTap { item, _ in toast("tap: row \(item.id)") }
+        .onNodeTap { item, action, _ in toast("tap: row \(item.id) (action \(action.rawValue))") }
         .prefetchWindow(ahead: 10, behind: 5)
     }
 }

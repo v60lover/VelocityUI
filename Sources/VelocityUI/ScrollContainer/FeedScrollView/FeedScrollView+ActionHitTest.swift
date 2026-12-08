@@ -48,30 +48,8 @@ extension FeedScrollView {
     ) -> (value: T, rect: CGRect, drawRect: CGRect)? {
         guard index < tables.count, let cellFrame = frameMap[index],
               let layout = workingRange.entry(at: index)?.layout else { return nil }
-        let table = tables[index]
-        var best: (value: T, rect: CGRect, drawRect: CGRect, depth: Int)?
-
-        // Mirrors collectFragments' coordinate math (Fragment.swift): totalFrame is local to
-        // the parent, so each level's absoluteFrame.origin becomes the next level's parentOrigin.
-        func walk(
-            _ node: ResolvedLayout, parentOrigin: CGPoint, depth: Int,
-            best: inout (value: T, rect: CGRect, drawRect: CGRect, depth: Int)?
-        ) {
-            let absoluteFrame = node.totalFrame.offsetBy(dx: parentOrigin.x, dy: parentOrigin.y)
-            if node.nodeIndex >= 0, let value = match(table, node.nodeIndex) {
-                let contentFrame = absoluteFrame.offsetBy(dx: cellFrame.minX, dy: cellFrame.minY)
-                if contentFrame.contains(contentPoint), best == nil || depth > best!.depth {
-                    let drawFrame = (node.contentFrame ?? node.totalFrame)
-                        .offsetBy(dx: parentOrigin.x + cellFrame.minX, dy: parentOrigin.y + cellFrame.minY)
-                    best = (value, contentFrame, drawFrame, depth)
-                }
-            }
-            for child in node.children {
-                walk(child, parentOrigin: absoluteFrame.origin, depth: depth + 1, best: &best)
-            }
-        }
-        walk(layout, parentOrigin: .zero, depth: 0, best: &best)
-        return best.map { ($0.value, $0.rect, $0.drawRect) }
+        return NodeHitTest.deepest(
+            in: layout, table: tables[index], origin: cellFrame.origin, at: contentPoint, match: match)
     }
 }
 #endif

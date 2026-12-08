@@ -10,7 +10,10 @@ import UIKit
 final class ShelfScrollSurface: UIScrollView, UIScrollViewDelegate {
     /// Called on every offset change with the new `contentOffset.x`. Cleared by `reset()`.
     var onScroll: ((CGFloat) -> Void)?
+    /// Called with a tap location in the superview's (feed content) space. Cleared by `reset()`.
+    var onTap: ((CGPoint) -> Void)?
     private(set) var contentLayer: CALayer?
+    private(set) var tapRecognizer: UITapGestureRecognizer?
     /// UIKit clears `isDecelerating` on touch-down, before the pan's begin check runs.
     private var decelerationInterrupted = false
 
@@ -18,6 +21,7 @@ final class ShelfScrollSurface: UIScrollView, UIScrollViewDelegate {
         super.init(frame: .zero)
         delegate = self
         configureForNesting()
+        installTapRecognizer()
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
@@ -33,6 +37,21 @@ final class ShelfScrollSurface: UIScrollView, UIScrollViewDelegate {
         contentInsetAdjustmentBehavior = .never
         scrollsToTop = false
         bounces = true
+    }
+
+    /// Observes taps without owning the touch: no cancellation, no delays, so the pan is untouched.
+    private func installTapRecognizer() {
+        let tap = UITapGestureRecognizer(target: self, action: #selector(handleTap(_:)))
+        tap.cancelsTouchesInView = false
+        tap.delaysTouchesBegan = false
+        tap.delaysTouchesEnded = false
+        addGestureRecognizer(tap)
+        tapRecognizer = tap
+    }
+
+    @objc private func handleTap(_ gesture: UITapGestureRecognizer) {
+        guard let superview else { return }
+        onTap?(gesture.location(in: superview))
     }
 
     /// Largest legal `contentOffset.x`. UIKit does not clamp programmatic offsets.
@@ -76,6 +95,7 @@ final class ShelfScrollSurface: UIScrollView, UIScrollViewDelegate {
     /// not report a scroll to the previous owner. The saved offset lives in the residency layer.
     func reset() {
         onScroll = nil
+        onTap = nil
         decelerationInterrupted = false
         detachContentLayer()
         layer.removeAllAnimations()
