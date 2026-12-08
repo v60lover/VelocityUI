@@ -133,15 +133,7 @@ final class VideoCellHost: VideoSurfaceHost {
     private func applyBackground(radius: CGFloat) {
         guard radius != backgroundRadius else { return }
         backgroundRadius = radius
-        if radius > 0 {
-            let gray = VColorDescriptor(red: 0.9, green: 0.9, blue: 0.92, alpha: 1)
-            backgroundLayer.backgroundColor = nil
-            backgroundLayer.contents = rasterizeCodeBlockBackground(cornerRadius: radius, color: gray)
-            backgroundLayer.contentsCenter = codeBlockBackgroundContentsCenter(cornerRadius: radius)
-        } else {
-            backgroundLayer.contents = nil
-            backgroundLayer.backgroundColor = UIColor.systemGray5.cgColor
-        }
+        MediaSlotBackground.apply(to: backgroundLayer, radius: radius)
     }
 
     private func withoutActions(_ body: () -> Void) {

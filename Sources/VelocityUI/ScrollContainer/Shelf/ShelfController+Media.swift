@@ -50,6 +50,9 @@ extension ShelfController {
                     nodeIndex: ref.nodeIndex, key: ref.key, scale: displayScale,
                     distance: MediaVisibilityMath.distance(
                         of: frame, to: shown.isNull ? placement.feedViewport : shown))
+            } else {
+                visibleCells[ref.itemIndex]?.syncGIFRegistration(
+                    nodeIndex: ref.nodeIndex, key: ref.key, scale: displayScale)
             }
             mediaTracker.report(
                 ref.key, kind: ref.kind,

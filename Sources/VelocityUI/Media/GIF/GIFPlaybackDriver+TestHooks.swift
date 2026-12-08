@@ -19,5 +19,10 @@ extension GIFPlaybackDriver {
     /// Whether any GIF wants ticks (the link runs exactly when this is true).
     func _testWantsTicks() -> Bool { entries.values.contains(where: isPlaying) }
     func _testLink() -> CommitLink? { link }
+    /// Keys with a live registration (a host and a spec).
+    func _testRegisteredKeys() -> Set<BlockKey> { Set(entries.values.filter { $0.spec != nil }.map(\.key)) }
+    func _testEntryCount() -> Int { entries.count }
+    /// Bumped whenever the key's player is reset; unchanged while one animation keeps running.
+    func _testGeneration(_ key: BlockKey) -> Int? { entries[key]?.generation }
 }
 #endif

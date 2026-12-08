@@ -25,7 +25,9 @@ public enum FragmentContent: Sendable {
     case codeCopyIcon
     /// A video: the cell hosts a poster plus the controller's `AVPlayerLayer`. See `VideoDescriptor`.
     case video(VideoDescriptor)
-    /// Spacer, hosting, gif, customLayer — frame only, no renderable content in Phase 1.
+    /// An animated GIF: the cell hosts a poster, then frames from `GIFPlaybackDriver`. See `GIFDescriptor`.
+    case gif(GIFDescriptor)
+    /// Spacer, hosting, customLayer — frame only, no renderable content.
     case geometry
 }
 
@@ -205,7 +207,9 @@ private nonisolated func collectFragments(
         )))
     case .video(let d):
         appendLeaf(.video(d))
-    case .spacer, .hosting, .gif, .customLayer, .shelf:
+    case .gif(let d):
+        appendLeaf(.gif(d))
+    case .spacer, .hosting, .customLayer, .shelf:
         appendLeaf(.geometry)
     case .vstack, .hstack, .zstack:
         // A framed container narrows the clip to its own slot; an unframed one

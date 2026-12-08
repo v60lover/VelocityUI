@@ -86,7 +86,9 @@ final class ShelfController {
         self.init(
             slot: slot, tables: tables, configuration: configuration, viewportWidth: viewportWidth,
             displayScale: displayScale, environment: environment,
-            cellPool: CellPool(placeholderRenderer: environment.placeholderRenderer, videoController: environment.videoController),
+            cellPool: CellPool(
+                placeholderRenderer: environment.placeholderRenderer, videoController: environment.videoController,
+                gifPlayback: environment.gifPlayback),
             mediaDispatcher: MediaDispatcher(
                 imageActor: environment.imageActor, visibleBlockStore: environment.visibleBlockStore,
                 bitmapCache: environment.bitmapCache,

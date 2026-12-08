@@ -317,7 +317,9 @@ public final class FeedScrollView<Item: Identifiable & Sendable>: UIScrollView, 
         )
         self.workingRange = WorkingRange()
         self.differ = RenderDiffer(dimensionCache: environment.dimensionCache)
-        self.cellPool = CellPool(placeholderRenderer: environment.placeholderRenderer, videoController: environment.videoController)
+        self.cellPool = CellPool(
+            placeholderRenderer: environment.placeholderRenderer, videoController: environment.videoController,
+            gifPlayback: environment.gifPlayback)
         self.mediaDispatcher = MediaDispatcher(
             imageActor: environment.imageActor,
             visibleBlockStore: environment.visibleBlockStore,

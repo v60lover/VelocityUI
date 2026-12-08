@@ -175,7 +175,7 @@ final class MediaDispatcher {
                 if let poster = cachedPoster(for: descriptor, targetSize: fragment.frame.size, scale: scale) {
                     map[fragment.id] = poster
                 }
-            case .codeBlockBackground, .codeCopyIcon, .geometry:
+            case .codeBlockBackground, .codeCopyIcon, .geometry, .gif:
                 continue
             }
         }

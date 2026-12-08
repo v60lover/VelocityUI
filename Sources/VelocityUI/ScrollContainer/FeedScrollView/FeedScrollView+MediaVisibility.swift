@@ -30,6 +30,8 @@ extension FeedScrollView {
                 visibleCells[ref.itemIndex]?.syncVideoRegistration(
                     nodeIndex: ref.nodeIndex, key: ref.key, scale: scale,
                     distance: MediaVisibilityMath.distance(of: frame, to: viewport))
+            } else {
+                visibleCells[ref.itemIndex]?.syncGIFRegistration(nodeIndex: ref.nodeIndex, key: ref.key, scale: scale)
             }
             mediaTracker.report(
                 ref.key, kind: ref.kind, fraction: MediaVisibilityMath.fraction(of: frame, clippedTo: viewport))

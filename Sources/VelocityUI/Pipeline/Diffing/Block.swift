@@ -291,7 +291,7 @@ public struct Block: Sendable {
             self.contentHash = Block.combineHash(descriptor.layoutHash, descriptor.appearanceHash)
         case .mathBlock(let descriptor):
             self.contentHash = Block.combineHash(descriptor.layoutHash, descriptor.appearanceHash)
-        case .codeBlockBackground, .codeCopyIcon, .geometry, .video:
+        case .codeBlockBackground, .codeCopyIcon, .geometry, .video, .gif:
             self.contentHash = 0
         }
         self.contract = BlockRenderContract(
@@ -330,7 +330,7 @@ public struct Block: Sendable {
         case .table(let descriptor): .table(descriptor)
         case .mathBlock(let descriptor): .mathBlock(descriptor)
         case .codeCopyIcon: .codeCopyIcon
-        case .geometry, .video: .geometry
+        case .geometry, .video, .gif: .geometry
         }
     }
 }

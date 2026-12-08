@@ -95,6 +95,10 @@ public final class RenderCell {
     var videoHosts: [Int: VideoCellHost] = [:]
     /// Set by the pool on dequeue; hosts register with it from the visibility pass.
     weak var videoController: VideoController?
+    /// GIF hosts by fragment id; each lives inside its fragment's sublayer.
+    var gifHosts: [Int: GIFCellHost] = [:]
+    /// Set by the pool on dequeue; hosts register with it from the visibility pass.
+    weak var gifPlayback: GIFPlaybackDriver?
     private var mediaHandles: [MediaHandle] = []
     private var mediaHandlesByFragmentID: [Int: [MediaHandle]] = [:]
     /// The image fetch (url + size) last started per fragment. Cleared with the fragment's handles.
@@ -167,6 +171,7 @@ public final class RenderCell {
 
         if !isSameItem {
             resetVideoHostsForNewItem()
+            resetGIFHostsForNewItem()
             CATransaction.begin()
             CATransaction.setDisableActions(true)
             for sub in sublayers.values {
@@ -266,6 +271,7 @@ public final class RenderCell {
                 let removedIDs = layerIdentityByFragmentID.keys.filter { layerIdentityByFragmentID[$0] == identity }
                 for id in removedIDs {
                     dropVideoHost(id)
+                    dropGIFHost(id)
                     layerIdentityByFragmentID.removeValue(forKey: id)
                     mediaFragmentIDs.remove(id)
                     placeholderPaintedFragmentIDs.remove(id)
@@ -275,6 +281,7 @@ public final class RenderCell {
             let inactiveIDs = layerIdentityByFragmentID.keys.filter { !incomingIDs.contains($0) }
             for id in inactiveIDs {
                 dropVideoHost(id)
+                dropGIFHost(id)
                 layerIdentityByFragmentID.removeValue(forKey: id)
                 mediaFragmentIDs.remove(id)
                 placeholderPaintedFragmentIDs.remove(id)
@@ -287,6 +294,7 @@ public final class RenderCell {
             let identity = layerIdentity(for: fragment)
             layerIdentityByFragmentID[fragment.id] = identity
             dropStaleVideoHost(for: fragment)
+            dropStaleGIFHost(for: fragment)
             let sub: CALayer
             if let existing = sublayers[identity] {
                 sub = existing
@@ -586,6 +594,8 @@ public final class RenderCell {
                 placeholderPaintedFragmentIDs.remove(fragment.id)
                 if case .video(let video) = fragment.content {
                     applyVideoHost(for: fragment, descriptor: video, container: sub, poster: synchronousContent[fragment.id])
+                } else if case .gif(let gif) = fragment.content {
+                    applyGIFHost(for: fragment, descriptor: gif, container: sub)
                 }
             }
 
@@ -618,8 +628,8 @@ public final class RenderCell {
 
         // A fully synchronous image mount also reveals immediately, without a fade.
         // Must run inside setDisableActions(true) so the opacity changes are instant.
-        // A video host paints its own background and poster, so the cell reveals at once.
-        if hasPaintedText || allMediaReady || !videoHosts.isEmpty {
+        // A video or GIF host paints its own background and poster, so the cell reveals at once.
+        if hasPaintedText || allMediaReady || !videoHosts.isEmpty || !gifHosts.isEmpty {
             if allMediaReady {
                 allMediaLoaded = true
             }

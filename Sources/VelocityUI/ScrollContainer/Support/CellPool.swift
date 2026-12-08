@@ -10,6 +10,7 @@ import UIKit
 final class CellPool {
     private let placeholderRenderer: any PlaceholderRenderer
     private weak var videoController: VideoController?
+    private weak var gifPlayback: GIFPlaybackDriver?
     private var pools: [CellKind: [RenderCell]] = [:]
 
     /// Counts `dequeue(kind:)` calls that fell through to `RenderCell(kind:)` (a pool miss, the
@@ -27,9 +28,13 @@ final class CellPool {
 
     /// `videoController` is what dequeued cells register their video hosts with; nil leaves
     /// video fragments as poster-only.
-    init(placeholderRenderer: any PlaceholderRenderer, videoController: VideoController? = nil) {
+    init(
+        placeholderRenderer: any PlaceholderRenderer, videoController: VideoController? = nil,
+        gifPlayback: GIFPlaybackDriver? = nil
+    ) {
         self.placeholderRenderer = placeholderRenderer
         self.videoController = videoController
+        self.gifPlayback = gifPlayback
     }
 
     /// Returns a cell from the pool, or allocates a new one.
@@ -46,6 +51,7 @@ final class CellPool {
             cell = RenderCell(kind: kind, placeholderRenderer: placeholderRenderer)
         }
         cell.videoController = videoController
+        cell.gifPlayback = gifPlayback
         return cell
     }
 
@@ -54,6 +60,7 @@ final class CellPool {
     func returnToPool(_ cell: RenderCell) {
         cell.cancelPendingMedia()
         cell.releaseVideoHosts()
+        cell.releaseGIFHosts()
         pools[cell.kind, default: []].append(cell)
         returnToPoolCount += 1
     }

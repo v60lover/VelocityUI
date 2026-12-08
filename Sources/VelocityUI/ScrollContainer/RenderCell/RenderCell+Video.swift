@@ -19,7 +19,9 @@ extension RenderCell {
         host.update(descriptor: descriptor, size: fragment.frame.size)
         if let poster {
             host.setPoster(poster)
-        } else if !host.hasPoster, let placeholder = videoPlaceholder(descriptor, size: fragment.frame.size) {
+        } else if !host.hasPoster, let placeholder = mediaPlaceholder(
+            thumbnailData: descriptor.thumbnailData, blurHash: descriptor.blurHash,
+            cornerRadius: descriptor.cornerRadius, size: fragment.frame.size) {
             host.setPoster(placeholder)
         }
     }
@@ -84,13 +86,14 @@ extension RenderCell {
         host.releasePlayer()
     }
 
-    private func videoPlaceholder(_ descriptor: VideoDescriptor, size: CGSize) -> CGImage? {
-        if let data = descriptor.thumbnailData,
-           let image = placeholderRenderer.render(.thumbnail(data), targetSize: size, cornerRadius: descriptor.cornerRadius) {
+    /// Thumbnail first, then BlurHash; nil leaves the slot background showing. Shared with GIF hosts.
+    func mediaPlaceholder(thumbnailData: Data?, blurHash: String?, cornerRadius: CGFloat, size: CGSize) -> CGImage? {
+        if let data = thumbnailData,
+           let image = placeholderRenderer.render(.thumbnail(data), targetSize: size, cornerRadius: cornerRadius) {
             return image
         }
-        if let hash = descriptor.blurHash {
-            return placeholderRenderer.render(.blurHash(hash), targetSize: size, cornerRadius: descriptor.cornerRadius)
+        if let hash = blurHash {
+            return placeholderRenderer.render(.blurHash(hash), targetSize: size, cornerRadius: cornerRadius)
         }
         return nil
     }
