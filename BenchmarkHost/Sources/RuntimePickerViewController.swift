@@ -63,7 +63,7 @@ final class RuntimePickerViewController: UITableViewController {
     override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
         switch section {
         case 0: return runtimes.count
-        default: return 3
+        default: return 4
         }
     }
 
@@ -88,6 +88,12 @@ final class RuntimePickerViewController: UITableViewController {
             content.secondaryText = "Scroll benchmark"
             content.image = UIImage(systemName: "square.stack.3d.up")
         default:
+            if indexPath.row == 3 {
+                content.text = "Video spike"
+                content.secondaryText = "ns55.1 on-device checks: audio, decoders, first frame, corners, loop"
+                content.image = UIImage(systemName: "play.rectangle")
+                break
+            }
             if indexPath.row == 2 {
                 content.text = Self.shelvesRowTitle
                 content.secondaryText = "Horizontal shelves between rows, live-only"
@@ -112,6 +118,10 @@ final class RuntimePickerViewController: UITableViewController {
             let vc = makeRuntimeVC(runtime: runtime)
             navigationController?.pushViewController(vc, animated: true)
         default:
+            if indexPath.row == 3 {
+                navigationController?.pushViewController(VideoSpikeViewController(), animated: true)
+                return
+            }
             if indexPath.row == 2 {
                 navigationController?.pushViewController(
                     VelocityUIShelvesRuntimeViewController(items: items, harness: harness), animated: true)
