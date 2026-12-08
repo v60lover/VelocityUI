@@ -21,7 +21,9 @@ extension FeedScrollView {
         let top = contentOffset.y
         let changed = shelves.updateResidency(
             tables: tables, itemFrames: resolvedFrames, viewportTop: top,
-            viewportBottom: top + bounds.height, lookahead: bounds.height / 2)
+            viewportBottom: top + bounds.height, lookahead: bounds.height / 2,
+            workingRange: workingRange, feedWidth: bounds.width,
+            displayScale: max(1, traitCollection.displayScale))
         if changed { syncShelves(keep: keep) }
     }
 }

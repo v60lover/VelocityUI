@@ -136,7 +136,8 @@ final class ShelfImagePrefetchTests: XCTestCase {
         await env.imageActor._testResetPrefetchedURLs()
         let changed = coordinator.updateResidency(
             tables: [table], itemFrames: [CGRect(x: 0, y: 5_000, width: 375, height: 140)],
-            viewportTop: 0, viewportBottom: 667, lookahead: 333)
+            viewportTop: 0, viewportBottom: 667, lookahead: 333,
+            workingRange: WorkingRange(capacity: 8), feedWidth: 375, displayScale: 2)
         XCTAssertFalse(changed)
         XCTAssertEqual(env.shelfPool.residentCount, 0, "an off-window shelf holds no slot")
         let requested = await env.imageActor._testGetPrefetchedURLs()

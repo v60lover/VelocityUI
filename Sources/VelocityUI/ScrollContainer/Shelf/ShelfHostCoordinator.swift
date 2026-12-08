@@ -14,7 +14,7 @@ final class ShelfHostCoordinator {
         let descriptor: ShelfDescriptor
     }
 
-    private let environment: RenderEnvironment
+    let environment: RenderEnvironment
     private let cellPool: CellPool
     private let mediaDispatcher: MediaDispatcher
     private var refs: [Ref] = []
@@ -54,7 +54,8 @@ final class ShelfHostCoordinator {
     /// Applies the gate for the shelves inside the outer prefetch window, most visible first.
     /// Returns true when residency changed, so the caller can mount newly resident shelves.
     func updateResidency(
-        tables: [NodeTable], itemFrames: [CGRect], viewportTop: CGFloat, viewportBottom: CGFloat, lookahead: CGFloat
+        tables: [NodeTable], itemFrames: [CGRect], viewportTop: CGFloat, viewportBottom: CGFloat, lookahead: CGFloat,
+        workingRange: WorkingRange, feedWidth: CGFloat, displayScale: CGFloat
     ) -> Bool {
         rebuildRefsIfNeeded(tables)
         let pool = environment.shelfPool
@@ -72,7 +73,14 @@ final class ShelfHostCoordinator {
         for key in transition.exited {
             if let host = hosts[key] { tearDown(host) }
         }
-        _ = pool.updateResidency(windowKeys: windowKeys, offsetX: { pool.savedOffsetX(for: $0) })
+        let update = pool.updateResidency(windowKeys: windowKeys, offsetX: { pool.savedOffsetX(for: $0) })
+        for slot in update.entered {
+            guard let ref = refs.first(where: { $0.descriptor.shelfKey == slot.key }) else { continue }
+            warm(slot, descriptor: ref.descriptor,
+                 viewportWidth: warmViewportWidth(
+                    for: ref, itemFrames: itemFrames, workingRange: workingRange, feedWidth: feedWidth),
+                 displayScale: displayScale)
+        }
         return !transition.isEmpty
     }
 
@@ -125,9 +133,7 @@ final class ShelfHostCoordinator {
         let d = ref.descriptor
         let controller = ShelfController(
             slot: slot, tables: d.cards,
-            configuration: .init(
-                cardWidth: d.cardWidth, height: d.height, spacing: d.spacing, warmAhead: d.prefetchAhead,
-                snap: d.snap),
+            configuration: .init(d),
             viewportWidth: frame.width, displayScale: displayScale, environment: environment,
             cellPool: cellPool, mediaDispatcher: mediaDispatcher)
         let host = ShelfHost(key: key, controller: controller, appearanceHash: d.appearanceHash)
