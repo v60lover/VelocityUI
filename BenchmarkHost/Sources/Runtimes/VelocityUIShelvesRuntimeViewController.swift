@@ -119,14 +119,16 @@ private struct ShelvesBenchmarkCell: RenderView {
             if case .shelf(_, let title, let cards) = row {
                 TextNode(title, font: VFontDescriptor(size: 20, weight: VFontDescriptor.boldWeight))
                 ShelfNode(items: cards, id: \.id) { card in
-                    AsyncImageNode(url: card.imageURL, aspectRatio: 1, contentMode: .fill)
+                    // Real aspect ratio: `.fill` sizes the slot but does not crop yet, so a forced
+                    // square would stretch the image.
+                    AsyncImageNode(url: card.imageURL, aspectRatio: CGFloat(card.aspectRatio), contentMode: .fit)
                         .cornerRadius(8)
                         .placeholder(thumbnail: card.thumbnailData)
                         .placeholder(blurHash: card.blurHash)
                     TextNode(card.caption, font: VFontDescriptor(size: 12, weight: VFontDescriptor.regularWeight))
                         .lineLimit(2)
                 }
-                .shelfHeight(200)
+                .shelfHeight(330)
                 .cardWidth(140)
             }
         }
