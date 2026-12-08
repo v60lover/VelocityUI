@@ -5,8 +5,8 @@ import UIKit
 import VelocityUI
 
 /// Live-only demo for video (VelocityUI-ns55.6): image rows mixed with 16:9 and 9:16 video rows
-/// and one shelf of video cards. Half of the videos have no `posterURL`, so their poster is a
-/// generated first frame.
+/// and one shelf of video cards. Clips carry no `posterURL`: the poster is the generated first
+/// frame, so the poster-to-video switch is seamless.
 @MainActor
 final class VelocityUIVideoFeedRuntimeViewController: UIViewController {
     private let rows: [VideoFeedRow]
@@ -36,6 +36,7 @@ final class VelocityUIVideoFeedRuntimeViewController: UIViewController {
 
 struct VideoClip: Sendable, Equatable {
     let url: URL
+    /// Must show this clip (it stands in until the first frame renders); nil generates one.
     let posterURL: URL?
     let aspectRatio: Double
 }
@@ -65,23 +66,21 @@ enum VideoFeedRow: Identifiable, Sendable, Equatable {
     static let cardWidth: CGFloat = 124
 
     /// A video row after every two image rows, alternating 16:9 and 9:16; a shelf of video cards
-    /// after every eighth. Even clips carry a poster URL, odd ones get a generated poster.
+    /// after every eighth. No clip has a hosted poster of its own, so none gets a `posterURL`.
     static func mix(_ items: [BenchmarkItem]) -> [VideoFeedRow] {
         var result: [VideoFeedRow] = []
         var clipNumber = 0
-        func clip(aspect: Double, item: BenchmarkItem) -> VideoClip {
+        func clip(aspect: Double) -> VideoClip {
             defer { clipNumber += 1 }
-            return VideoClip(
-                url: videoURLs[clipNumber % videoURLs.count],
-                posterURL: clipNumber % 2 == 0 ? item.imageURL : nil, aspectRatio: aspect)
+            return VideoClip(url: videoURLs[clipNumber % videoURLs.count], posterURL: nil, aspectRatio: aspect)
         }
         for (index, item) in items.enumerated() {
             result.append(.image(item))
             guard (index + 1) % 2 == 0 else { continue }
             let portrait = (index / 2) % 2 == 1
-            result.append(.video(id: index, clip: clip(aspect: portrait ? 9.0 / 16 : 16.0 / 9, item: item), caption: item.caption))
+            result.append(.video(id: index, clip: clip(aspect: portrait ? 9.0 / 16 : 16.0 / 9), caption: item.caption))
             if (index + 1) % 8 == 0 {
-                let clips = (0..<6).map { clip(aspect: 9.0 / 16, item: items[(index + $0) % items.count]) }
+                let clips = (0..<6).map { _ in clip(aspect: 9.0 / 16) }
                 result.append(.shelf(id: index, clips: clips))
             }
         }
