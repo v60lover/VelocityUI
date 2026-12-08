@@ -16,6 +16,8 @@ final class ShelfScrollSurface: UIScrollView, UIScrollViewDelegate {
     private(set) var tapRecognizer: UITapGestureRecognizer?
     /// UIKit clears `isDecelerating` on touch-down, before the pan's begin check runs.
     private var decelerationInterrupted = false
+    /// Snap config for the current shelf. Cleared by `reset()`.
+    var snap = Snap()
 
     init() {
         super.init(frame: .zero)
@@ -97,6 +99,7 @@ final class ShelfScrollSurface: UIScrollView, UIScrollViewDelegate {
         onScroll = nil
         onTap = nil
         decelerationInterrupted = false
+        applySnap(.continuous, cardWidth: 0, spacing: 0)
         detachContentLayer()
         layer.removeAllAnimations()
         setContentOffset(.zero, animated: false)

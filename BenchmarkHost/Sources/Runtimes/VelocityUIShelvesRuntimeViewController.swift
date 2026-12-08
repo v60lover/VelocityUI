@@ -84,6 +84,9 @@ enum ShelvesFeedRow: Identifiable, Sendable, Equatable {
     static let shelfHeight: CGFloat = cardWidth + 44
     static let cardsPerShelf = 20
 
+    /// Cycles snap modes by shelf index so they can be compared on device.
+    static func snap(forShelf n: Int) -> ShelfSnap { [.continuous, .leadingBoundary, .paging][n % 3] }
+
     /// A shelf after every `shelfEvery` rows; shelf cards are windows of the same item list.
     static func mix(_ items: [BenchmarkItem]) -> [ShelvesFeedRow] {
         guard !items.isEmpty else { return [] }
@@ -94,7 +97,7 @@ enum ShelvesFeedRow: Identifiable, Sendable, Equatable {
             if (index + 1) % shelfEvery == 0 {
                 let start = (shelfNumber * cardsPerShelf) % items.count
                 let cards = (0..<cardsPerShelf).map { items[(start + $0) % items.count] }
-                result.append(.shelf(id: 1_000_000 + shelfNumber, title: "Shelf \(shelfNumber + 1)", cards: cards))
+                result.append(.shelf(id: 1_000_000 + shelfNumber, title: "Shelf \(shelfNumber + 1) · \(snap(forShelf: shelfNumber))", cards: cards))
                 shelfNumber += 1
             }
         }
@@ -135,7 +138,7 @@ private struct ShelvesBenchmarkCell: RenderView {
                     .placeholder(blurHash: item.blurHash)
                 TextNode("random string \n random string", font: .body).lineLimit(2)
             }
-            if case .shelf(_, let title, let cards) = row {
+            if case .shelf(let id, let title, let cards) = row {
                 TextNode(title, font: VFontDescriptor(size: 20, weight: VFontDescriptor.boldWeight))
                 ShelfNode(items: cards, id: \.id) { card in
                     AsyncImageNode(url: card.imageURL, aspectRatio: 1, contentMode: .fill)
@@ -149,6 +152,7 @@ private struct ShelvesBenchmarkCell: RenderView {
                 }
                 .shelfHeight(ShelvesFeedRow.shelfHeight)
                 .cardWidth(ShelvesFeedRow.cardWidth)
+                .snap(ShelvesFeedRow.snap(forShelf: id - 1_000_000))
             }
         }
     }

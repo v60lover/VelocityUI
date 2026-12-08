@@ -20,6 +20,7 @@ final class ShelfController {
         /// Cards past the visible edge that stay mounted and warm.
         var warmAhead = 4
         var warmBehind = 2
+        var snap: ShelfSnap = .continuous
     }
 
     let slot: ShelfResidencySlot

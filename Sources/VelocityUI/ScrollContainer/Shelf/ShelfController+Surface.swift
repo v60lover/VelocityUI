@@ -16,6 +16,7 @@ extension ShelfController {
             restoredOffsetX: environment.shelfPool.savedOffsetX(for: slot.key))
         contentLayer.frame = CGRect(x: 0, y: 0, width: contentWidth, height: configuration.height)
         surface.attach(contentLayer: contentLayer)
+        surface.applySnap(configuration.snap, cardWidth: configuration.cardWidth, spacing: configuration.spacing)
         surface.onScroll = { [weak self] x in self?.scrollOffsetDidChange(x) }
         scrollOffsetDidChange(surface.contentOffset.x)
     }

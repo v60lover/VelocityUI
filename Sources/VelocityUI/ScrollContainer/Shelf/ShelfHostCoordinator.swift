@@ -126,7 +126,8 @@ final class ShelfHostCoordinator {
         let controller = ShelfController(
             slot: slot, tables: d.cards,
             configuration: .init(
-                cardWidth: d.cardWidth, height: d.height, spacing: d.spacing, warmAhead: d.prefetchAhead),
+                cardWidth: d.cardWidth, height: d.height, spacing: d.spacing, warmAhead: d.prefetchAhead,
+                snap: d.snap),
             viewportWidth: frame.width, displayScale: displayScale, environment: environment,
             cellPool: cellPool, mediaDispatcher: mediaDispatcher)
         let host = ShelfHost(key: key, controller: controller, appearanceHash: d.appearanceHash)
