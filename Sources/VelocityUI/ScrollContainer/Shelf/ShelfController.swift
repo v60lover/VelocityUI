@@ -213,7 +213,11 @@ final class ShelfController {
     }
 
     private func refreshCard(_ cell: RenderCell, at index: Int) {
-        guard index < tables.count, let entry = committedEntry(for: tables[index], at: index) else { return }
+        guard index < tables.count else { return }
+        guard let entry = committedEntry(for: tables[index], at: index) else {
+            slot.repair.enqueue(index)
+            return
+        }
         present(entry, in: cell, table: tables[index], index: index, committed: true)
     }
 
@@ -257,9 +261,15 @@ final class ShelfController {
     // MARK: - Lifecycle
 
     /// Replaces the card list (append or update). Mounted cards whose item changed are recycled;
-    /// same-item cards keep their contents until the new ones arrive.
+    /// same-item cards keep their contents until the new ones arrive. Ring entries of changed
+    /// or removed cards are dropped so repair re-resolves them.
     func setTables(_ newTables: [NodeTable]) {
+        let oldTables = tables
         tables = newTables
+        for index in 0..<oldTables.count
+        where index >= newTables.count || oldTables[index].layoutHash != newTables[index].layoutHash {
+            slot.workingRange.invalidate(at: index)
+        }
         rebuildFrames()
         surface?.setContentWidth(contentWidth)
         recycleBuffer.removeAll(keepingCapacity: true)

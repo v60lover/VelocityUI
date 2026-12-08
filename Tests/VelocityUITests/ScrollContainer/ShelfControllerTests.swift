@@ -311,6 +311,33 @@ final class ShelfControllerTests: XCTestCase {
         for (index, cell) in mounted { XCTAssertTrue(c.visibleCells[index] === cell, "card \(index) kept its layer") }
     }
 
+    func testChangedCardContentAtSameIndexKeepsOldPixelsThenShowsNew() async throws {
+        let rig = makeRig(cards: 10)
+        await warm(rig, 0..<10)
+        let c = rig.controller
+        c.scrollOffsetDidChange(0)
+        c.refresh()
+        let cell = try XCTUnwrap(c.visibleCells[0])
+        let oldPixels = cell.sublayers.values.compactMap(\.contents).map { $0 as AnyObject }
+        XCTAssertFalse(oldPixels.isEmpty, "precondition: card 0 painted")
+
+        var next = cardTables(10)
+        next[0] = flatten(VStackNode { TextNode("Edited card") }, itemID: ShelfCardID(shelf: shelfKey, card: 0))
+        XCTAssertNotEqual(next[0].layoutHash, rig.tables[0].layoutHash)
+        c.setTables(next)
+
+        XCTAssertNil(rig.slot.workingRange.entry(at: 0), "stale ring entry dropped")
+        XCTAssertNotNil(rig.slot.workingRange.entry(at: 1), "other slots survive")
+        XCTAssertTrue(c.visibleCells[0] === cell, "same layer kept")
+        XCTAssertTrue(hasContents(cell), "old bitmap stays until the new raster lands")
+
+        await waitUntil("new content landed") {
+            let fresh = cell.sublayers.values.compactMap(\.contents).map { $0 as AnyObject }
+            return rig.slot.workingRange.entry(at: 0) != nil
+                && !fresh.isEmpty && !fresh.contains { f in oldPixels.contains { $0 === f } }
+        }
+    }
+
     func testCardKeysAreScopedByShelf() {
         let other = BlockKey(itemID: "feed", blockID: BlockID("shelf-B"))
         var a = Set<BlockKey>(), b = Set<BlockKey>()
