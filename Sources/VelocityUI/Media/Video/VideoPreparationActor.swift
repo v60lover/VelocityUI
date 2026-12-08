@@ -13,5 +13,8 @@ public actor VideoPreparationActor {
     public init() {
         _executor = DispatchQueueExecutor(label: "velocityui.video.preparation.actor")
     }
+
+    /// Drops prepared assets under memory pressure. No-op until the video pipeline lands.
+    public func evictAll() {}
 }
 #endif

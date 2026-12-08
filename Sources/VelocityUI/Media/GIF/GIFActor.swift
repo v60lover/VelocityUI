@@ -18,5 +18,8 @@ public actor GIFActor {
     public func stopDisplayLinks(cohort: ObjectIdentifier) {
         // Phase 3 extension point: cancel display links keyed by cohort.
     }
+
+    /// Drops decoded frames and caches under memory pressure. No-op until Phase 3.
+    public func evictAll() {}
 }
 #endif

@@ -15,4 +15,10 @@ public final class VideoController {
         self.maxAttached = maxAttached
     }
 }
+
+extension VideoController: MediaVisibilitySink {
+    public func mediaDidMount(_ key: BlockKey, kind: MediaKind) {}
+    public func mediaDidUnmount(_ key: BlockKey) {}
+    public func mediaVisibilityDidChange(_ key: BlockKey, bucket: Int) {}
+}
 #endif

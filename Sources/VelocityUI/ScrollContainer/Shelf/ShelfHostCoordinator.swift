@@ -117,6 +117,9 @@ final class ShelfHostCoordinator {
             }
             place(host, frame: frame, in: view, below: anchor,
                   fraction: visibleFraction(of: frame, top: viewportTop, bottom: viewportBottom))
+            host.controller.updateMediaPlacement(ShelfMediaPlacement(
+                hostFrame: frame,
+                feedViewport: CGRect(x: frame.minX, y: viewportTop, width: frame.width, height: viewportBottom - viewportTop)))
         }
         staleBuffer.removeAll(keepingCapacity: true)
         for (key, host) in hosts where host.seenPass != pass { staleBuffer.append(key) }

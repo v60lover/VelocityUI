@@ -112,7 +112,11 @@ public final class FeedScrollView<Item: Identifiable & Sendable>: UIScrollView, 
     // MARK: - State
 
     /// NodeTables in display order. Parallel to `items`.
-    var tables: [NodeTable] = [] { didSet { shelves.tablesDidChange() } }
+    var tables: [NodeTable] = [] { didSet { shelves.tablesDidChange(); mediaRefsDirty = true } }
+    /// `.gif` / `.video` fragments across `tables`, rebuilt lazily after `tables` changes.
+    var mediaRefs: [MediaFragmentRef] = []
+    var mediaRefsDirty = true
+    let mediaTracker: MediaVisibilityTracker
     var forceTableRebuild = false
     /// Absolute frames in scroll-content coordinates. Parallel to `items`.
     var resolvedFrames: [CGRect] = []
@@ -322,6 +326,7 @@ public final class FeedScrollView<Item: Identifiable & Sendable>: UIScrollView, 
         )
         self.shelves = ShelfHostCoordinator(
             environment: environment, cellPool: cellPool, mediaDispatcher: mediaDispatcher)
+        self.mediaTracker = MediaVisibilityTracker(sink: environment.mediaVisibilitySink)
         super.init(frame: frame)
         showsVerticalScrollIndicator = true
         showsHorizontalScrollIndicator = false
@@ -370,6 +375,7 @@ public final class FeedScrollView<Item: Identifiable & Sendable>: UIScrollView, 
         MainActor.assumeIsolated {
             for cell in visibleCells.values { cell.cancelPendingMedia() }
             shelves.tearDownAll()
+            mediaTracker.unmountAll()
             if let contentSizeCategoryObserver {
                 notificationCenter.removeObserver(contentSizeCategoryObserver)
             }

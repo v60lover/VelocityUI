@@ -570,6 +570,9 @@ public actor ImageActor {
         return hit
     }
 
+    /// Drops every decoded image from the cache (memory warning). In-flight decodes are untouched.
+    public nonisolated func evictAll() { cache.removeAllObjects() }
+
     /// Cancel fetches below the visible range. No-op until fling-handling (Phase 3+).
     public func cancelBelowVisible() {}
 

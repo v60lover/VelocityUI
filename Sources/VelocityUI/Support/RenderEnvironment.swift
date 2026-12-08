@@ -77,6 +77,13 @@ public final class RenderEnvironment: Sendable {
     /// with another collaborator, so it defaults freely in both inits — mirrors `formulaCache`.
     public let mathFontProvider: KaTeXFontProvider
 
+    /// Receives media mount / unmount / visibility changes from every scroll container of this
+    /// feed. Defaults to `videoController`; inject a composite or a fake to observe or fan out.
+    public let mediaVisibilitySink: any MediaVisibilitySink
+
+    /// Per-environment memory-warning and app-lifecycle listener; removed when this deinits.
+    private let lifecycleObserver: MediaLifecycleObserver
+
     /// Bounded set of per-shelf inner rings, held only while a shelf is inside the outer prefetch
     /// window. Its resident cards feed the `BitmapCache` budget count.
     let shelfPool: ShelfWorkingRangePool
@@ -111,7 +118,10 @@ public final class RenderEnvironment: Sendable {
         formulaCache: FormulaCache = .init(),
         mathFontProvider: KaTeXFontProvider = .init(),
         shelfPoolCapacity: Int = 6,
-        shelfSurfacePoolCapacity: Int = 4
+        shelfSurfacePoolCapacity: Int = 4,
+        mediaVisibilitySink: (any MediaVisibilitySink)? = nil,
+        notificationCenter: NotificationCenter = .default,
+        evictionObserver: (@Sendable (MediaEvictionTarget) -> Void)? = nil
     ) {
         precondition(
             imageActor.dimensionCache === dimensionCache,
@@ -139,6 +149,11 @@ public final class RenderEnvironment: Sendable {
         self.highlightRegistry = highlightRegistry
         self.formulaCache = formulaCache
         self.mathFontProvider = mathFontProvider
+        let sink = mediaVisibilitySink ?? videoController
+        self.mediaVisibilitySink = sink
+        self.lifecycleObserver = MediaLifecycleObserver(
+            center: notificationCenter, sink: sink, gifActor: gifActor, videoPreparation: videoPreparation,
+            imageActor: imageActor, bitmapCache: bitmapCache, evictionObserver: evictionObserver)
         self.shelfSurfacePool = ShelfSurfacePool(capacity: shelfSurfacePoolCapacity)
         self.shelfPool = ShelfWorkingRangePool(capacity: shelfPoolCapacity) {
             RenderPipeline(
@@ -159,6 +174,8 @@ public final class RenderEnvironment: Sendable {
     /// pool); the same `DimensionCache` into `imageActor`; the same `VideoPreparationActor` into both
     /// `videoController` and `videoPreparation`; a fresh `BitmapCache` at default budget —
     /// pass one explicitly to share it across a caller-managed graph.
+    ///
+    /// `notificationCenter` feeds the memory-warning and background/foreground listener.
     @MainActor
     public convenience init(
         textPool: TextMeasurementPool = .init(),
@@ -178,7 +195,10 @@ public final class RenderEnvironment: Sendable {
         formulaCache: FormulaCache = .init(),
         mathFontProvider: KaTeXFontProvider = .init(),
         shelfPoolCapacity: Int = 6,
-        shelfSurfacePoolCapacity: Int = 4
+        shelfSurfacePoolCapacity: Int = 4,
+        mediaVisibilitySink: (any MediaVisibilitySink)? = nil,
+        notificationCenter: NotificationCenter = .default,
+        evictionObserver: (@Sendable (MediaEvictionTarget) -> Void)? = nil
     ) {
         let dc = DimensionCache(session: session)
         let videoPrep = VideoPreparationActor()
@@ -204,7 +224,10 @@ public final class RenderEnvironment: Sendable {
             formulaCache: formulaCache,
             mathFontProvider: mathFontProvider,
             shelfPoolCapacity: shelfPoolCapacity,
-            shelfSurfacePoolCapacity: shelfSurfacePoolCapacity
+            shelfSurfacePoolCapacity: shelfSurfacePoolCapacity,
+            mediaVisibilitySink: mediaVisibilitySink,
+            notificationCenter: notificationCenter,
+            evictionObserver: evictionObserver
         )
     }
 }

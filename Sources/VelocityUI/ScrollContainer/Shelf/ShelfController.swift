@@ -44,7 +44,10 @@ final class ShelfController {
     var recycleBuffer: [Int] = []
     var scratchKeys: Set<BlockKey> = []
     private var lastOffsetX: CGFloat = 0
-    private var isTornDown = false
+    private(set) var isTornDown = false
+    let mediaTracker: MediaVisibilityTracker
+    var mediaRefs: [MediaFragmentRef] = []
+    var mediaPlacement: ShelfMediaPlacement?
 
     init(
         slot: ShelfResidencySlot,
@@ -64,8 +67,10 @@ final class ShelfController {
         self.environment = environment
         self.cellPool = cellPool
         self.mediaDispatcher = mediaDispatcher
+        self.mediaTracker = MediaVisibilityTracker(sink: environment.mediaVisibilitySink)
         contentLayer.actions = ["position": NSNull(), "bounds": NSNull(), "sublayers": NSNull()]
         rebuildFrames()
+        rebuildMediaRefs()
     }
 
     /// Convenience for a controller that owns its own pool and dispatcher wiring from `environment`.
@@ -140,6 +145,7 @@ final class ShelfController {
             }
         }
         CATransaction.commit()
+        reportMedia()
         if !slot.repair.pendingIndices.isEmpty { requestRepairIfNeeded() }
     }
 
@@ -272,6 +278,7 @@ final class ShelfController {
             slot.workingRange.invalidate(at: index)
         }
         rebuildFrames()
+        rebuildMediaRefs()
         surface?.setContentWidth(contentWidth)
         recycleBuffer.removeAll(keepingCapacity: true)
         for (index, cell) in visibleCells where index >= tables.count || cell.currentItemID != tables[index].itemID {
@@ -290,6 +297,7 @@ final class ShelfController {
     /// separately by its pool.
     func teardown() {
         isTornDown = true
+        mediaTracker.unmountAll()
         for cell in visibleCells.values {
             cell.layer.removeFromSuperlayer()
             cellPool.returnToPool(cell)
