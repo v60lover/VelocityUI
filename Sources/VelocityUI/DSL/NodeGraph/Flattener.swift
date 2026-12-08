@@ -164,8 +164,15 @@ public func flatten<ID: Hashable & Sendable>(
                 posterURL: n.posterURL, aspectRatio: n.aspectRatio,
                 contentMode: n.contentMode.rawValue, cornerRadius: n.cornerRadius,
                 thumbnailData: n.thumbnailData, blurHash: n.blurHash)))
+        case let n as AsyncGIFNode:
+            nodes.append(.gif(GIFDescriptor(
+                url: n.url, loopCount: n.loopCount, autoplay: n.autoplay,
+                layoutHash: n.layoutHash, appearanceHash: n.appearanceHash,
+                aspectRatio: n.aspectRatio, contentMode: n.contentMode.rawValue,
+                cornerRadius: n.cornerRadius,
+                thumbnailData: n.thumbnailData, blurHash: n.blurHash)))
         default:
-            // GIF / Hosting DSL nodes are Phase 3–4; add a case here when they land.
+            // Hosting DSL nodes are Phase 4; add a case here when they land.
             // Unknown user-defined RenderNode types are not supported in Phase 1 — use RenderView.
             assertionFailure("flatten: unknown DSL node \(type(of: node)) — add a case to visit(_:parent:)")
             nodes.append(.spacer(0))

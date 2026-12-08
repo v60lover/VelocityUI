@@ -189,6 +189,10 @@ private func measureContent(
         let h = d.aspectRatio.map { width / $0 } ?? width
         return ResolvedLayout(totalFrame: CGRect(x: 0, y: 0, width: width, height: h), nodeIndex: nodeIndex)
 
+    case .gif(let d):
+        let h = d.aspectRatio.map { width / $0 } ?? width
+        return ResolvedLayout(totalFrame: CGRect(x: 0, y: 0, width: width, height: h), nodeIndex: nodeIndex)
+
     case .spacer(let size):
         return ResolvedLayout(totalFrame: CGRect(x: 0, y: 0, width: width, height: size), nodeIndex: nodeIndex)
 
@@ -198,7 +202,7 @@ private func measureContent(
     case .hosting(let d):
         return ResolvedLayout(totalFrame: CGRect(origin: .zero, size: d.size), nodeIndex: nodeIndex)
 
-    case .gif, .customLayer:
+    case .customLayer:
         return ResolvedLayout(totalFrame: CGRect(x: 0, y: 0, width: width, height: 44), nodeIndex: nodeIndex)
 
     case .table(let descriptor):
