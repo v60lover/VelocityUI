@@ -58,12 +58,14 @@ final class MediaDispatcher {
             let fragmentID = fragment.id
             guard syncMap[fragmentID] == nil else { continue }
             let targetSize = fragment.frame.size
+            let contentMode = VContentMode(rawValue: d.contentMode) ?? .fit
             let cornerRadius = d.cornerRadius
 
             let task = Task { [weak cell] in
                 guard let img = await imageActor.image(
                     for: url,
                     targetSize: targetSize,
+                    contentMode: contentMode,
                     cornerRadius: cornerRadius,
                     scale: scale
                 ) else { return }
@@ -108,6 +110,7 @@ final class MediaDispatcher {
                 if let image = imageActor.cachedImage(
                     for: url,
                     targetSize: fragment.frame.size,
+                    contentMode: VContentMode(rawValue: descriptor.contentMode) ?? .fit,
                     cornerRadius: descriptor.cornerRadius,
                     scale: scale
                 ) {

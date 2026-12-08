@@ -18,6 +18,7 @@ private let log = Logger(subsystem: "com.velocityui", category: "ImageActor")
 struct PrefetchSpec: Sendable {
     let url: URL
     let targetSize: CGSize
+    let contentMode: VContentMode
     let cornerRadius: CGFloat
     let scale: CGFloat
 }
@@ -36,9 +37,11 @@ final class ImageCacheKey: NSObject {
     let pixelWidth: Int    // Int(targetSize.width * scale, rounded) — avoids CGFloat equality
     let pixelHeight: Int
     let scaledRadius: Int  // Int(cornerRadius * scale, rounded)
+    let contentMode: VContentMode
 
-    init(url: URL, targetSize: CGSize, cornerRadius: CGFloat, scale: CGFloat) {
+    init(url: URL, targetSize: CGSize, contentMode: VContentMode, cornerRadius: CGFloat, scale: CGFloat) {
         self.url = url
+        self.contentMode = contentMode
         self.pixelWidth = pixelLength(targetSize.width, scale: scale)
         self.pixelHeight = pixelLength(targetSize.height, scale: scale)
         self.scaledRadius = pixelLength(cornerRadius, scale: scale)
@@ -50,6 +53,7 @@ final class ImageCacheKey: NSObject {
             && pixelWidth == other.pixelWidth
             && pixelHeight == other.pixelHeight
             && scaledRadius == other.scaledRadius
+            && contentMode == other.contentMode
     }
 
     override var hash: Int {
@@ -58,6 +62,7 @@ final class ImageCacheKey: NSObject {
         h.combine(pixelWidth)
         h.combine(pixelHeight)
         h.combine(scaledRadius)
+        h.combine(contentMode)
         return h.finalize()
     }
 }
@@ -171,6 +176,7 @@ public actor ImageActor {
     public func image(
         for url: URL,
         targetSize: CGSize,
+        contentMode: VContentMode = .fit,
         cornerRadius: CGFloat,
         scale: CGFloat
     ) async -> CGImage? {
@@ -179,7 +185,7 @@ public actor ImageActor {
         if let hook = _testHooks.decodeGateHook { await hook() }
 
         let decodeScale = min(scale, decodeScaleCeiling)
-        let key = ImageCacheKey(url: url, targetSize: targetSize, cornerRadius: cornerRadius, scale: decodeScale)
+        let key = ImageCacheKey(url: url, targetSize: targetSize, contentMode: contentMode, cornerRadius: cornerRadius, scale: decodeScale)
 
         // 1. Cache hit — O(1), no allocation on the hot path.
         if let hit = cache.object(forKey: key) {
@@ -200,7 +206,7 @@ public actor ImageActor {
 
         // 4. Launch a task that owns the network fetch + decode for this key.
         let task = Task<DecodeResult, Never> {
-            await self._networkFetchAndDecode(key: key, url: url, targetSize: targetSize, cornerRadius: cornerRadius, scale: decodeScale, priority: .visible)
+            await self._networkFetchAndDecode(key: key, url: url, targetSize: targetSize, contentMode: contentMode, cornerRadius: cornerRadius, scale: decodeScale, priority: .visible)
         }
         inFlight[key] = task
         inFlightDecodes[key] = (id: UUID(), priority: .visible)
@@ -228,11 +234,12 @@ public actor ImageActor {
         _ data: Data,
         for url: URL,
         targetSize: CGSize,
+        contentMode: VContentMode = .fit,
         cornerRadius: CGFloat,
         scale: CGFloat
     ) async {
         let decodeScale = min(scale, decodeScaleCeiling)
-        let key = ImageCacheKey(url: url, targetSize: targetSize, cornerRadius: cornerRadius, scale: decodeScale)
+        let key = ImageCacheKey(url: url, targetSize: targetSize, contentMode: contentMode, cornerRadius: cornerRadius, scale: decodeScale)
 
         if cache.object(forKey: key) != nil { return }
 
@@ -255,6 +262,7 @@ public actor ImageActor {
                 key: key,
                 data: capturedData,
                 targetSize: capturedTargetSize,
+                contentMode: contentMode,
                 cornerRadius: capturedCornerRadius,
                 scale: capturedScale,
                 priority: .visible
@@ -287,13 +295,14 @@ public actor ImageActor {
     public func prefetch(
         for url: URL,
         targetSize: CGSize,
+        contentMode: VContentMode = .fit,
         cornerRadius: CGFloat,
         scale: CGFloat,
         priority: DecodePriority,
         isCurrent: (@Sendable () -> Bool)? = nil
     ) async {
         let decodeScale = min(scale, decodeScaleCeiling)
-        let key = ImageCacheKey(url: url, targetSize: targetSize, cornerRadius: cornerRadius, scale: decodeScale)
+        let key = ImageCacheKey(url: url, targetSize: targetSize, contentMode: contentMode, cornerRadius: cornerRadius, scale: decodeScale)
 
         if cache.object(forKey: key) != nil { return }
 
@@ -314,7 +323,7 @@ public actor ImageActor {
         _testHooks.prefetchedPriorities.append((url, priority))
 
         let task = Task<DecodeResult, Never>(priority: .utility) {
-            await self._networkFetchAndDecode(key: key, url: url, targetSize: targetSize, cornerRadius: cornerRadius, scale: decodeScale, priority: priority)
+            await self._networkFetchAndDecode(key: key, url: url, targetSize: targetSize, contentMode: contentMode, cornerRadius: cornerRadius, scale: decodeScale, priority: priority)
         }
         inFlight[key] = task
         inFlightDecodes[key] = (id: UUID(), priority: priority)
@@ -343,6 +352,7 @@ public actor ImageActor {
             let key = ImageCacheKey(
                 url: spec.url,
                 targetSize: spec.targetSize,
+                contentMode: spec.contentMode,
                 cornerRadius: spec.cornerRadius,
                 scale: min(spec.scale, decodeScaleCeiling)
             )
@@ -371,6 +381,7 @@ public actor ImageActor {
         key: ImageCacheKey,
         data: Data,
         targetSize: CGSize,
+        contentMode: VContentMode,
         cornerRadius: CGFloat,
         scale: CGFloat,
         priority: DecodePriority
@@ -413,6 +424,7 @@ public actor ImageActor {
         return await withCheckedContinuation { cont in
             let capturedData = data
             let capturedSize = targetSize
+            let capturedMode = contentMode
             let capturedRadius = cornerRadius
             let capturedScale = scale
 
@@ -424,16 +436,6 @@ public actor ImageActor {
                 #if DEBUG
                 let decodeStart = CFAbsoluteTimeGetCurrent()
                 #endif
-                let opts: [CFString: Any] = [
-                    kCGImageSourceCreateThumbnailFromImageAlways: true,
-                    kCGImageSourceCreateThumbnailWithTransform: true,
-                    kCGImageSourceThumbnailMaxPixelSize: pixelLength(
-                        max(capturedSize.width, capturedSize.height),
-                        scale: capturedScale
-                    ),
-                    kCGImageSourceShouldCache: false,
-                ]
-
                 guard let src = CGImageSourceCreateWithData(capturedData as CFData, nil) else {
                     #if DEBUG
                     log.error("CGImageSourceCreateWithData failed to parse \(capturedData.count) bytes")
@@ -445,8 +447,9 @@ public actor ImageActor {
 
                 // Raw pixel dimensions from the image header — stored in DimensionCache so classify() has the
                 // true aspect ratio without a secondary ranged probe. Must be read from src, not the thumbnail.
+                let srcProps = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any]
                 let rawSize: CGSize? = {
-                    let props = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any]
+                    let props = srcProps
                     guard
                         let w = (props?[kCGImagePropertyPixelWidth] as? NSNumber)?.intValue,
                         let h = (props?[kCGImagePropertyPixelHeight] as? NSNumber)?.intValue,
@@ -454,6 +457,19 @@ public actor ImageActor {
                     else { return nil }
                     return CGSize(width: w, height: h)
                 }()
+
+                let slotPixels = CGSize(
+                    width: pixelLength(capturedSize.width, scale: capturedScale),
+                    height: pixelLength(capturedSize.height, scale: capturedScale)
+                )
+                let opts: [CFString: Any] = [
+                    kCGImageSourceCreateThumbnailFromImageAlways: true,
+                    kCGImageSourceCreateThumbnailWithTransform: true,
+                    kCGImageSourceThumbnailMaxPixelSize: rawSize.map {
+                        thumbnailMaxPixel(source: orientedSize($0, props: srcProps), slotPixels: slotPixels, mode: capturedMode)
+                    } ?? Int(max(slotPixels.width, slotPixels.height)),
+                    kCGImageSourceShouldCache: false,
+                ]
 
                 guard let thumb = CGImageSourceCreateThumbnailAtIndex(src, 0, opts as CFDictionary) else {
                     #if DEBUG
@@ -470,7 +486,8 @@ public actor ImageActor {
                     thumb,
                     targetSize: capturedSize,
                     cornerRadius: capturedRadius,
-                    scale: capturedScale
+                    scale: capturedScale,
+                    contentMode: capturedMode
                 )
                 #if DEBUG
                 let decodeMs = (CFAbsoluteTimeGetCurrent() - decodeStart) * 1_000
@@ -491,6 +508,7 @@ public actor ImageActor {
         key: ImageCacheKey,
         url: URL,
         targetSize: CGSize,
+        contentMode: VContentMode,
         cornerRadius: CGFloat,
         scale: CGFloat,
         priority: DecodePriority
@@ -533,7 +551,7 @@ public actor ImageActor {
         log.debug("network \(url.lastPathComponent) \(String(format: "%.1f", networkMs))ms")
         #endif
         guard !Task.isCancelled else { return DecodeResult(image: nil, rawSourceSize: nil) }
-        return await _decode(key: key, data: data, targetSize: targetSize, cornerRadius: cornerRadius, scale: scale, priority: priority)
+        return await _decode(key: key, data: data, targetSize: targetSize, contentMode: contentMode, cornerRadius: cornerRadius, scale: scale, priority: priority)
     }
 
     /// Synchronous cache probe, callable from any isolation context. Returns `nil` on a cache miss OR
@@ -542,10 +560,11 @@ public actor ImageActor {
     public nonisolated func cachedImage(
         for url: URL,
         targetSize: CGSize,
+        contentMode: VContentMode = .fit,
         cornerRadius: CGFloat,
         scale: CGFloat
     ) -> CGImage? {
-        let key = ImageCacheKey(url: url, targetSize: targetSize, cornerRadius: cornerRadius, scale: min(scale, decodeScaleCeiling))
+        let key = ImageCacheKey(url: url, targetSize: targetSize, contentMode: contentMode, cornerRadius: cornerRadius, scale: min(scale, decodeScaleCeiling))
         let hit = cache.object(forKey: key)?.image
         if hit != nil { diagnosticsObserver?.emit(.imageRequest(.decodedHit)) }
         return hit

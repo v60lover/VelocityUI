@@ -80,6 +80,7 @@ public actor RenderPipeline {
         let index: Int
         let url: URL
         let targetSize: CGSize
+        let contentMode: VContentMode
         let cornerRadius: CGFloat
         let scale: CGFloat
     }
@@ -173,7 +174,7 @@ public actor RenderPipeline {
         if !staleItems.isEmpty {
             let actor = imageActor
             let specs = staleItems.map {
-                PrefetchSpec(url: $0.url, targetSize: $0.targetSize, cornerRadius: $0.cornerRadius, scale: $0.scale)
+                PrefetchSpec(url: $0.url, targetSize: $0.targetSize, contentMode: $0.contentMode, cornerRadius: $0.cornerRadius, scale: $0.scale)
             }
             Task { await actor.cancelInFlightPrefetches(specs) }
         }
@@ -207,18 +208,28 @@ public actor RenderPipeline {
             let range = clampedRange(capturedWarmRange, count: tables.count)
             guard !range.isEmpty else { return }
 
-            // Single MainActor hop: advance or reset the ring buffer, then collect nil slots.
+            // Single MainActor hop: advance or reset the ring buffer, then collect nil slots and
+            // the fragments of slots a repair or `LayoutCache` hit already filled.
             // Combining both operations avoids N serial @MainActor awaits.
-            let needed: [Int] = await MainActor.run {
+            let (needed, committed): ([Int], [(Int, [Fragment])]) = await MainActor.run {
                 if range.lowerBound < workingRange.currentRangeStart {
                     // Scrolled backward past the window start — O(capacity) rebuild.
                     workingRange.resetRange(to: range.lowerBound)
                 } else {
                     workingRange.advance(to: range.lowerBound)
                 }
-                return range.filter { workingRange.entry(at: $0) == nil }
+                var missing: [Int] = []
+                var filled: [(Int, [Fragment])] = []
+                for index in range {
+                    if let entry = workingRange.entry(at: index) {
+                        filled.append((index, entry.fragments))
+                    } else {
+                        missing.append(index)
+                    }
+                }
+                return (missing, filled)
             }
-            guard !needed.isEmpty, !Task.isCancelled else { return }
+            guard !Task.isCancelled else { return }
 
             // Parallel: LayoutCache lookup, falling back to measureNode on a miss. The
             // for-await consumer fires each item's image prefetches as soon as its layout
@@ -227,6 +238,51 @@ public actor RenderPipeline {
             var results: [(Int, ResolvedLayout, [Fragment], [TextBitmapArtifact])] = []
             var localHits = 0
             var spawnedPrefetches: [Task<Void, Never>] = []
+            // Image requests ride on the boundary, not on the measure: a slot filled earlier by a
+            // repair or a layout-cache hit still gets its request (a cached or in-flight image
+            // returns immediately).
+            func spawnImagePrefetches(index i: Int, fragments: [Fragment]) {
+                for fragment in fragments {
+                    guard case .image(let d) = fragment.content, let url = d.url else { continue }
+                    let capturedURL = url
+                    let capturedSize = fragment.frame.size
+                    let capturedMode = VContentMode(rawValue: d.contentMode) ?? .fit
+                    let capturedRadius = d.cornerRadius
+                    let gen = myGen
+                    // Direction flips which side of leadingIndex is "ahead": downward
+                    // scroll means higher indices come next, upward inverts it.
+                    let p: DecodePriority
+                    switch direction {
+                    case .down: p = i >= leadingIndex ? .ahead : .behind
+                    case .up:   p = i <= leadingIndex ? .ahead : .behind
+                    }
+                    spawnedPrefetches.append(Task {
+                        await actor.prefetch(
+                            for: capturedURL,
+                            targetSize: capturedSize,
+                            contentMode: capturedMode,
+                            cornerRadius: capturedRadius,
+                            scale: capturedScale,
+                            priority: p,
+                            isCurrent: { token.generation == gen }
+                        )
+                    })
+                    // Track for deep-cancel on the next superseding boundary.
+                    self.activePrefetchItems.append(ActivePrefetchItem(
+                        index: i,
+                        url: capturedURL,
+                        targetSize: capturedSize,
+                        contentMode: capturedMode,
+                        cornerRadius: capturedRadius,
+                        scale: capturedScale
+                    ))
+                }
+            }
+            for (i, fragments) in committed { spawnImagePrefetches(index: i, fragments: fragments) }
+            guard !needed.isEmpty else {
+                for task in spawnedPrefetches { await task.value }
+                return
+            }
             await withTaskGroup(of: (Int, ResolvedLayout, [Fragment], [TextBitmapArtifact], Bool, Int).self) { group in
                 for index in needed {
                     let table = tables[index]
@@ -351,38 +407,7 @@ public actor RenderPipeline {
                 // Cancelled results (isHit=false, fragments=[]) are skipped without spawning.
                 for await (i, layout, fragments, artifacts, isHit, _) in group {
                     guard !Task.isCancelled else { continue }
-                    for fragment in fragments {
-                        guard case .image(let d) = fragment.content, let url = d.url else { continue }
-                        let capturedURL = url
-                        let capturedSize = fragment.frame.size
-                        let capturedRadius = d.cornerRadius
-                        let gen = myGen
-                        // Direction flips which side of leadingIndex is "ahead": downward
-                        // scroll means higher indices come next, upward inverts it.
-                        let p: DecodePriority
-                        switch direction {
-                        case .down: p = i >= leadingIndex ? .ahead : .behind
-                        case .up:   p = i <= leadingIndex ? .ahead : .behind
-                        }
-                        spawnedPrefetches.append(Task {
-                            await actor.prefetch(
-                                for: capturedURL,
-                                targetSize: capturedSize,
-                                cornerRadius: capturedRadius,
-                                scale: capturedScale,
-                                priority: p,
-                                isCurrent: { token.generation == gen }
-                            )
-                        })
-                        // Track for deep-cancel on the next superseding boundary.
-                        self.activePrefetchItems.append(ActivePrefetchItem(
-                            index: i,
-                            url: capturedURL,
-                            targetSize: capturedSize,
-                            cornerRadius: capturedRadius,
-                            scale: capturedScale
-                        ))
-                    }
+                    spawnImagePrefetches(index: i, fragments: fragments)
                     if isHit { localHits += 1 }
                     results.append((i, layout, fragments, artifacts))
                 }
@@ -573,7 +598,7 @@ public actor RenderPipeline {
         if !activePrefetchItems.isEmpty {
             let actor = imageActor
             let specs = activePrefetchItems.map {
-                PrefetchSpec(url: $0.url, targetSize: $0.targetSize, cornerRadius: $0.cornerRadius, scale: $0.scale)
+                PrefetchSpec(url: $0.url, targetSize: $0.targetSize, contentMode: $0.contentMode, cornerRadius: $0.cornerRadius, scale: $0.scale)
             }
             Task { await actor.cancelInFlightPrefetches(specs) }
             activePrefetchItems = []

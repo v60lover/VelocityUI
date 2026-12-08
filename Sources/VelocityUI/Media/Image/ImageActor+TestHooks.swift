@@ -115,7 +115,7 @@ extension ImageActor {
         cornerRadius: CGFloat,
         scale: CGFloat
     ) -> DecodePriority? {
-        let key = ImageCacheKey(url: url, targetSize: targetSize, cornerRadius: cornerRadius, scale: min(scale, decodeScaleCeiling))
+        let key = ImageCacheKey(url: url, targetSize: targetSize, contentMode: .fit, cornerRadius: cornerRadius, scale: min(scale, decodeScaleCeiling))
         return inFlightDecodes[key]?.priority
     }
 }

@@ -1387,7 +1387,7 @@ final class RenderPipelineTests: XCTestCase {
         // Deep cancel: inFlight[key]?.cancel() for each cancel URL.
         // Cancellation propagates into gate.wait() via AsyncSemaphore.withTaskCancellationHandler,
         // unblocking each task without an explicit gate signal.
-        let specs = cancelURLs.map { PrefetchSpec(url: $0, targetSize: targetSize, cornerRadius: 0, scale: 1) }
+        let specs = cancelURLs.map { PrefetchSpec(url: $0, targetSize: targetSize, contentMode: .fit, cornerRadius: 0, scale: 1) }
         await actor.cancelInFlightPrefetches(specs)
 
         // Witness starts with 3 slots in-cancellation; blocks at decodeSemaphore.wait()

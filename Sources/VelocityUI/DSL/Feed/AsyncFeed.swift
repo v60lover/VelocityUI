@@ -335,10 +335,11 @@ public struct AsyncFeed<
                         let u = url
                         let s = fragment.frame.size
                         let r = d.cornerRadius
+                        let m = VContentMode(rawValue: d.contentMode) ?? .fit
                         group.addTask {
                             // Pre-mount warm-up: nothing has scrolled yet, so these items are
                             // "coming into view next" rather than "already scrolled past".
-                            await actor.prefetch(for: u, targetSize: s, cornerRadius: r, scale: capturedScale, priority: .ahead)
+                            await actor.prefetch(for: u, targetSize: s, contentMode: m, cornerRadius: r, scale: capturedScale, priority: .ahead)
                         }
                     }
                 }
