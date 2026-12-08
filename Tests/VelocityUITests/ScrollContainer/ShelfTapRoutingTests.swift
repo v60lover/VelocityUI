@@ -52,17 +52,19 @@ final class ShelfTapRoutingTests: XCTestCase {
         XCTAssertTrue(condition(), message)
     }
 
-    private func readyHost(_ feed: FeedScrollView<Row>) async -> ShelfHost? {
-        await settle(feed, "shelf hosted with committed first card layout") {
+    /// Waits until the shelf is hosted and cards `0..<cards` have committed layouts (each is tagged).
+    private func readyHost(_ feed: FeedScrollView<Row>, cards: Int = 1) async -> ShelfHost? {
+        await settle(feed, "shelf hosted with committed layouts for cards 0..<\(cards)") {
             guard let host = feed.shelves.hosts.values.first else { return false }
-            let p = CGPoint(x: 5, y: 5)
-            return host.controller.actionHit(atContentPoint: p) != nil
+            return (0..<cards).allSatisfy { card in
+                host.controller.actionHit(atContentPoint: CGPoint(x: CGFloat(card) * 128 + 5, y: 5)) != nil
+            }
         }
         return feed.shelves.hosts.values.first
     }
 
-    private func unwrappedHost(_ feed: FeedScrollView<Row>) async throws -> ShelfHost {
-        let host = await readyHost(feed)
+    private func unwrappedHost(_ feed: FeedScrollView<Row>, cards: Int = 1) async throws -> ShelfHost {
+        let host = await readyHost(feed, cards: cards)
         return try XCTUnwrap(host)
     }
 
@@ -73,7 +75,7 @@ final class ShelfTapRoutingTests: XCTestCase {
 
     func testTapOnTaggedCardsFiresOnNodeTapWithCorrectCard() async throws {
         let feed = makeFeed(env: makeEnvironment())
-        let host = try await unwrappedHost(feed)
+        let host = try await unwrappedHost(feed, cards: 2)
         var nodeTaps: [(Int, ActionID, CGRect)] = []
         var rowTaps = 0
         feed.onNodeTap = { item, id, rect in nodeTaps.append((item.id, id, rect)) }
@@ -82,9 +84,36 @@ final class ShelfTapRoutingTests: XCTestCase {
         feed.handleTap(at: point(host, dx: 10, dy: 5))
         feed.handleTap(at: point(host, dx: 10 + 128, dy: 5))
         XCTAssertEqual(nodeTaps.map { $0.1 }, [ActionID("card-0"), ActionID("card-1")])
+        guard nodeTaps.count == 2 else { return }
         XCTAssertEqual(nodeTaps.map { $0.0 }, [1, 1], "outer row item is reported")
         XCTAssertEqual(rowTaps, 0)
         XCTAssertEqual(nodeTaps[1].2.minX - nodeTaps[0].2.minX, 128, accuracy: 0.5, "frames are one card step apart")
+    }
+
+    func testTapOnUncommittedCardFallsThroughToRowTapWithoutCrashing() async throws {
+        let env = makeEnvironment()
+        let feed = makeFeed(env: env)
+        let host = try await unwrappedHost(feed, cards: 2)
+        // Drop card 1's ring entry and its layout-cache copy: the state of a not-yet-committed card.
+        host.controller.slot.workingRange.invalidate(at: 1)
+        await env.layoutCache.invalidateAll()
+        XCTAssertNil(host.controller.actionHit(atContentPoint: CGPoint(x: 133, y: 5)))
+        var nodeTaps = 0
+        var rowTaps = 0
+        feed.onNodeTap = { _, _, _ in nodeTaps += 1 }
+        feed.onTap = { _, _ in rowTaps += 1 }
+        feed.handleTap(at: point(host, dx: 10 + 128, dy: 5))
+        XCTAssertEqual(nodeTaps, 0)
+        XCTAssertEqual(rowTaps, 1, "an uncommitted card has no tags yet, so the tap is the row's")
+    }
+
+    func testActionHitAfterShrinkingCardsDoesNotIndexPastTheEnd() async throws {
+        let feed = makeFeed(env: makeEnvironment())
+        let c = try await unwrappedHost(feed, cards: 2).controller
+        c.setTables(Array(c.tables.prefix(1)))
+        XCTAssertNil(c.actionHit(atContentPoint: CGPoint(x: 133, y: 5)))
+        XCTAssertNil(c.cardIndex(atContentX: 133))
+        XCTAssertNotNil(c.actionHit(atContentPoint: CGPoint(x: 5, y: 5)))
     }
 
     func testUntaggedCardAreaAndGapFireRowOnTap() async throws {
