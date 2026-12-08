@@ -173,7 +173,8 @@ public final class RenderEnvironment: Sendable {
     ///
     /// Auto-wires: `session` into both `DimensionCache` and `ImageActor` (shared HTTP/2 connection
     /// pool); the same `DimensionCache` into `imageActor`; the same `VideoPreparationActor` into both
-    /// `videoController` and `videoPreparation`; a fresh `BitmapCache` at default budget —
+    /// `videoController` and `videoPreparation`; `session` and the device RAM-tier budget into a
+    /// `GIFActor` when none is passed; a fresh `BitmapCache` at default budget —
     /// pass one explicitly to share it across a caller-managed graph.
     ///
     /// `notificationCenter` feeds the memory-warning and background/foreground listener.
@@ -182,7 +183,7 @@ public final class RenderEnvironment: Sendable {
         textPool: TextMeasurementPool = .init(),
         layoutCache: LayoutCache = .init(),
         session: URLSession = .shared,
-        gifActor: GIFActor = .init(),
+        gifActor: GIFActor? = nil,
         maxAttached: Int = 3,
         decodeScaleCeiling: CGFloat = 2.0,
         bitmapCache: BitmapCache = .init(),
@@ -211,7 +212,8 @@ public final class RenderEnvironment: Sendable {
                 session: session, dimensionCache: dc, decodeScaleCeiling: decodeScaleCeiling,
                 diagnosticsObserver: rasterDiagnosticsObserver
             ),
-            gifActor: gifActor,
+            gifActor: gifActor ?? GIFActor(
+                session: session, budget: .forPhysicalMemory(ProcessInfo.processInfo.physicalMemory)),
             videoController: VideoController(
                 videoPreparation: videoPrep, maxAttached: maxAttached, notificationCenter: notificationCenter),
             videoPreparation: videoPrep,

@@ -43,13 +43,15 @@ nonisolated func orientedSize(_ size: CGSize, props: [CFString: Any]?) -> CGSize
 /// come from the @MainActor call site — `UIScreen.main` isn't safe off-main. Returns nil
 /// only on CGContext OOM. `contentMode` nil stretches the image over the whole target (only
 /// for ratio-agnostic inputs such as BlurHash); `.fill`/`.fit` preserve the image's aspect
-/// ratio, and `.fit` leaves the letterbox band transparent.
+/// ratio, and `.fit` leaves the letterbox band transparent. `forceRedraw` skips the fast path,
+/// so the result never shares storage with `image` (GIF frames must not retain their source).
 public nonisolated func normaliseAndRound(
     _ image: CGImage,
     targetSize: CGSize,
     cornerRadius: CGFloat,
     scale: CGFloat = 1,
-    contentMode: VContentMode? = nil
+    contentMode: VContentMode? = nil,
+    forceRedraw: Bool = false
 ) -> CGImage? {
     let w = pixelLength(targetSize.width, scale: scale)
     let h = pixelLength(targetSize.height, scale: scale)
@@ -57,7 +59,7 @@ public nonisolated func normaliseAndRound(
 
     // Fast path: thumbnail already matches CA's preferred format and the exact target pixel
     // size, and no clip is needed — skip the scratch CGContext + blit entirely.
-    if cornerRadius == 0, image.width == w, image.height == h, isBGRA8888(image) {
+    if !forceRedraw, cornerRadius == 0, image.width == w, image.height == h, isBGRA8888(image) {
         return image
     }
 
