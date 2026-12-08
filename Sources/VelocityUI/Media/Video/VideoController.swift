@@ -1,24 +1,194 @@
 // VideoController.swift
 
 #if canImport(UIKit)
+import AVFoundation
 import Foundation
+import QuartzCore
+import UIKit
 
-/// Stub: AVPlayer coordination and attach/detach lifecycle, deferred to Phase 4 (Video support).
+/// Owns the small pool of `AVPlayer`s and decides which video attaches, plays, pauses or is evicted.
+///
+/// Sink callbacks only record state and ask for a commit; attach/play/pause decisions run in
+/// `commit()`, at most once per frame and with at most one attach per commit. Nothing here
+/// awaits on the scroll path: asset preparation is a fire-and-forget `Task` whose result is
+/// picked up by the next commit.
 @MainActor
 public final class VideoController {
+    /// Players that may be attached at once; also the number that may play at once.
     public let maxAttached: Int
+    public var maxPlaying: Int { maxAttached }
+    public let audioPolicy: VideoAudioPolicy
     /// `nonisolated` so RenderEnvironment can assert identity (===) in its designated init.
     nonisolated let videoPreparation: VideoPreparationActor
 
-    public init(videoPreparation: VideoPreparationActor, maxAttached: Int = 3) {
+    let configuration: VideoPlaybackConfiguration
+    let signals: VideoPlaybackSignals
+    let now: @MainActor () -> TimeInterval
+    let audioConfigurator: any VideoAudioSessionConfiguring
+    let notificationCenter: NotificationCenter
+
+    var entries: [BlockKey: VideoEntry] = [:]
+    var slots: [PlayerSlot] = []
+    var attachCounter = 0
+    var isBackgrounded = false
+    var audioApplied = false
+    var needsCommit = false
+    /// Completed loop seeks; a diagnostic counter.
+    var loopRestartCount = 0
+    var commitLink: CommitLink?
+    private var observers: ObserverBag?
+
+    /// Hard ceiling on `maxAttached`; the decoder test played 8 at once on an iPhone 17.
+    static let maxAttachedLimit = 8
+
+    /// - Parameter maxAttached: clamped to `1...8`.
+    public convenience init(
+        videoPreparation: VideoPreparationActor,
+        maxAttached: Int = 3,
+        audioPolicy: VideoAudioPolicy = .ambientMixWithOthers,
+        notificationCenter: NotificationCenter = .default
+    ) {
+        self.init(
+            videoPreparation: videoPreparation, maxAttached: maxAttached, audioPolicy: audioPolicy,
+            notificationCenter: notificationCenter, configuration: .init(), signals: .system,
+            scheduling: .displayLink, now: { CACurrentMediaTime() },
+            audioConfigurator: SystemAudioSessionConfigurator())
+    }
+
+    init(
+        videoPreparation: VideoPreparationActor,
+        maxAttached: Int,
+        audioPolicy: VideoAudioPolicy,
+        notificationCenter: NotificationCenter,
+        configuration: VideoPlaybackConfiguration,
+        signals: VideoPlaybackSignals,
+        scheduling: VideoCommitScheduling,
+        now: @escaping @MainActor () -> TimeInterval,
+        audioConfigurator: any VideoAudioSessionConfiguring
+    ) {
         self.videoPreparation = videoPreparation
-        self.maxAttached = maxAttached
+        self.maxAttached = min(max(1, maxAttached), Self.maxAttachedLimit)
+        self.audioPolicy = audioPolicy
+        self.notificationCenter = notificationCenter
+        self.configuration = configuration
+        self.signals = signals
+        self.now = now
+        self.audioConfigurator = audioConfigurator
+        if scheduling == .displayLink { commitLink = CommitLink { [weak self] in self?.commit() } }
+        observers = makeObservers()
+    }
+
+    // MARK: - Registration (called by the scroll container on mount / unmount)
+
+    /// Gives the controller what the sink callbacks do not carry. Call on mount of a video
+    /// fragment, with the same `key` later passed to the sink. `pixelSize` is the cell size in pixels.
+    func register(key: BlockKey, descriptor: VideoDescriptor, pixelSize: CGSize, host: any VideoSurfaceHost) {
+        let entry = entry(for: key)
+        if entry.descriptor?.url != descriptor.url { resetPlayback(of: entry) }
+        entry.descriptor = descriptor
+        entry.pixelSize = pixelSize
+        entry.host = host
+        setNeedsCommit()
+    }
+
+    /// Detaches the key's player (if any), frees its slot and forgets the key.
+    func unregister(key: BlockKey) {
+        guard let entry = entries[key] else { return }
+        entry.fetch?.cancel()
+        if let slot = entry.slot { unbind(slot) }
+        entries[key] = nil
+        setNeedsCommit()
+    }
+
+    func entry(for key: BlockKey) -> VideoEntry {
+        if let existing = entries[key] { return existing }
+        let created = VideoEntry(key: key)
+        entries[key] = created
+        return created
+    }
+
+    func setNeedsCommit() {
+        needsCommit = true
+        commitLink?.setRunning(true)
+    }
+
+    private func makeObservers() -> ObserverBag {
+        let bag = ObserverBag(center: notificationCenter)
+        bag.add(name: .AVPlayerItemDidPlayToEndTime) { [weak self] note in
+            let id = (note.object as AnyObject?).map(ObjectIdentifier.init)
+            MainActor.assumeIsolated { if let id { self?.itemDidPlayToEnd(id) } }
+        }
+        for name in [UIAccessibility.videoAutoplayStatusDidChangeNotification, Notification.Name.NSProcessInfoPowerStateDidChange] {
+            bag.add(name: name) { [weak self] _ in MainActor.assumeIsolated { self?.setNeedsCommit() } }
+        }
+        return bag
     }
 }
 
+/// Per-key state. Lives from register/mount to unregister/unmount.
+@MainActor
+final class VideoEntry {
+    let key: BlockKey
+    var descriptor: VideoDescriptor?
+    var pixelSize: CGSize = .zero
+    weak var host: (any VideoSurfaceHost)?
+    var bucket = 0
+    /// When the bucket first reached the attach threshold; nil while below it.
+    var aboveSince: TimeInterval?
+    var asset: AVURLAsset?
+    var fetch: Task<Void, Never>?
+    var failed = false
+    var slot: PlayerSlot?
+    var attachSeq = 0
+
+    init(key: BlockKey) { self.key = key }
+    var visibility: Double { Double(bucket) / 10 }
+    var isPlaying: Bool { slot?.isPlaying ?? false }
+}
+
+/// Removes its notification observers when the controller goes away.
+final class ObserverBag: @unchecked Sendable {
+    // Written only during init-time setup on the main actor, read in deinit.
+    private let center: NotificationCenter
+    private var tokens: [NSObjectProtocol] = []
+
+    init(center: NotificationCenter) { self.center = center }
+
+    func add(name: Notification.Name, using block: @escaping @Sendable (Notification) -> Void) {
+        tokens.append(center.addObserver(forName: name, object: nil, queue: .main, using: block))
+    }
+
+    deinit { for token in tokens { center.removeObserver(token) } }
+}
+
 extension VideoController: MediaVisibilitySink {
-    public func mediaDidMount(_ key: BlockKey, kind: MediaKind) {}
-    public func mediaDidUnmount(_ key: BlockKey) {}
-    public func mediaVisibilityDidChange(_ key: BlockKey, bucket: Int) {}
+    public func mediaDidMount(_ key: BlockKey, kind: MediaKind) {
+        guard kind == .video else { return }
+        _ = entry(for: key)
+    }
+
+    public func mediaDidUnmount(_ key: BlockKey) { unregister(key: key) }
+
+    public func mediaVisibilityDidChange(_ key: BlockKey, bucket: Int) {
+        guard let entry = entries[key] else { return }
+        entry.bucket = bucket
+        let above = entry.visibility >= configuration.attachThreshold - 1e-9
+        if above, entry.aboveSince == nil { entry.aboveSince = now() }
+        if !above { entry.aboveSince = nil }
+        setNeedsCommit()
+    }
+
+    public func mediaAppDidEnterBackground() {
+        isBackgrounded = true
+        for slot in slots where slot.isPlaying { pause(slot) }
+        setNeedsCommit()
+    }
+
+    public func mediaAppWillEnterForeground() {
+        isBackgrounded = false
+        setNeedsCommit()
+    }
+
+    public func mediaDidReceiveMemoryWarning() { releaseIdlePlayers() }
 }
 #endif

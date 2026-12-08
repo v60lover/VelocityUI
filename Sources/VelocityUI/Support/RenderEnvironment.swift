@@ -211,7 +211,8 @@ public final class RenderEnvironment: Sendable {
                 diagnosticsObserver: rasterDiagnosticsObserver
             ),
             gifActor: gifActor,
-            videoController: VideoController(videoPreparation: videoPrep, maxAttached: maxAttached),
+            videoController: VideoController(
+                videoPreparation: videoPrep, maxAttached: maxAttached, notificationCenter: notificationCenter),
             videoPreparation: videoPrep,
             bitmapCache: bitmapCache,
             visibleBlockStore: visibleBlockStore,

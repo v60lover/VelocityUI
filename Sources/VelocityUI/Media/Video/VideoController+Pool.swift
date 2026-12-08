@@ -1,0 +1,165 @@
+// VideoController+Pool.swift
+
+#if canImport(UIKit)
+import AVFoundation
+import QuartzCore
+
+/// One reusable player and its layer. Bound to at most one key at a time.
+@MainActor
+final class PlayerSlot {
+    let player = AVPlayer()
+    let layer = AVPlayerLayer()
+    var key: BlockKey?
+    var isPlaying = false
+    var readyObservation: NSKeyValueObservation?
+
+    init() {
+        player.isMuted = true
+        layer.actions = [
+            "onOrderIn": NSNull(), "onOrderOut": NSNull(), "sublayers": NSNull(), "contents": NSNull(),
+            "bounds": NSNull(), "position": NSNull(), "hidden": NSNull(), "opacity": NSNull(),
+        ]
+    }
+
+    var isFree: Bool { key == nil }
+}
+
+/// Drives `commit()` from a display link that runs only while work is pending.
+@MainActor
+final class CommitLink {
+    private final class Target: NSObject {
+        let tick: @MainActor () -> Void
+        init(tick: @escaping @MainActor () -> Void) { self.tick = tick }
+        @MainActor @objc func fire() { tick() }
+    }
+
+    // Only touched on main, except the invalidate in deinit once nothing else can reach us.
+    nonisolated(unsafe) private var link: CADisplayLink?
+    private let target: Target
+
+    init(onTick: @escaping @MainActor () -> Void) { target = Target(tick: onTick) }
+
+    func setRunning(_ running: Bool) {
+        if running {
+            if link == nil {
+                let created = CADisplayLink(target: target, selector: #selector(Target.fire))
+                created.add(to: .main, forMode: .common)
+                link = created
+            }
+            link?.isPaused = false
+        } else {
+            link?.isPaused = true
+        }
+    }
+
+    deinit { link?.invalidate() }
+}
+
+extension VideoController {
+    /// Binds a free (or new) slot to `entry`. Caller guarantees a slot is available.
+    func attach(_ entry: VideoEntry, using slot: PlayerSlot) {
+        guard let descriptor = entry.descriptor, let asset = entry.asset, let host = entry.host else { return }
+        applyAudioPolicyOnce()
+        let item = AVPlayerItem(asset: asset)
+        if entry.pixelSize.width > 0, entry.pixelSize.height > 0 {
+            item.preferredMaximumResolution = entry.pixelSize
+        }
+        slot.key = entry.key
+        slot.isPlaying = false
+        slot.player.isMuted = descriptor.muted
+        slot.layer.videoGravity = descriptor.contentMode == VContentMode.fill.rawValue ? .resizeAspectFill : .resizeAspect
+        slot.layer.cornerRadius = descriptor.cornerRadius
+        slot.layer.masksToBounds = descriptor.cornerRadius > 0
+        slot.player.replaceCurrentItem(with: item)
+        slot.layer.player = slot.player
+        slot.readyObservation = slot.layer.observe(\.isReadyForDisplay, options: [.new]) { [weak self, weak slot] layer, change in
+            guard change.newValue == true else { return }
+            MainActor.assumeIsolated {
+                guard let self, let slot, let key = slot.key else { return }
+                self.entries[key]?.host?.playerLayerDidBecomeReady(slot.layer)
+            }
+        }
+        attachCounter += 1
+        entry.attachSeq = attachCounter
+        entry.slot = slot
+        host.installPlayerLayer(slot.layer)
+        if slot.layer.isReadyForDisplay { host.playerLayerDidBecomeReady(slot.layer) }
+    }
+
+    /// Pauses, empties and unbinds `slot`; the player stays in the pool for reuse.
+    func unbind(_ slot: PlayerSlot) {
+        slot.readyObservation = nil
+        slot.player.pause()
+        slot.isPlaying = false
+        slot.player.replaceCurrentItem(with: nil)
+        slot.layer.player = nil
+        if let key = slot.key, let entry = entries[key] {
+            entry.slot = nil
+            if let host = entry.host { host.removePlayerLayer(slot.layer) } else { slot.layer.removeFromSuperlayer() }
+        } else {
+            slot.layer.removeFromSuperlayer()
+        }
+        slot.key = nil
+    }
+
+    func play(_ slot: PlayerSlot) {
+        slot.isPlaying = true
+        slot.player.play()
+    }
+
+    func pause(_ slot: PlayerSlot) {
+        slot.isPlaying = false
+        slot.player.pause()
+    }
+
+    /// Slot to bind next: a free one, a new one under the cap, else nil (caller evicts).
+    func freeSlot() -> PlayerSlot? {
+        if let free = slots.first(where: \.isFree) { return free }
+        guard slots.count < maxAttached else { return nil }
+        let created = PlayerSlot()
+        slots.append(created)
+        return created
+    }
+
+    /// Drops the attached player and prepared state of an entry whose URL changed.
+    func resetPlayback(of entry: VideoEntry) {
+        entry.fetch?.cancel()
+        entry.fetch = nil
+        entry.asset = nil
+        entry.failed = false
+        if let slot = entry.slot { unbind(slot) }
+    }
+
+    /// Loop: seek to zero and keep playing. Non-looping items stay at the end.
+    func itemDidPlayToEnd(_ id: ObjectIdentifier) {
+        guard let slot = slots.first(where: { $0.player.currentItem.map(ObjectIdentifier.init) == id }),
+              let key = slot.key, entries[key]?.descriptor?.loopEnabled == true else { return }
+        slot.player.seek(to: .zero) { [weak self, weak slot] finished in
+            guard finished else { return }
+            MainActor.assumeIsolated {
+                guard let self, let slot, slot.key == key else { return }
+                self.loopRestartCount += 1
+                if slot.isPlaying { slot.player.play() }
+            }
+        }
+    }
+
+    /// Memory warning: free every attached player that is not playing, and shrink the pool.
+    func releaseIdlePlayers() {
+        for slot in slots where !slot.isPlaying && !slot.isFree { unbind(slot) }
+        slots.removeAll { $0.isFree }
+        for entry in entries.values where !entry.isPlaying {
+            entry.fetch?.cancel()
+            entry.fetch = nil
+            entry.asset = nil
+        }
+        setNeedsCommit()
+    }
+
+    private func applyAudioPolicyOnce() {
+        guard !audioApplied else { return }
+        audioApplied = true
+        audioConfigurator.apply(audioPolicy)
+    }
+}
+#endif
