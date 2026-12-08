@@ -2,8 +2,6 @@
 
 #if canImport(UIKit)
 import UIKit
-import SwaTex
-import SwaTexRender
 
 /// One text selection on one text node. Rebuilds a live `NSTextLayoutManager` from the same
 /// attributed-string builder the rasterizer uses, so its geometry matches the pixels. Dies with
@@ -18,14 +16,12 @@ final class TextSelectionSession {
 
     private let storage = NSTextContentStorage()
     private let layoutManager = NSTextLayoutManager()
-    private let offsetMap: TextSelectionOffsetMap
     private var anchor = NSRange(location: 0, length: 0)
     private(set) var range = NSRange(location: 0, length: 0)
 
     /// `wrapWidth` must be the width the rasterizer wrapped at (`textWrapWidth`).
     init(
-        itemIndex: Int, nodeIndex: Int, descriptor: TextDescriptor, origin: CGPoint, wrapWidth: CGFloat,
-        scale: CGFloat, formulaCache: FormulaCache?, fontProvider: KaTeXFontProvider?
+        itemIndex: Int, nodeIndex: Int, descriptor: TextDescriptor, origin: CGPoint, wrapWidth: CGFloat
     ) {
         self.itemIndex = itemIndex
         self.nodeIndex = nodeIndex
@@ -37,12 +33,7 @@ final class TextSelectionSession {
         container.maximumNumberOfLines = descriptor.lineLimit ?? 0
         layoutManager.textContainer = container
         storage.addTextLayoutManager(layoutManager)
-        var map: TextSelectionOffsetMap? = TextSelectionOffsetMap()
-        let attributed = descriptor.attributedString(
-            formulaCache: formulaCache, fontProvider: fontProvider, scale: scale, offsetMap: &map
-        )
-        offsetMap = map ?? TextSelectionOffsetMap()
-        storage.attributedString = attributed
+        storage.attributedString = descriptor.attributedString
         layoutManager.ensureLayout(for: layoutManager.documentRange)
     }
 
@@ -81,9 +72,12 @@ final class TextSelectionSession {
         return rects
     }
 
-    /// Raw text of the selection (never a screenshot); formulas copy as `$source$`.
+    /// Raw text of the selection (never a screenshot). TextKit offsets map 1:1 to `content`.
     var copiedText: String {
-        offsetMap.copiedText(kitRange: range, content: descriptor.content)
+        let ns = descriptor.content as NSString
+        let lo = min(range.location, ns.length)
+        let hi = min(NSMaxRange(range), ns.length)
+        return ns.substring(with: NSRange(location: lo, length: hi - lo))
     }
 
     // MARK: - Geometry

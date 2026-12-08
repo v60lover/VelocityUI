@@ -41,7 +41,6 @@ SOURCES_DIR="Sources"
 ALLOWLIST=(
   "Sources/VelocityUI/ScrollContainer/FeedScrollView+Items.swift"
   "Sources/VelocityUI/ScrollContainer/RenderCell.swift"
-  "Sources/VelocityUI/Pipeline/Markdown/IncrementalMarkdownParser.swift"
   "Sources/VelocityUI/Pipeline/TextRaster/BitmapCache.swift"
   "Sources/VelocityUI/Pipeline/HotBlockRasterizer.swift"
   "Sources/VelocityUI/Pipeline/HotBlockMeasurer.swift"
@@ -49,7 +48,6 @@ ALLOWLIST=(
   "Sources/VelocityUI/DSL/Nodes.swift"
   "Sources/VelocityUI/DSL/NodeTable.swift"
   "Sources/VelocityUI/DSL/AsyncFeed.swift"
-  "Sources/VelocityUI/DSL/StreamingMarkdownText.swift"
   "Sources/VelocityUI/Support/AsyncSemaphore.swift"
 )
 

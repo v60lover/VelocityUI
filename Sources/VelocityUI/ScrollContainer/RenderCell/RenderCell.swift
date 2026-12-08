@@ -53,31 +53,14 @@ public final class RenderCell {
     /// Layers follow an explicit block identity through insertions; positional fragments retain
     /// the legacy node-index identity.
     var sublayers: [LayerIdentity: CALayer] = [:]
-    private var codeTailSublayers: [LayerIdentity: CALayer] = [:]
-    /// One stacked CALayer per chunk in a code body's current `CodeBodyLayerContent` --
-    /// see `RenderCell+CodeChunks.swift`. Mounted whenever any part of the code card is resident
-    /// (no sub-block viewport residency yet).
-    var codeChunkSublayers: [LayerIdentity: [CALayer]] = [:]
-    /// One clip container per code body -- `masksToBounds = true, cornerRadius = 0` (a plain
-    /// rectangular clip, not corner rounding, so no offscreen render pass). Chunk/tail layers are
-    /// sublayers of this at LOCAL coordinates (origin x=0); horizontal scroll is a single write to
-    /// `bounds.origin.x`, which survives `.frame` reassignment (CALayer never touches
-    /// `bounds.origin` when `.frame` is set) so vertical relayout never resets horizontal scroll.
-    var codeBodyClipLayer: [LayerIdentity: CALayer] = [:]
-    /// Full unclipped content width per code body, from `CodeBodyLayerContent.totalSize.width` --
-    /// the clamp bound for horizontal scroll (`clip.bounds.size.width` is the viewport width).
-    private var codeBodyContentWidth: [LayerIdentity: CGFloat] = [:]
-    /// Identities `CodeBodyScrollAnimator` currently drives (drag/momentum/edge-spring in
-    /// progress). While set, `reclampCodeBodyOffset` must not touch that identity's offset -- the
-    /// animator is the ground-truth authority mid-animation (e.g. an intentional right-edge
-    /// overdrag), and a layout/recolor pass clamping it back would yank the offset out from under
-    /// the running spring. Set on `beginDrag`, cleared on `settle` -- see `setCodeBodyAnimating`.
-    private var animatingCodeBodyIdentities: Set<LayerIdentity> = []
-    private var codeBodyContentByFragmentID: [Int: CodeBodyLayerContent] = [:]
+    /// One stacked CALayer per tile of a tall paragraph's `TiledLayerContent`, inside the
+    /// fragment's own sublayer -- see `RenderCell+TileChunks.swift`.
+    var tileChunkSublayers: [LayerIdentity: [CALayer]] = [:]
+    private var tiledContentByFragmentID: [Int: TiledLayerContent] = [:]
     /// Object identities are enough to detect a new immutable raster without retaining it twice.
     private var appliedRasterIdentityByFragmentID: [Int: ObjectIdentifier] = [:]
     var layerIdentityByFragmentID: [Int: LayerIdentity] = [:]
-    private var codeBackgroundByIdentity: [LayerIdentity: CodeBlockBackgroundDescriptor] = [:]
+    private var backgroundByIdentity: [LayerIdentity: RoundedBackgroundDescriptor] = [:]
     /// Ordered frame metadata survives while offscreen block layers are released.
     /// It lets the scroll path find the next resident span without recreating the full cell.
     private var blockFragments: [Fragment] = []
@@ -178,24 +161,16 @@ public final class RenderCell {
                 sub.contents = nil
                 sub.backgroundColor = nil
             }
-            for sub in codeTailSublayers.values { sub.contents = nil }
-            for layers in codeChunkSublayers.values { layers.forEach { $0.contents = nil } }
-            // A recycled cell must not inherit a different item's horizontal scroll position --
-            // the clip layer instance survives recycle (like the sublayers above), only its offset resets.
-            for clip in codeBodyClipLayer.values { clip.bounds.origin = .zero }
+            for layers in tileChunkSublayers.values { layers.forEach { $0.contents = nil } }
             mediaFragmentIDs.removeAll(keepingCapacity: true)
             placeholderPaintedFragmentIDs.removeAll(keepingCapacity: true)
             blockFragments.removeAll(keepingCapacity: true)
             blockFrames.removeAll(keepingCapacity: true)
             blockFragmentRanges.removeAll(keepingCapacity: true)
             activeBlockFragmentIDs.removeAll(keepingCapacity: true)
-            codeBackgroundByIdentity.removeAll(keepingCapacity: true)
-            codeBodyContentByFragmentID.removeAll(keepingCapacity: true)
+            backgroundByIdentity.removeAll(keepingCapacity: true)
+            tiledContentByFragmentID.removeAll(keepingCapacity: true)
             appliedRasterIdentityByFragmentID.removeAll(keepingCapacity: true)
-            // Belt-and-suspenders: `returnToPool` already stops any animator targeting this cell
-            // (via `cancelInFlightWork` -> `settle`) before it's dequeued for a new item, but a
-            // stale flag here would silently disable reclamp for the new item's code body forever.
-            animatingCodeBodyIdentities.removeAll(keepingCapacity: true)
             placeholderLayer.opacity = 1
             contentLayer.opacity = 0
             CATransaction.commit()
@@ -218,22 +193,15 @@ public final class RenderCell {
     /// `synchronousContent` get their decoded CGImage applied inline (no Task, no fade, no gray
     /// tint), and if every image fragment is covered, contentLayer is revealed immediately.
     public func applyLayout(_ fragments: [Fragment], synchronousContent: [Int: CGImage]) {
-        applyLayout(fragments, synchronousContent: synchronousContent, codeBodyContent: [:])
+        applyLayout(fragments, synchronousContent: synchronousContent, tiledContent: [:])
     }
 
     func missingRasterFragments(in fragments: [Fragment]) -> [Fragment] {
         fragments.filter { fragment in
             guard activeBlockFragmentIDs.contains(fragment.id) else { return false }
-            switch fragment.content {
-            case .text(let descriptor):
-                guard case .none = descriptor.codeBlockRole else { return false }
-            case .table, .mathBlock:
-                break
-            default:
-                return false
-            }
+            guard case .text = fragment.content else { return false }
             let identity = layerIdentity(for: fragment)
-            let hasTiles = codeChunkSublayers[identity]?.contains { $0.contents != nil } ?? false
+            let hasTiles = tileChunkSublayers[identity]?.contains { $0.contents != nil } ?? false
             return sublayers[identity]?.contents == nil && !hasTiles
         }
     }
@@ -241,7 +209,7 @@ public final class RenderCell {
     func applyLayout(
         _ fragments: [Fragment],
         synchronousContent: [Int: CGImage],
-        codeBodyContent: [Int: CodeBodyLayerContent],
+        tiledContent: [Int: TiledLayerContent],
         contentUpdatePolicy: ContentUpdatePolicy = .authoritative
     ) {
         let cellBounds = CGRect(origin: .zero, size: layer.bounds.size)
@@ -263,11 +231,8 @@ public final class RenderCell {
             for identity in sublayers.keys.filter({ !incomingIdentities.contains($0) }) {
                 sublayers[identity]?.removeFromSuperlayer()
                 sublayers.removeValue(forKey: identity)
-                codeTailSublayers.removeValue(forKey: identity)?.removeFromSuperlayer()
-                codeChunkSublayers.removeValue(forKey: identity)?.forEach { $0.removeFromSuperlayer() }
-                codeBodyClipLayer.removeValue(forKey: identity)?.removeFromSuperlayer()
-                codeBodyContentWidth.removeValue(forKey: identity)
-                codeBackgroundByIdentity.removeValue(forKey: identity)
+                tileChunkSublayers.removeValue(forKey: identity)?.forEach { $0.removeFromSuperlayer() }
+                backgroundByIdentity.removeValue(forKey: identity)
                 let removedIDs = layerIdentityByFragmentID.keys.filter { layerIdentityByFragmentID[$0] == identity }
                 for id in removedIDs {
                     dropVideoHost(id)
@@ -310,11 +275,8 @@ public final class RenderCell {
             // Classify on EVERY iteration — handles id-reuse across content types so
             // mediaFragmentIDs never becomes stale relative to the current fragment set.
             if case .image(let descriptor) = fragment.content {
-                codeTailSublayers.removeValue(forKey: identity)?.removeFromSuperlayer()
-                codeChunkSublayers.removeValue(forKey: identity)?.forEach { $0.removeFromSuperlayer() }
-                codeBodyClipLayer.removeValue(forKey: identity)?.removeFromSuperlayer()
-                codeBodyContentWidth.removeValue(forKey: identity)
-                codeBodyContentByFragmentID.removeValue(forKey: fragment.id)
+                tileChunkSublayers.removeValue(forKey: identity)?.forEach { $0.removeFromSuperlayer() }
+                tiledContentByFragmentID.removeValue(forKey: fragment.id)
                 if let image = synchronousContent[fragment.id] {
                     // Sync paint: image is already decoded — set contents inline.
                     // No gray tint (image is present), no CATransition (no delay to mask).
@@ -335,129 +297,34 @@ public final class RenderCell {
                     }
                 }
                 mediaFragmentIDs.insert(fragment.id)
-            } else if case .codeBlockBackground(let descriptor) = fragment.content {
-                codeTailSublayers.removeValue(forKey: identity)?.removeFromSuperlayer()
-                codeChunkSublayers.removeValue(forKey: identity)?.forEach { $0.removeFromSuperlayer() }
-                codeBodyClipLayer.removeValue(forKey: identity)?.removeFromSuperlayer()
-                codeBodyContentWidth.removeValue(forKey: identity)
-                codeBodyContentByFragmentID.removeValue(forKey: fragment.id)
+            } else if case .roundedBackground(let descriptor) = fragment.content {
+                tileChunkSublayers.removeValue(forKey: identity)?.forEach { $0.removeFromSuperlayer() }
+                tiledContentByFragmentID.removeValue(forKey: fragment.id)
                 appliedRasterIdentityByFragmentID.removeValue(forKey: fragment.id)
-                if codeBackgroundByIdentity[identity] != descriptor || sub.contents == nil {
-                    sub.contents = rasterizeCodeBlockBackground(cornerRadius: descriptor.cornerRadius, color: descriptor.color)
-                    sub.contentsCenter = codeBlockBackgroundContentsCenter(cornerRadius: descriptor.cornerRadius)
-                    codeBackgroundByIdentity[identity] = descriptor
+                if backgroundByIdentity[identity] != descriptor || sub.contents == nil {
+                    sub.contents = rasterizeRoundedBackground(cornerRadius: descriptor.cornerRadius, color: descriptor.color)
+                    sub.contentsCenter = roundedBackgroundContentsCenter(cornerRadius: descriptor.cornerRadius)
+                    backgroundByIdentity[identity] = descriptor
                 }
                 sub.backgroundColor = nil
                 mediaFragmentIDs.remove(fragment.id)
                 placeholderPaintedFragmentIDs.remove(fragment.id)
-            } else if case .codeCopyIcon = fragment.content {
-                codeTailSublayers.removeValue(forKey: identity)?.removeFromSuperlayer()
-                codeChunkSublayers.removeValue(forKey: identity)?.forEach { $0.removeFromSuperlayer() }
-                codeBodyClipLayer.removeValue(forKey: identity)?.removeFromSuperlayer()
-                codeBodyContentWidth.removeValue(forKey: identity)
-                codeBodyContentByFragmentID.removeValue(forKey: fragment.id)
-                appliedRasterIdentityByFragmentID.removeValue(forKey: fragment.id)
-                // The glyph never varies -- paint once and keep it, same "identity-cached" shape
-                // as `.codeBlockBackground` above, just without a descriptor to compare.
-                if sub.contents == nil {
-                    sub.contents = rasterizeCodeCopyIcon()
-                }
-                sub.backgroundColor = nil
-                mediaFragmentIDs.remove(fragment.id)
-                placeholderPaintedFragmentIDs.remove(fragment.id)
-            } else if case .text(let descriptor) = fragment.content {
-                if case .body = descriptor.codeBlockRole {
-                    appliedRasterIdentityByFragmentID.removeValue(forKey: fragment.id)
-                    if let incoming = codeBodyContent[fragment.id] {
-                        codeBodyContentByFragmentID[fragment.id] = incoming
-                    } else if contentUpdatePolicy == .authoritative {
-                        codeBodyContentByFragmentID.removeValue(forKey: fragment.id)
-                    }
-                    let delivery = codeBodyContentByFragmentID[fragment.id]
-                    let chunks = delivery?.chunks ?? []
-
-                    // One clip container per code body, framed to the (now card-width-pinned)
-                    // body fragment frame. `masksToBounds = true` here is a plain rectangular
-                    // clip (cornerRadius stays 0) -- not corner rounding, so no offscreen render
-                    // pass; the "no masksToBounds" invariant is about rounding, not this.
-                    let clip: CALayer
-                    if let existing = codeBodyClipLayer[identity] {
-                        clip = existing
-                    } else {
-                        let l = CALayer()
-                        l.masksToBounds = true
-                        l.cornerRadius = 0
-                        contentLayer.addSublayer(l)
-                        codeBodyClipLayer[identity] = l
-                        clip = l
-                    }
-                    // Setting `.frame` writes `bounds.size`/`position`, never `bounds.origin` --
-                    // any horizontal scroll offset already on this layer survives this write.
-                    if clip.frame != fragment.frame {
-                        clip.frame = fragment.frame
-                    }
-
-                    // Chunk/tail layers are sublayers of `clip` at LOCAL coordinates (origin
-                    // x=0) -- their own natural (possibly wide) size, never touched by scroll.
-                    // Reconcile the chunk layers before creating the tail layer so a fresh
-                    // mount's sublayer insertion order stacks chunk(s) then tail.
-                    reconcileChunkLayers(identity: identity, chunks: chunks, into: clip, origin: .zero)
-                    let tail: CALayer
-                    if let existing = codeTailSublayers[identity] {
-                        tail = existing
-                    } else {
-                        let layer = CALayer()
-                        layer.masksToBounds = false
-                        layer.cornerRadius = 0
-                        clip.addSublayer(layer)
-                        codeTailSublayers[identity] = layer
-                        tail = layer
-                    }
-                    let chunksHeight = delivery?.chunksSize.height ?? 0
-                    tail.contents = delivery?.tailImage
-                    tail.frame = CGRect(
-                        x: 0,
-                        y: chunksHeight,
-                        width: delivery?.tailSize.width ?? 0,
-                        height: delivery?.tailSize.height ?? 0
-                    )
-                    let contentWidth = delivery?.totalSize.width ?? 0
-                    codeBodyContentWidth[identity] = contentWidth
-                    reclampCodeBodyOffset(identity: identity, clip: clip, contentWidth: contentWidth)
-                    // `sub` is not painted for a code body -- the chunk layers carry the pixels --
-                    // but it stays in `sublayers` so the generic prune/reconcile bookkeeping every
-                    // fragment goes through keeps working unmodified.
-                    sub.contents = nil
-                    sub.frame = CGRect(origin: fragment.frame.origin, size: .zero)
-                    sub.backgroundColor = nil
-                    tail.backgroundColor = nil
-                    mediaFragmentIDs.remove(fragment.id)
-                    placeholderPaintedFragmentIDs.remove(fragment.id)
-                    #if DEBUG
-                    assertLayerInvariants(sub)
-                    assertLayerInvariants(tail)
-                    for chunkLayer in codeChunkSublayers[identity] ?? [] { assertLayerInvariants(chunkLayer) }
-                    #endif
-                    continue
-                }
-                codeTailSublayers.removeValue(forKey: identity)?.removeFromSuperlayer()
-                codeBodyClipLayer.removeValue(forKey: identity)?.removeFromSuperlayer()
-                codeBodyContentWidth.removeValue(forKey: identity)
+            } else if case .text = fragment.content {
                 if let image = synchronousContent[fragment.id] {
-                    codeChunkSublayers.removeValue(forKey: identity)?.forEach { $0.removeFromSuperlayer() }
-                    codeBodyContentByFragmentID.removeValue(forKey: fragment.id)
+                    tileChunkSublayers.removeValue(forKey: identity)?.forEach { $0.removeFromSuperlayer() }
+                    tiledContentByFragmentID.removeValue(forKey: fragment.id)
                     sub.contents = image
                     appliedRasterIdentityByFragmentID[fragment.id] = ObjectIdentifier(image)
-                } else if let tiles = codeBodyContent[fragment.id] {
+                } else if let tiles = tiledContent[fragment.id] {
                     // A tall paragraph's tiles, stacked inside this fragment's own layer;
                     // unchanged tiles keep their layer untouched.
                     sub.contents = nil
                     appliedRasterIdentityByFragmentID.removeValue(forKey: fragment.id)
-                    codeBodyContentByFragmentID[fragment.id] = tiles
+                    tiledContentByFragmentID[fragment.id] = tiles
                     reconcileChunkLayers(identity: identity, chunks: tiles.chunks, into: sub, origin: .zero)
                 } else if contentUpdatePolicy == .authoritative {
-                    codeChunkSublayers.removeValue(forKey: identity)?.forEach { $0.removeFromSuperlayer() }
-                    codeBodyContentByFragmentID.removeValue(forKey: fragment.id)
+                    tileChunkSublayers.removeValue(forKey: identity)?.forEach { $0.removeFromSuperlayer() }
+                    tiledContentByFragmentID.removeValue(forKey: fragment.id)
                     sub.contents = nil
                     appliedRasterIdentityByFragmentID.removeValue(forKey: fragment.id)
                 }
@@ -465,128 +332,9 @@ public final class RenderCell {
                 sub.backgroundColor = nil
                 mediaFragmentIDs.remove(fragment.id)
                 placeholderPaintedFragmentIDs.remove(fragment.id)
-            } else if case .table(let descriptor) = fragment.content {
-                codeChunkSublayers.removeValue(forKey: identity)?.forEach { $0.removeFromSuperlayer() }
-                codeBodyContentByFragmentID.removeValue(forKey: fragment.id)
-
-                // Same clip-layer-per-identity horizontal-scroll mechanism a code body's
-                // `.codeBody` fragment mounts into (Variant B) -- generalized to any scrollable
-                // content, not code-specific. A table has exactly one raster tile, so it reuses
-                // `codeTailSublayers[identity]` as that single content layer instead of the
-                // chunk-list machinery code bodies need.
-                let clip: CALayer
-                if let existing = codeBodyClipLayer[identity] {
-                    clip = existing
-                } else {
-                    let l = CALayer()
-                    l.masksToBounds = true
-                    l.cornerRadius = 0
-                    contentLayer.addSublayer(l)
-                    codeBodyClipLayer[identity] = l
-                    clip = l
-                }
-                if clip.frame != fragment.frame {
-                    clip.frame = fragment.frame
-                }
-
-                let content: CALayer
-                if let existing = codeTailSublayers[identity] {
-                    content = existing
-                } else {
-                    let l = CALayer()
-                    l.masksToBounds = false
-                    l.cornerRadius = 0
-                    clip.addSublayer(l)
-                    codeTailSublayers[identity] = l
-                    content = l
-                }
-                content.frame = CGRect(origin: .zero, size: descriptor.naturalContentSize)
-                if let image = synchronousContent[fragment.id] {
-                    content.contents = image
-                    appliedRasterIdentityByFragmentID[fragment.id] = ObjectIdentifier(image)
-                } else if contentUpdatePolicy == .authoritative {
-                    content.contents = nil
-                    appliedRasterIdentityByFragmentID.removeValue(forKey: fragment.id)
-                }
-                content.backgroundColor = nil
-
-                let contentWidth = descriptor.naturalContentSize.width
-                codeBodyContentWidth[identity] = contentWidth
-                reclampCodeBodyOffset(identity: identity, clip: clip, contentWidth: contentWidth)
-
-                sub.contents = nil
-                sub.frame = CGRect(origin: fragment.frame.origin, size: .zero)
-                sub.backgroundColor = nil
-                mediaFragmentIDs.remove(fragment.id)
-                placeholderPaintedFragmentIDs.remove(fragment.id)
-                #if DEBUG
-                assertLayerInvariants(sub)
-                assertLayerInvariants(content)
-                #endif
-                continue
-            } else if case .mathBlock(let descriptor) = fragment.content {
-                codeChunkSublayers.removeValue(forKey: identity)?.forEach { $0.removeFromSuperlayer() }
-                codeBodyContentByFragmentID.removeValue(forKey: fragment.id)
-
-                // Identical Variant B mechanism to the `.table` branch above -- a math block is
-                // also exactly one raster tile, centered at raster time (see
-                // MathBlockRasterizer.swift), so mounting needs no centering logic of its own.
-                let clip: CALayer
-                if let existing = codeBodyClipLayer[identity] {
-                    clip = existing
-                } else {
-                    let l = CALayer()
-                    l.masksToBounds = true
-                    l.cornerRadius = 0
-                    contentLayer.addSublayer(l)
-                    codeBodyClipLayer[identity] = l
-                    clip = l
-                }
-                if clip.frame != fragment.frame {
-                    clip.frame = fragment.frame
-                }
-
-                let content: CALayer
-                if let existing = codeTailSublayers[identity] {
-                    content = existing
-                } else {
-                    let l = CALayer()
-                    l.masksToBounds = false
-                    l.cornerRadius = 0
-                    clip.addSublayer(l)
-                    codeTailSublayers[identity] = l
-                    content = l
-                }
-                content.frame = CGRect(origin: .zero, size: descriptor.naturalContentSize)
-                if let image = synchronousContent[fragment.id] {
-                    content.contents = image
-                    appliedRasterIdentityByFragmentID[fragment.id] = ObjectIdentifier(image)
-                } else if contentUpdatePolicy == .authoritative {
-                    content.contents = nil
-                    appliedRasterIdentityByFragmentID.removeValue(forKey: fragment.id)
-                }
-                content.backgroundColor = nil
-
-                let contentWidth = descriptor.naturalContentSize.width
-                codeBodyContentWidth[identity] = contentWidth
-                reclampCodeBodyOffset(identity: identity, clip: clip, contentWidth: contentWidth)
-
-                sub.contents = nil
-                sub.frame = CGRect(origin: fragment.frame.origin, size: .zero)
-                sub.backgroundColor = nil
-                mediaFragmentIDs.remove(fragment.id)
-                placeholderPaintedFragmentIDs.remove(fragment.id)
-                #if DEBUG
-                assertLayerInvariants(sub)
-                assertLayerInvariants(content)
-                #endif
-                continue
             } else {
-                codeTailSublayers.removeValue(forKey: identity)?.removeFromSuperlayer()
-                codeChunkSublayers.removeValue(forKey: identity)?.forEach { $0.removeFromSuperlayer() }
-                codeBodyClipLayer.removeValue(forKey: identity)?.removeFromSuperlayer()
-                codeBodyContentWidth.removeValue(forKey: identity)
-                codeBodyContentByFragmentID.removeValue(forKey: fragment.id)
+                tileChunkSublayers.removeValue(forKey: identity)?.forEach { $0.removeFromSuperlayer() }
+                tiledContentByFragmentID.removeValue(forKey: fragment.id)
                 appliedRasterIdentityByFragmentID.removeValue(forKey: fragment.id)
                 sub.backgroundColor = nil
                 sub.contents = nil  // image→geometry reclassification must not leave stale image visible
@@ -617,9 +365,8 @@ public final class RenderCell {
         // Reveal any already-paintable text immediately. The full-cell gradient must not cover
         // it while an unrelated image is still loading; that image keeps its own gray tint.
         let hasPaintedText = fragments.contains { fragment in
-            if case .text(let descriptor) = fragment.content {
-                if case .body = descriptor.codeBlockRole { return codeBodyContent[fragment.id] != nil }
-                return synchronousContent[fragment.id] != nil || codeBodyContent[fragment.id] != nil
+            if case .text = fragment.content {
+                return synchronousContent[fragment.id] != nil || tiledContent[fragment.id] != nil
             }
             return false
         }
@@ -665,7 +412,7 @@ public final class RenderCell {
     ) -> [Fragment] {
         updateBlockViewport(
             fragments: fragments, viewportInCell: viewportInCell,
-            synchronousContent: synchronousContent, codeBodyContent: [:]
+            synchronousContent: synchronousContent, tiledContent: [:]
         )
     }
 
@@ -674,19 +421,19 @@ public final class RenderCell {
         fragments: [Fragment],
         viewportInCell: CGRect,
         synchronousContent: [Int: CGImage],
-        codeBodyContent: [Int: CodeBodyLayerContent]
+        tiledContent: [Int: TiledLayerContent]
     ) -> [Fragment] {
         if sameFragmentSnapshot(fragments, blockFragments) {
             return updateBlockViewport(
                 viewportInCell: viewportInCell,
                 synchronousContent: synchronousContent,
-                codeBodyContent: codeBodyContent,
+                tiledContent: tiledContent,
                 contentUpdatePolicy: .incremental
             )
         }
         return updateBlockViewport(
             fragments: fragments, viewportInCell: viewportInCell,
-            synchronousContent: synchronousContent, codeBodyContent: codeBodyContent
+            synchronousContent: synchronousContent, tiledContent: tiledContent
         )
     }
 
@@ -694,7 +441,7 @@ public final class RenderCell {
         fragments: [Fragment],
         viewportInCell: CGRect,
         synchronousContent: [Int: CGImage],
-        codeBodyContent: [Int: CodeBodyLayerContent]
+        tiledContent: [Int: TiledLayerContent]
     ) -> [Fragment] {
         blockFragments = fragments
         blockFrames = []
@@ -703,22 +450,15 @@ public final class RenderCell {
         blockFragmentRanges.reserveCapacity(fragments.count)
         var index = 0
         while index < fragments.count {
-            let fragment = fragments[index]
-            if let group = codeBlockGroupRange(fragments, startingAt: index) {
-                blockFrames.append(fragment.frame)
-                blockFragmentRanges.append(group)
-                index = group.upperBound
-            } else {
-                blockFrames.append(fragment.frame)
-                blockFragmentRanges.append(index..<(index + 1))
-                index += 1
-            }
+            blockFrames.append(fragments[index].frame)
+            blockFragmentRanges.append(index..<(index + 1))
+            index += 1
         }
         activeBlockFragmentIDs.removeAll(keepingCapacity: true)
         return updateBlockViewport(
             viewportInCell: viewportInCell,
             synchronousContent: synchronousContent,
-            codeBodyContent: codeBodyContent,
+            tiledContent: tiledContent,
             contentUpdatePolicy: .authoritative
         )
     }
@@ -731,19 +471,19 @@ public final class RenderCell {
         synchronousContent: [Int: CGImage]
     ) -> [Fragment] {
         updateBlockViewport(
-            viewportInCell: viewportInCell, synchronousContent: synchronousContent, codeBodyContent: [:]
+            viewportInCell: viewportInCell, synchronousContent: synchronousContent, tiledContent: [:]
         )
     }
 
     func updateBlockViewport(
         viewportInCell: CGRect,
         synchronousContent: [Int: CGImage],
-        codeBodyContent: [Int: CodeBodyLayerContent]
+        tiledContent: [Int: TiledLayerContent]
     ) -> [Fragment] {
         updateBlockViewport(
             viewportInCell: viewportInCell,
             synchronousContent: synchronousContent,
-            codeBodyContent: codeBodyContent,
+            tiledContent: tiledContent,
             contentUpdatePolicy: .incremental
         )
     }
@@ -751,7 +491,7 @@ public final class RenderCell {
     private func updateBlockViewport(
         viewportInCell: CGRect,
         synchronousContent: [Int: CGImage],
-        codeBodyContent: [Int: CodeBodyLayerContent],
+        tiledContent: [Int: TiledLayerContent],
         contentUpdatePolicy: ContentUpdatePolicy
     ) -> [Fragment] {
         guard !blockFragments.isEmpty else { return [] }
@@ -766,7 +506,7 @@ public final class RenderCell {
         let hasNewContent = hasUnappliedContent(
             activeIDs: nextIDs,
             synchronousContent: synchronousContent,
-            codeBodyContent: codeBodyContent
+            tiledContent: tiledContent
         )
         guard idsChanged || hasNewContent else { return [] }
 
@@ -785,7 +525,7 @@ public final class RenderCell {
         applyLayout(
             active,
             synchronousContent: synchronousContent,
-            codeBodyContent: codeBodyContent,
+            tiledContent: tiledContent,
             contentUpdatePolicy: contentUpdatePolicy
         )
         return active.filter { enteringIDs.contains($0.id) }
@@ -794,27 +534,23 @@ public final class RenderCell {
     private func hasUnappliedContent(
         activeIDs: Set<Int>,
         synchronousContent: [Int: CGImage],
-        codeBodyContent: [Int: CodeBodyLayerContent]
+        tiledContent: [Int: TiledLayerContent]
     ) -> Bool {
         for (id, image) in synchronousContent where activeIDs.contains(id) {
             if appliedRasterIdentityByFragmentID[id] != ObjectIdentifier(image) {
                 return true
             }
         }
-        for (id, content) in codeBodyContent where activeIDs.contains(id) {
-            guard let applied = codeBodyContentByFragmentID[id], codeBodyContentMatches(applied, content) else {
+        for (id, content) in tiledContent where activeIDs.contains(id) {
+            guard let applied = tiledContentByFragmentID[id], tiledContentMatches(applied, content) else {
                 return true
             }
         }
         return false
     }
 
-    private func codeBodyContentMatches(_ lhs: CodeBodyLayerContent, _ rhs: CodeBodyLayerContent) -> Bool {
-        guard lhs.chunks.count == rhs.chunks.count,
-              lhs.tailSize == rhs.tailSize,
-              lhs.chunksSize == rhs.chunksSize,
-              sameImage(lhs.tailImage, rhs.tailImage)
-        else { return false }
+    private func tiledContentMatches(_ lhs: TiledLayerContent, _ rhs: TiledLayerContent) -> Bool {
+        guard lhs.chunks.count == rhs.chunks.count, lhs.size == rhs.size else { return false }
         for index in lhs.chunks.indices {
             let left = lhs.chunks[index]
             let right = rhs.chunks[index]
@@ -887,95 +623,6 @@ public final class RenderCell {
         RenderCell._debugApplyContentCount += 1
 
         return transitionKind
-    }
-
-    // MARK: - Code Body Horizontal Scroll (hot path -- never awaits)
-    //
-    // Despite the "code body" naming (kept to avoid an unrelated rename churning this file),
-    // every method/dictionary below is generic over `LayerIdentity` and is shared by a table's
-    // `.table` fragment (see the `applyLayout` branch above) -- Variant B (clip-layer
-    // `bounds.origin.x` shift) applies identically to both, per TABLE_RENDER_DESIGN.md
-    // "Horizontal scroll": tables reuse the code-body scroll machinery rather than forking a
-    // parallel one.
-
-    /// Locates a scrollable code body's clip layer under `point` (cell-local coordinates,
-    /// matching `Fragment.frame`'s space). Skips bodies whose content already fits the viewport
-    /// -- nothing to scroll, so the touch falls through to vertical scroll instead. O(resident
-    /// code bodies in this cell), no allocation.
-    func codeBodyIdentity(at point: CGPoint) -> LayerIdentity? {
-        for (identity, clip) in codeBodyClipLayer where clip.frame.contains(point) {
-            let contentWidth = codeBodyContentWidth[identity] ?? clip.bounds.width
-            guard contentWidth > clip.bounds.width + 0.5 else { continue }
-            return identity
-        }
-        return nil
-    }
-
-    /// Snapshot of one code body's current horizontal scroll metrics, read by
-    /// `CodeBodyScrollAnimator` once per gesture-begin and once per animation tick.
-    struct ScrollBoundaryInfo: Equatable {
-        let offset: CGFloat
-        let contentWidth: CGFloat
-        let viewportWidth: CGFloat
-    }
-
-    /// Current offset/content/viewport metrics for one resident code body, or `nil` if `identity`
-    /// no longer names a mounted code body in this cell (fragment pruned, recycled away, or never
-    /// a code body). The animator treats `nil` as "target invalidated, stop."
-    func scrollBoundaryInfo(for identity: LayerIdentity) -> ScrollBoundaryInfo? {
-        guard let clip = codeBodyClipLayer[identity] else { return nil }
-        let contentWidth = codeBodyContentWidth[identity] ?? clip.bounds.width
-        return ScrollBoundaryInfo(offset: clip.bounds.origin.x, contentWidth: contentWidth, viewportWidth: clip.bounds.width)
-    }
-
-    /// Writes an absolute presented offset for `identity`'s clip layer. Pure `bounds.origin.x`
-    /// write under a disabled-action transaction -- no allocation, no await; the entire hot path
-    /// for a code-body drag/momentum/spring tick.
-    ///
-    /// Rejects (returns `false`, no write) when `itemID` no longer matches `currentItemID` --
-    /// the same privacy-guard shape as `applyContent`'s cross-item check, so a stale animator
-    /// tick racing a recycle can never move a different item's code body -- or when `identity`
-    /// no longer names a mounted code body (fragment pruned or recycled away).
-    @discardableResult
-    func setCodeBodyOffset(_ offset: CGFloat, identity: LayerIdentity, itemID: AnyHashable) -> Bool {
-        if let currentID = currentItemID, currentID != itemID {
-            RenderCell._privacyGuardFiredCount += 1
-            return false
-        }
-        guard let clip = codeBodyClipLayer[identity] else { return false }
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        clip.bounds.origin.x = offset
-        CATransaction.commit()
-        return true
-    }
-
-    /// Marks whether `CodeBodyScrollAnimator` currently owns `identity`'s offset -- called from
-    /// `beginDrag`/`settle`. `reclampCodeBodyOffset` reads this to stay out of the animator's way.
-    func setCodeBodyAnimating(_ animating: Bool, identity: LayerIdentity) {
-        if animating {
-            animatingCodeBodyIdentities.insert(identity)
-        } else {
-            animatingCodeBodyIdentities.remove(identity)
-        }
-    }
-
-    /// Re-clamps a code body's stored scroll offset to `[0, max(0, contentWidth - viewportWidth)]`
-    /// after either shrinks (a re-tokenize shortening the widest line, or a viewport resize) --
-    /// otherwise the offset could keep pointing past the new content edge. Call inside an
-    /// already-open disabled-action transaction; this performs no transaction of its own.
-    ///
-    /// Skipped while `CodeBodyScrollAnimator` is driving this identity (see
-    /// `animatingCodeBodyIdentities`) -- an active right-edge overdrag/spring is legitimately
-    /// past `maxOffset`, and clamping it here mid-animation would yank the offset out from under
-    /// the animator's next tick. The animator's own settle writes an in-range offset, so nothing
-    /// is missed once it's done.
-    private func reclampCodeBodyOffset(identity: LayerIdentity, clip: CALayer, contentWidth: CGFloat) {
-        guard !animatingCodeBodyIdentities.contains(identity) else { return }
-        let maxOffset = max(0, contentWidth - clip.bounds.width)
-        if clip.bounds.origin.x > maxOffset {
-            clip.bounds.origin.x = maxOffset
-        }
     }
 
     // MARK: - Media Handles
@@ -1081,26 +728,6 @@ public final class RenderCell {
 
     private func layerIdentity(for fragment: Fragment) -> LayerIdentity {
         fragment.blockID.map { .block($0) } ?? .positional(fragment.id)
-    }
-
-    /// A code block's whole render-part span (background/header/body/copy-icon, in
-    /// `codeBlockRenderPlan` order) must be treated as one atomic residency unit for viewport
-    /// grouping — mounting the body without its icon (or vice versa) must never happen. Reads
-    /// the span length from `codeBlockRenderPlan` itself (via the body fragment's id, which is
-    /// the owning nodeIndex) instead of a hardcoded count, so a future fifth render part doesn't
-    /// need this call site updated too — the exact drift risk `materializeCodeBlockFragments`
-    /// already guards against.
-    private func codeBlockGroupRange(_ fragments: [Fragment], startingAt index: Int) -> Range<Int>? {
-        guard index + 2 < fragments.count,
-              case .codeBlockBackground = fragments[index].content,
-              case .text(let header) = fragments[index + 1].content,
-              case .header = header.codeBlockRole,
-              case .text(let body) = fragments[index + 2].content,
-              case .body = body.codeBlockRole
-        else { return nil }
-        let span = codeBlockRenderPlan(nodeIndex: fragments[index + 2].id).count
-        guard index + span <= fragments.count else { return nil }
-        return index..<(index + span)
     }
 
     private func layer(for fragmentID: Int) -> CALayer? {

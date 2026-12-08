@@ -5,8 +5,6 @@ import Foundation
 /// The raster content category used by `RasterDiagnosticsEvent`.
 public enum RasterDiagnosticFragmentKind: String, Sendable {
     case text
-    case table
-    case mathBlock
 }
 
 /// A feed-scoped diagnostic emitted while raster artifacts are looked up, restored, evicted, or

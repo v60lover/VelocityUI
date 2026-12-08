@@ -162,7 +162,7 @@ final class BlockRenderContractTests: XCTestCase {
         let descriptor = TextDescriptor(
             content: "hi", font: VFontDescriptor(size: 17, weight: 0), color: VColorDescriptor(red: 0, green: 0, blue: 0, alpha: 1),
             lineLimit: nil, lineBreakMode: 0,
-            layoutHash: 1, appearanceHash: 1, codeBlockRole: nil,
+            layoutHash: 1, appearanceHash: 1,
             backgroundChrome: TextBackgroundChrome(cornerRadius: 12, color: .messageBubbleBackground)
         )
         let table = makeTable(nodes: [.text(descriptor)])

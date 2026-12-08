@@ -47,8 +47,7 @@ final class VideoPosterPrefetchTests: XCTestCase {
         let url = try await fixture("prefetch-poster")
         let prep = VideoPreparationActor()
         let pipeline = RenderPipeline(
-            textPool: TextMeasurementPool(), layoutCache: LayoutCache(), imageActor: ImageActor(),
-            highlightRegistry: HighlightRegistry(), videoPosterPrefetcher: prep.posterPrefetcher)
+            textPool: TextMeasurementPool(), layoutCache: LayoutCache(), imageActor: ImageActor(), videoPosterPrefetcher: prep.posterPrefetcher)
         let range = await runBoundary(pipeline, tables: [videoTable(url, item: "v0")])
         let (fragment, video) = try videoFragment(in: range, at: 0)
         let poster = prep.cachedPoster(
@@ -63,8 +62,7 @@ final class VideoPosterPrefetchTests: XCTestCase {
         let imageActor = ImageActor()
         await imageActor._testResetPrefetchedURLs()
         let pipeline = RenderPipeline(
-            textPool: TextMeasurementPool(), layoutCache: LayoutCache(), imageActor: imageActor,
-            highlightRegistry: HighlightRegistry())
+            textPool: TextMeasurementPool(), layoutCache: LayoutCache(), imageActor: imageActor)
         _ = await runBoundary(pipeline, tables: [videoTable(url, posterURL: posterURL, item: "v1")])
         let requested = await imageActor._testGetPrefetchedURLs()
         XCTAssertTrue(requested.contains(posterURL), "posterURL was not requested ahead of mount")

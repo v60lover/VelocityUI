@@ -37,9 +37,7 @@ extension FeedScrollView {
             let session = TextSelectionSession(
                 itemIndex: index, nodeIndex: hit.nodeIndex, descriptor: hit.descriptor,
                 origin: hit.drawRect.origin,
-                wrapWidth: textWrapWidth(hit.descriptor, columnWidth: measureWidth(for: containerWidth)),
-                scale: max(1, traitCollection.displayScale),
-                formulaCache: environment.formulaCache, fontProvider: environment.mathFontProvider
+                wrapWidth: textWrapWidth(hit.descriptor, columnWidth: measureWidth(for: containerWidth))
             )
             if textSelection.begin(
                 session, itemID: table.itemID, layoutHash: table.layoutHash,

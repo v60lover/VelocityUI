@@ -5,8 +5,7 @@ import CoreGraphics
 /// What one tile's pixels were drawn for -- `RasterIdentity`, generalised over whatever
 /// content/layout token the caller already tracks (`Token`) instead of hard-coding
 /// `BlockLifetime` + `ContentRevision` + width + scale + style, which beads `ln1g.3`/`ln1g.4`
-/// haven't landed yet. A caller with those types in hand -- or today's
-/// `CodeBodyRasterIdentity` -- supplies `Token` directly; the "old generation can't paint"
+/// haven't landed yet. A caller with those types in hand supplies `Token` directly; the "old generation can't paint"
 /// guarantee below holds regardless of what `Token` turns out to be.
 public struct TileIdentity<Token: Sendable & Equatable>: Sendable, Equatable {
     public let contentIdentity: Token

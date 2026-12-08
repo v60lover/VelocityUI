@@ -104,8 +104,7 @@ final class RenderPipelineTests: XCTestCase {
         RenderPipeline(
             textPool: TextMeasurementPool(),
             layoutCache: LayoutCache(),
-            imageActor: ImageActor(),
-            highlightRegistry: HighlightRegistry()
+            imageActor: ImageActor()
         )
     }
 
@@ -116,396 +115,6 @@ final class RenderPipelineTests: XCTestCase {
         let start = max(0, leadingIndex - behind)
         let end = min(leadingIndex + ahead, count)
         return start..<max(start, end)
-    }
-
-    // MARK: - VelocityUI-yvjr: sealed code block body -- real highlighted, wide raster
-
-    /// A sealed code block that scrolls into the warm range for the first time (never went
-    /// through the hot/streaming path) must come out of `onIndexBoundary` with a real
-    /// syntax-highlighted, non-wrapping raster committed to `bitmapCache` -- not the
-    /// generic, container-clipped, uncolored text path.
-    @MainActor
-    func testSealedCodeBlockBody_commitsWideHighlightedRasterToBitmapCache() async throws {
-        let longLine = "let \(String(repeating: "x", count: 60)) = 1"
-        let node = CodeBlockNode(language: "swift", rawCode: "let x = 1\n\(longLine)", blockID: BlockID("code1"))
-        // CodeBlockNode's own doc comment: its two expanded leaves are meant to sit as direct
-        // children of a message's root VStack, not stand as the bare root itself -- as the bare
-        // root, `measureNode(nodeIndex: 0)` would only ever visit the header, never the body.
-        let table = flatten(VStackNode { node }, itemID: "item1")
-
-        let bitmapStore = BitmapCache()
-        let pipeline = RenderPipeline(
-            textPool: TextMeasurementPool(),
-            layoutCache: LayoutCache(),
-            imageActor: ImageActor(),
-            bitmapCache: bitmapStore,
-            highlightRegistry: HighlightRegistry()
-        )
-        let range = await WorkingRange(capacity: 4)
-
-        await pipeline.onIndexBoundary(
-            warmRange: 0..<1, leadingIndex: 0, workingRange: range,
-            tables: [table], availableWidth: 100, scale: 1
-        )
-        await pipeline.waitForCurrentPrefetch()
-
-        let entry = await range.entry(at: 0)
-        let fragments = try XCTUnwrap(entry?.fragments)
-        let bodyFragment = try XCTUnwrap(fragments.first { fragment in
-            guard case .text(let d) = fragment.content, case .body = d.codeBlockRole else { return false }
-            return true
-        })
-        // The card/body frame is pinned to the proposed container width -- a long line must
-        // never expand the card past the feed width (VelocityUI-oz5q.6's containment fix).
-        // The raster itself stays wide (asserted on `bitmap.width` below); horizontal scroll
-        // reads true content width from `CodeBodyLayerContent.totalSize`, independent of this frame.
-        XCTAssertEqual(
-            bodyFragment.frame.width, 100,
-            "body fragment frame must be pinned to the container width, not the wide raster width"
-        )
-
-        let bodyBlockID = try XCTUnwrap(bodyFragment.blockID)
-        let key = BlockKey(itemID: "item1", blockID: bodyBlockID)
-        let bitmap = try XCTUnwrap(bitmapStore.bitmap(for: key), "sealed code block body must commit a bitmap")
-        XCTAssertGreaterThan(CGFloat(bitmap.width), 100, "committed raster must be wider than the container, not clipped")
-    }
-
-    // MARK: - VelocityUI-eh5x: cache-hit boundary reuses the committed code-body raster
-
-    /// A code block that already produced a highlighted body raster on its first (cold) boundary
-    /// must NOT be re-tokenized/re-rasterized on a later boundary that resolves it from
-    /// `LayoutCache` as a hit — only the genuine cold path should pay for tree-sitter + the wide
-    /// raster. Scrolling the item out of `WorkingRange` and back in (without touching
-    /// `LayoutCache`) reproduces exactly the warm-range-boundary-crossing scenario from the bug.
-    @MainActor
-    func testCacheHitBoundary_reusesCommittedCodeBodyRaster_doesNotRetokenize() async throws {
-        let node = CodeBlockNode(language: "swift", rawCode: "let x = 1\nlet y = 2", blockID: BlockID("code1"))
-        let table = flatten(VStackNode { node }, itemID: "item1")
-        let filler = makeImageTable(id: 1)
-        let tables = [table, filler]
-
-        let bitmapStore = BitmapCache()
-        // `codeBodyRetokenizeObserver` is the production-safe counterpart to an XCTest-only
-        // counter (mirrors `pipelineTaskSpawnObserver` -- see RenderEnvironment) -- fires once
-        // per retokenize, counted locally here instead of RenderPipeline holding its own
-        // test-only bookkeeping state.
-        let retokenizeCount = OSAllocatedUnfairLock<Int>(initialState: 0)
-        let pipeline = RenderPipeline(
-            textPool: TextMeasurementPool(),
-            layoutCache: LayoutCache(),
-            imageActor: ImageActor(),
-            bitmapCache: bitmapStore,
-            highlightRegistry: HighlightRegistry(),
-            codeBodyRetokenizeObserver: { retokenizeCount.withLock { $0 += 1 } }
-        )
-        let range = await WorkingRange(capacity: 4)
-
-        // Cold pass: item 0's code body has never been rasterized -- must retokenize once.
-        await pipeline.onIndexBoundary(
-            warmRange: 0..<1, leadingIndex: 0, workingRange: range, tables: tables, availableWidth: 100, scale: 1
-        )
-        await pipeline.waitForCurrentPrefetch()
-        let retokenizeAfterCold = retokenizeCount.withLock { $0 }
-        XCTAssertEqual(retokenizeAfterCold, 1, "First render of a code block body must tokenize once")
-
-        // Scroll the item out of WorkingRange (LayoutCache is untouched) and back in with a
-        // different warmRange -- the item's CacheKey is still warm, so this resolves as a
-        // LayoutCache hit, exactly the "cache-HIT boundary" the bug describes.
-        range.invalidateAll()
-        await pipeline.onIndexBoundary(
-            warmRange: 0..<2, leadingIndex: 0, workingRange: range, tables: tables, availableWidth: 100, scale: 1
-        )
-        await pipeline.waitForCurrentPrefetch()
-
-        let hits = await pipeline.cacheHitCount
-        XCTAssertGreaterThan(hits, 0, "Second boundary must resolve item 0 from LayoutCache")
-
-        let retokenizeAfterHit = retokenizeCount.withLock { $0 }
-        XCTAssertEqual(
-            retokenizeAfterHit, 1,
-            "A LayoutCache-hit boundary must reuse the already-committed body raster, not retokenize again"
-        )
-
-        // Correctness: the reused raster is still the real syntax-highlighted, non-wrapping one.
-        let entry = await range.entry(at: 0)
-        let fragments = try XCTUnwrap(entry?.fragments)
-        let bodyFragment = try XCTUnwrap(fragments.first { fragment in
-            guard case .text(let d) = fragment.content, case .body = d.codeBlockRole else { return false }
-            return true
-        })
-        let bodyBlockID = try XCTUnwrap(bodyFragment.blockID)
-        let key = BlockKey(itemID: "item1", blockID: bodyBlockID)
-        XCTAssertNotNil(bitmapStore.bitmap(for: key), "Reused raster must still be present in bitmapCache")
-    }
-
-    @MainActor
-    func testCacheHitBoundary_AfterResidentRoundTrip_ReusesCodeBodyRaster() async throws {
-        let table = flatten(
-            VStackNode {
-                CodeBlockNode(
-                    language: "swift",
-                    rawCode: "let x = 1\nlet y = 2",
-                    blockID: BlockID("code1")
-                )
-            },
-            itemID: "item1"
-        )
-        let tables = [table, makeImageTable(id: 1)]
-        let bitmapCache = BitmapCache()
-        let visibleStore = VisibleBlockStore()
-        let retokenizeCount = OSAllocatedUnfairLock<Int>(initialState: 0)
-        let pipeline = RenderPipeline(
-            textPool: TextMeasurementPool(),
-            layoutCache: LayoutCache(),
-            imageActor: ImageActor(),
-            bitmapCache: bitmapCache,
-            highlightRegistry: HighlightRegistry(),
-            codeBodyRetokenizeObserver: { retokenizeCount.withLock { $0 += 1 } }
-        )
-        let range = await WorkingRange(capacity: 4)
-
-        await pipeline.onIndexBoundary(
-            warmRange: 0..<1, leadingIndex: 0, workingRange: range,
-            tables: tables, availableWidth: 100, scale: 2
-        )
-        await pipeline.waitForCurrentPrefetch()
-        let committedEntry = await range.entry(at: 0)
-        let entry = try XCTUnwrap(committedEntry)
-        let body = try XCTUnwrap(entry.fragments.first { fragment in
-            guard case .text(let descriptor) = fragment.content,
-                  case .body = descriptor.codeBlockRole else { return false }
-            return true
-        })
-        let key = BlockKey(itemID: "item1", blockID: try XCTUnwrap(body.blockID))
-        let original = try XCTUnwrap(bitmapCache.bitmap(for: key))
-
-        visibleStore.promote([key], from: bitmapCache)
-        visibleStore.demote([key], to: bitmapCache)
-
-        range.invalidateAll()
-        await pipeline.onIndexBoundary(
-            warmRange: 0..<2, leadingIndex: 0, workingRange: range,
-            tables: tables, availableWidth: 100, scale: 2
-        )
-        await pipeline.waitForCurrentPrefetch()
-
-        XCTAssertEqual(retokenizeCount.withLock { $0 }, 1)
-        XCTAssertTrue(bitmapCache.bitmap(for: key) === original)
-    }
-
-    @MainActor
-    func testCacheHitBoundary_AfterScaleChange_RerasterizesAtNewPixelDensity() async throws {
-        let table = flatten(
-            VStackNode {
-                CodeBlockNode(
-                    language: "swift",
-                    rawCode: "let x = 1\nlet y = 2",
-                    blockID: BlockID("code1")
-                )
-            },
-            itemID: "item1"
-        )
-        let tables = [table, makeImageTable(id: 1)]
-        let bitmapCache = BitmapCache()
-        let retokenizeCount = OSAllocatedUnfairLock<Int>(initialState: 0)
-        let pipeline = RenderPipeline(
-            textPool: TextMeasurementPool(),
-            layoutCache: LayoutCache(),
-            imageActor: ImageActor(),
-            bitmapCache: bitmapCache,
-            highlightRegistry: HighlightRegistry(),
-            codeBodyRetokenizeObserver: { retokenizeCount.withLock { $0 += 1 } }
-        )
-        let range = await WorkingRange(capacity: 4)
-
-        await pipeline.onIndexBoundary(
-            warmRange: 0..<1, leadingIndex: 0, workingRange: range,
-            tables: tables, availableWidth: 100, scale: 1
-        )
-        await pipeline.waitForCurrentPrefetch()
-        let committedEntry = await range.entry(at: 0)
-        let entry = try XCTUnwrap(committedEntry)
-        let body = try XCTUnwrap(entry.fragments.first { fragment in
-            guard case .text(let descriptor) = fragment.content,
-                  case .body = descriptor.codeBlockRole else { return false }
-            return true
-        })
-        let key = BlockKey(itemID: "item1", blockID: try XCTUnwrap(body.blockID))
-        let scaleOneRaster = try XCTUnwrap(bitmapCache.bitmap(for: key))
-
-        range.invalidateAll()
-        await pipeline.onIndexBoundary(
-            warmRange: 0..<2, leadingIndex: 0, workingRange: range,
-            tables: tables, availableWidth: 100, scale: 2
-        )
-        await pipeline.waitForCurrentPrefetch()
-        let scaleTwoRaster = try XCTUnwrap(bitmapCache.bitmap(for: key))
-
-        XCTAssertEqual(retokenizeCount.withLock { $0 }, 2)
-        XCTAssertFalse(scaleTwoRaster === scaleOneRaster)
-        XCTAssertGreaterThan(scaleTwoRaster.width, scaleOneRaster.width)
-
-        range.invalidateAll()
-        await pipeline.onIndexBoundary(
-            warmRange: 0..<1, leadingIndex: 0, workingRange: range,
-            tables: tables, availableWidth: 100, scale: 2
-        )
-        await pipeline.waitForCurrentPrefetch()
-        XCTAssertEqual(retokenizeCount.withLock { $0 }, 2)
-    }
-
-    /// Regression test for the a83c/eh5x follow-up review finding: `BlockKey` alone doesn't
-    /// encode which theme a cached raster was drawn under (`HighlightRegistry.themeGeneration`'s
-    /// own doc comment flags this as unwired), so the cache-hit reuse path in
-    /// `rasterizeTextArtifacts` must not serve a raster rasterized under the OLD theme after
-    /// `setActiveTheme` switches to a new one. Scenario: rasterize under light, switch to dark,
-    /// then hit the exact same `LayoutCache`-hit boundary the previous test exercises -- the
-    /// reused raster must reflect dark, not light (proven by the retokenize observer firing
-    /// again on the theme-changed boundary, and by the bitmap actually changing identity).
-    @MainActor
-    func testCacheHitBoundary_AfterThemeChange_RerastersInsteadOfReusingStaleTheme() async throws {
-        let node = CodeBlockNode(language: "swift", rawCode: "let x = 1\nlet y = 2", blockID: BlockID("code1"))
-        let table = flatten(VStackNode { node }, itemID: "item1")
-        let filler = makeImageTable(id: 1)
-        let tables = [table, filler]
-
-        let bitmapStore = BitmapCache()
-        let highlightRegistry = HighlightRegistry(activeTheme: .defaultLight)
-        let retokenizeCount = OSAllocatedUnfairLock<Int>(initialState: 0)
-        let pipeline = RenderPipeline(
-            textPool: TextMeasurementPool(),
-            layoutCache: LayoutCache(),
-            imageActor: ImageActor(),
-            bitmapCache: bitmapStore,
-            highlightRegistry: highlightRegistry,
-            codeBodyRetokenizeObserver: { retokenizeCount.withLock { $0 += 1 } }
-        )
-        let range = await WorkingRange(capacity: 4)
-
-        func bodyKey() async throws -> BlockKey {
-            let rangeEntry = await range.entry(at: 0)
-            let entry = try XCTUnwrap(rangeEntry)
-            let bodyFragment = try XCTUnwrap(entry.fragments.first { fragment in
-                guard case .text(let d) = fragment.content, case .body = d.codeBlockRole else { return false }
-                return true
-            })
-            return BlockKey(itemID: "item1", blockID: try XCTUnwrap(bodyFragment.blockID))
-        }
-
-        // Cold pass under the light theme.
-        await pipeline.onIndexBoundary(
-            warmRange: 0..<1, leadingIndex: 0, workingRange: range, tables: tables, availableWidth: 100, scale: 1
-        )
-        await pipeline.waitForCurrentPrefetch()
-        XCTAssertEqual(retokenizeCount.withLock { $0 }, 1, "Precondition: cold pass must tokenize once")
-        let lightRaster = bitmapStore.bitmap(for: try await bodyKey())
-
-        // Switch theme, then hit the exact same LayoutCache-hit boundary shape as the sibling
-        // test (scroll out of WorkingRange, back in with a different warmRange).
-        highlightRegistry.setActiveTheme(.defaultDark)
-        range.invalidateAll()
-        await pipeline.onIndexBoundary(
-            warmRange: 0..<2, leadingIndex: 0, workingRange: range, tables: tables, availableWidth: 100, scale: 1
-        )
-        await pipeline.waitForCurrentPrefetch()
-
-        XCTAssertEqual(retokenizeCount.withLock { $0 }, 2,
-            "A LayoutCache-hit boundary after a theme change must re-tokenize, not reuse the stale-themed raster")
-
-        let darkRaster = bitmapStore.bitmap(for: try await bodyKey())
-        XCTAssertNotNil(darkRaster)
-        XCTAssertFalse(darkRaster === lightRaster,
-            "The raster committed after the theme change must be a NEW CGImage, not the stale light-theme one")
-
-        // A THIRD boundary at the new (dark) theme, unchanged, must go back to reusing --
-        // proves the fix doesn't just always force cold rasterization forever.
-        range.invalidateAll()
-        await pipeline.onIndexBoundary(
-            warmRange: 0..<1, leadingIndex: 0, workingRange: range, tables: tables, availableWidth: 100, scale: 1
-        )
-        await pipeline.waitForCurrentPrefetch()
-        XCTAssertEqual(retokenizeCount.withLock { $0 }, 2,
-            "A same-theme LayoutCache-hit boundary must still reuse the committed raster, not re-tokenize every time")
-    }
-
-    /// Round-3 review follow-up on eh5x/a83c: a single boundary-wide `lastRasterizedThemeGeneration`
-    /// watermark is wrong because it gets updated as soon as ANY key in that boundary re-rasterizes
-    /// under the new theme — even if a sibling key elsewhere in `bitmapCache` was never
-    /// touched by that boundary. Scenario: code blocks A and B are both cold-rastered under light.
-    /// Theme flips to dark. A boundary that resolves ONLY A re-tokenizes A and (with the old,
-    /// buggy global watermark) marks the theme as "handled" pipeline-wide. A LATER boundary that
-    /// resolves ONLY B must still re-tokenize B under dark — the fix gates reuse per-key via
-    /// `BitmapCache.codeBodyRaster(for:identity:)`, comparing each raster's own identity
-    /// instead of a single shared watermark.
-    @MainActor
-    func testCacheHitBoundary_AfterThemeChange_PerKeyGating_DoesNotLeakAcrossSiblingBoundaries() async throws {
-        let nodeA = CodeBlockNode(language: "swift", rawCode: "let a = 1\nlet b = 2", blockID: BlockID("codeA"))
-        let nodeB = CodeBlockNode(language: "swift", rawCode: "let c = 3\nlet d = 4", blockID: BlockID("codeB"))
-        let tableA = flatten(VStackNode { nodeA }, itemID: "itemA")
-        let tableB = flatten(VStackNode { nodeB }, itemID: "itemB")
-        let tables = [tableA, tableB]
-
-        let bitmapStore = BitmapCache()
-        let highlightRegistry = HighlightRegistry(activeTheme: .defaultLight)
-        let retokenizeCount = OSAllocatedUnfairLock<Int>(initialState: 0)
-        let pipeline = RenderPipeline(
-            textPool: TextMeasurementPool(),
-            layoutCache: LayoutCache(),
-            imageActor: ImageActor(),
-            bitmapCache: bitmapStore,
-            highlightRegistry: highlightRegistry,
-            codeBodyRetokenizeObserver: { retokenizeCount.withLock { $0 += 1 } }
-        )
-        let range = await WorkingRange(capacity: 4)
-
-        func bodyKey(itemID: String, at index: Int) async throws -> BlockKey {
-            let rangeEntry = await range.entry(at: index)
-            let entry = try XCTUnwrap(rangeEntry)
-            let bodyFragment = try XCTUnwrap(entry.fragments.first { fragment in
-                guard case .text(let d) = fragment.content, case .body = d.codeBlockRole else { return false }
-                return true
-            })
-            return BlockKey(itemID: itemID, blockID: try XCTUnwrap(bodyFragment.blockID))
-        }
-
-        // Cold pass: both A and B rasterized under the light theme in the same boundary.
-        await pipeline.onIndexBoundary(
-            warmRange: 0..<2, leadingIndex: 0, workingRange: range, tables: tables, availableWidth: 100, scale: 1
-        )
-        await pipeline.waitForCurrentPrefetch()
-        XCTAssertEqual(retokenizeCount.withLock { $0 }, 2, "Precondition: cold pass tokenizes both A and B once each")
-        let lightRasterB = bitmapStore.bitmap(for: try await bodyKey(itemID: "itemB", at: 1))
-
-        // Switch theme, then hit a boundary that resolves ONLY A from LayoutCache — B is outside
-        // this boundary's warmRange entirely.
-        highlightRegistry.setActiveTheme(.defaultDark)
-        range.invalidateAll()
-        await pipeline.onIndexBoundary(
-            warmRange: 0..<1, leadingIndex: 0, workingRange: range, tables: tables, availableWidth: 100, scale: 1
-        )
-        await pipeline.waitForCurrentPrefetch()
-        XCTAssertEqual(retokenizeCount.withLock { $0 }, 3, "A-only boundary after the theme change must re-tokenize A")
-
-        // A LATER boundary that resolves ONLY B (A untouched this time) must ALSO re-tokenize B
-        // under the new theme — a boundary-wide watermark already bumped by A's boundary would
-        // wrongly read this as "theme already handled" and serve B's stale LIGHT raster.
-        range.invalidateAll()
-        await pipeline.onIndexBoundary(
-            warmRange: 1..<2, leadingIndex: 1, workingRange: range, tables: tables, availableWidth: 100, scale: 1
-        )
-        await pipeline.waitForCurrentPrefetch()
-        XCTAssertEqual(
-            retokenizeCount.withLock { $0 }, 4,
-            "B-only boundary after the theme change must re-tokenize B, even though a DIFFERENT " +
-            "key (A) already 'consumed' the theme change in an earlier boundary"
-        )
-
-        let darkRasterB = bitmapStore.bitmap(for: try await bodyKey(itemID: "itemB", at: 1))
-        XCTAssertNotNil(darkRasterB)
-        XCTAssertFalse(
-            darkRasterB === lightRasterB,
-            "B's raster after its own theme-changed boundary must be a NEW CGImage, not the stale light-theme one"
-        )
     }
 
     // MARK: - Test 1: Cache hits skip measureNode
@@ -696,8 +305,7 @@ final class RenderPipelineTests: XCTestCase {
         let pipeline = RenderPipeline(
             textPool: TextMeasurementPool(),
             layoutCache: LayoutCache(),
-            imageActor: imageActor,
-            highlightRegistry: HighlightRegistry()
+            imageActor: imageActor
         )
         let warmRange = boundaryRange(leadingIndex: 0, ahead: 10, behind: 3, count: tables.count)
 
@@ -918,8 +526,7 @@ final class RenderPipelineTests: XCTestCase {
         let pipeline = RenderPipeline(
             textPool: TextMeasurementPool(),
             layoutCache: LayoutCache(),
-            imageActor: imageActor,
-            highlightRegistry: HighlightRegistry()
+            imageActor: imageActor
         )
         // ahead: n + 5 covers all n+1 table indices from leading=0
         let warmRange = boundaryRange(leadingIndex: 0, ahead: n + 5, behind: 0, count: tables.count)
@@ -1012,8 +619,7 @@ final class RenderPipelineTests: XCTestCase {
         let pipeline = RenderPipeline(
             textPool: textPool,
             layoutCache: layoutCache,
-            imageActor: imageActor,
-            highlightRegistry: HighlightRegistry()
+            imageActor: imageActor
         )
 
         await pipeline.onIndexBoundary(
@@ -1109,8 +715,7 @@ final class RenderPipelineTests: XCTestCase {
         let pipeline = RenderPipeline(
             textPool: textPool,
             layoutCache: layoutCache,
-            imageActor: imageActor,
-            highlightRegistry: HighlightRegistry()
+            imageActor: imageActor
         )
 
         // Large filler table for boundary 500 — non-overlapping with [0, n).
@@ -1231,8 +836,7 @@ final class RenderPipelineTests: XCTestCase {
         let pipeline = RenderPipeline(
             textPool: textPool,
             layoutCache: layoutCache,
-            imageActor: imageActor,
-            highlightRegistry: HighlightRegistry()
+            imageActor: imageActor
         )
 
         // Fire boundary 0 immediately followed by boundary 500 — no coordination between them.
@@ -1304,8 +908,7 @@ final class RenderPipelineTests: XCTestCase {
         let pipeline = RenderPipeline(
             textPool: textPool,
             layoutCache: layoutCache,
-            imageActor: imageActor,
-            highlightRegistry: HighlightRegistry()
+            imageActor: imageActor
         )
 
         // Boundary at index 0: range [0, n+2) — covers all n+1 tables.
@@ -1450,8 +1053,7 @@ final class RenderPipelineTests: XCTestCase {
         let pipeline = RenderPipeline(
             textPool: TextMeasurementPool(),
             layoutCache: LayoutCache(),
-            imageActor: imageActor,
-            highlightRegistry: HighlightRegistry()
+            imageActor: imageActor
         )
 
         await pipeline.onIndexBoundary(
@@ -1517,8 +1119,7 @@ final class RenderPipelineTests: XCTestCase {
         let pipeline = RenderPipeline(
             textPool: TextMeasurementPool(),
             layoutCache: LayoutCache(),
-            imageActor: imageActor,
-            highlightRegistry: HighlightRegistry()
+            imageActor: imageActor
         )
 
         await pipeline.onIndexBoundary(
@@ -1601,9 +1202,9 @@ final class RenderPipelineTests: XCTestCase {
     // | the first item's.                                                   | `cacheHitCount` proves the second boundary was actually a hit.        |
     // | Same, for `blockID` (`.renderID`-style stable identity).            | `testLayoutCacheHit_ReStampsBlockID...` — committed fragment's        |
     // |                                                                      | `blockID` is `BlockID("blockB")`, not `BlockID("blockA")`.            |
-    // | Code-block synthetic fragments (background/header/icon, negative    | `testLayoutCacheHit_CodeBlockSyntheticFragments...` — the            |
-    // | ids) resolve to the CURRENT item's owner `BlockID` on a cache hit,  | background fragment's `blockID` equals the codePartID derived from   |
-    // | not the item that originally populated the cache entry.             | item B's own `BlockID`, not item A's.                                 |
+    // | A text bubble's synthetic background fragment (negative id) resolves | `testLayoutCacheHit_TextBackgroundFragment...` — the background      |
+    // | to the CURRENT item's owner `BlockID` on a cache hit, not the item  | fragment's `blockID` equals `textBackgroundBlockID` derived from     |
+    // | that originally populated the cache entry.                          | item B's own `BlockID`, not item A's.                                 |
 
     /* testLayoutCacheHit_ReStampsActionID_ToTheRequestingItemNotTheCachePopulator removed:
        Fragment no longer carries `actionID` (it lives only on NodeTable, resolved lazily at tap
@@ -1675,16 +1276,15 @@ final class RenderPipelineTests: XCTestCase {
     }
 
     @MainActor
-    func testLayoutCacheHit_CodeBlockSyntheticFragments_ResolveToRequestingItemsOwner() async throws {
-        let tableA = flatten(
-            VStackNode { CodeBlockNode(language: "swift", rawCode: "let x = 1", blockID: BlockID("codeA")) },
-            itemID: "itemA"
-        )
-        let tableB = flatten(
-            VStackNode { CodeBlockNode(language: "swift", rawCode: "let x = 1", blockID: BlockID("codeB")) },
-            itemID: "itemB"
-        )
-        XCTAssertEqual(tableA.layoutHash, tableB.layoutHash, "Precondition: identical code, different owner blockID, must collide on CacheKey")
+    func testLayoutCacheHit_TextBackgroundFragment_ResolvesToRequestingItemsOwner() async throws {
+        func bubble(_ id: String) -> VStackNode {
+            VStackNode {
+                TextNode("hello", blockID: BlockID(id)).roundedBackground(cornerRadius: 12, color: .primary)
+            }
+        }
+        let tableA = flatten(bubble("bubbleA"), itemID: "itemA")
+        let tableB = flatten(bubble("bubbleB"), itemID: "itemB")
+        XCTAssertEqual(tableA.layoutHash, tableB.layoutHash, "Precondition: identical text, different owner blockID, must collide on CacheKey")
         let tables = [tableA, tableB]
 
         let pipeline = makePipeline()
@@ -1706,12 +1306,13 @@ final class RenderPipelineTests: XCTestCase {
         let entryAt1 = await range.entry(at: 1)
         let entry = try XCTUnwrap(entryAt1)
         let backgroundFragment = try XCTUnwrap(entry.fragments.first {
-            if case .codeBlockBackground = $0.content { return true }; return false
+            if case .roundedBackground = $0.content { return true }; return false
         })
-        let expectedBlockID = codePartID(owner: BlockID("codeB"), nodeIndex: 0, part: .codeBackground)
-        let staleBlockID = codePartID(owner: BlockID("codeA"), nodeIndex: 0, part: .codeBackground)
-        XCTAssertEqual(backgroundFragment.blockID, expectedBlockID, "Synthetic code-block fragment must resolve to the requesting item's own owner BlockID")
-        XCTAssertNotEqual(backgroundFragment.blockID, staleBlockID, "Synthetic code-block fragment must not leak the cache populator's owner BlockID")
+        let textIndex = try XCTUnwrap(tableB.children(of: 0).first)
+        let expectedBlockID = textBackgroundBlockID(owner: BlockID("bubbleB"), nodeIndex: textIndex)
+        let staleBlockID = textBackgroundBlockID(owner: BlockID("bubbleA"), nodeIndex: textIndex)
+        XCTAssertEqual(backgroundFragment.blockID, expectedBlockID, "Synthetic background fragment must resolve to the requesting item's own owner BlockID")
+        XCTAssertNotEqual(backgroundFragment.blockID, staleBlockID, "Synthetic background fragment must not leak the cache populator's owner BlockID")
     }
 
     /// Hit-rate guard for the re-stamp fix: re-deriving fragments from the current item's

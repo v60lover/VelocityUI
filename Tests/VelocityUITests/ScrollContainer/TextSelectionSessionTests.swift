@@ -13,8 +13,7 @@ final class TextSelectionSessionTests: XCTestCase {
             lineLimit: nil, lineBreakMode: 0, layoutHash: 1, appearanceHash: 1
         )
         return TextSelectionSession(
-            itemIndex: 0, nodeIndex: 0, descriptor: d, origin: origin, wrapWidth: wrap,
-            scale: 1, formulaCache: nil, fontProvider: nil
+            itemIndex: 0, nodeIndex: 0, descriptor: d, origin: origin, wrapWidth: wrap
         )
     }
 

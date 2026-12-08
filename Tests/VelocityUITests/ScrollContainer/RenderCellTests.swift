@@ -31,23 +31,6 @@ final class RenderCellTests: XCTestCase {
         )
     }
 
-    private func codeTextFragment(id: Int, role: CodeBlockRole, frame: CGRect) -> Fragment {
-        Fragment(
-            id: id,
-            content: .text(TextDescriptor(
-                content: "Visible code", font: VFontDescriptor(size: 14, weight: 0),
-                color: VColorDescriptor(red: 0, green: 0, blue: 0, alpha: 1),
-                lineLimit: nil, lineBreakMode: 0, layoutHash: id, appearanceHash: id,
-                codeBlockRole: role
-            )),
-            frame: frame
-        )
-    }
-
-    private func codeCopyIconFragment(id: Int, frame: CGRect) -> Fragment {
-        Fragment(id: id, content: .codeCopyIcon, frame: frame)
-    }
-
     /// Known-valid canonical BlurHash string (public example from https://blurha.sh).
     private let validBlurHash = "L6PZfSi_.AyE_3t7t7R**0o#DgR4"
 
@@ -906,14 +889,14 @@ final class RenderCellTests: XCTestCase {
             "Correct applyContent for the current item must succeed")
     }
 
-    // MARK: - CodeBlockBackground fragment content
+    // MARK: - Rounded background fragment content
 
-    func testApplyLayout_CodeBlockBackground_SetsContentsAndContentsCenter_NeverCornerRadiusOrMasksToBounds() {
+    func testApplyLayout_RoundedBackground_SetsContentsAndContentsCenter_NeverCornerRadiusOrMasksToBounds() {
         let cell = makeCell()
-        let descriptor = CodeBlockBackgroundDescriptor(
+        let descriptor = RoundedBackgroundDescriptor(
             cornerRadius: 8, color: VColorDescriptor(red: 0.1, green: 0.2, blue: 0.3, alpha: 1)
         )
-        let fragment = Fragment(id: -1, content: .codeBlockBackground(descriptor), frame: CGRect(x: 0, y: 0, width: 300, height: 90))
+        let fragment = Fragment(id: -1, content: .roundedBackground(descriptor), frame: CGRect(x: 0, y: 0, width: 300, height: 90))
 
         cell.applyLayout([fragment])
 
@@ -921,207 +904,10 @@ final class RenderCellTests: XCTestCase {
             return XCTFail("expected one sublayer for the background fragment")
         }
         XCTAssertNotNil(sub.contents, "background must paint a pre-rounded CGImage")
-        XCTAssertEqual(sub.contentsCenter, codeBlockBackgroundContentsCenter(cornerRadius: 8),
+        XCTAssertEqual(sub.contentsCenter, roundedBackgroundContentsCenter(cornerRadius: 8),
             "contentsCenter must come from the same helper the rasterizer's template size is derived from")
         XCTAssertEqual(sub.cornerRadius, 0, "must never set CALayer.cornerRadius -- pre-rounded via CGContext clip")
         XCTAssertFalse(sub.masksToBounds, "must never set masksToBounds")
-    }
-
-    // MARK: - Code block viewport grouping
-
-    /// A code card uses its background frame as one viewport range.
-    func testUpdateBlockViewport_CodeBlockBackground_ActivatesAsOneUnitWithHeaderAndBody() {
-        let cell = makeCell()
-        let chrome = CodeBlockChrome(cornerRadius: 8, backgroundColor: .codeBlockBackground, language: nil)
-        let background = Fragment(
-            id: -1,
-            content: .codeBlockBackground(CodeBlockBackgroundDescriptor(cornerRadius: 8, color: .codeBlockBackground)),
-            frame: CGRect(x: 0, y: 0, width: 320, height: 90)
-        )
-        let header = codeTextFragment(id: 0, role: .header(chrome), frame: CGRect(x: 0, y: 0, width: 320, height: 30))
-        let body = codeTextFragment(id: 1, role: .body(chrome), frame: CGRect(x: 0, y: 30, width: 320, height: 60))
-        let icon = codeCopyIconFragment(id: 2, frame: CGRect(x: 296, y: 7, width: 16, height: 16))
-        let unrelated = textFragment(id: 3, frame: CGRect(x: 0, y: 90, width: 320, height: 60))
-
-        let active = cell.updateBlockViewport(
-            fragments: [background, header, body, icon, unrelated],
-            viewportInCell: CGRect(x: 0, y: 0, width: 320, height: 25), // reaches only the header row
-            synchronousContent: [:]
-        )
-
-        let activeIDs = Set(active.map(\.id))
-        XCTAssertTrue(activeIDs.contains(header.id), "header must be active when the viewport intersects it")
-        XCTAssertTrue(activeIDs.contains(background.id), "background must activate alongside its card")
-        XCTAssertTrue(activeIDs.contains(body.id),
-            "body must activate too -- the whole card is one unit, even though the window only reaches the header row")
-        XCTAssertTrue(activeIDs.contains(icon.id), "the copy icon rides along with the rest of its card's atomic unit")
-        XCTAssertFalse(activeIDs.contains(unrelated.id),
-            "a block after the code block must not be pulled in by the group's extended range")
-    }
-
-    /// A card stays resident while any of its parts intersects the viewport.
-    func testUpdateBlockViewport_HeaderScrolledAboveViewport_BackgroundStaysActiveWhileBodyVisible() {
-        let cell = makeCell()
-        let chrome = CodeBlockChrome(cornerRadius: 8, backgroundColor: .codeBlockBackground, language: nil)
-        let background = Fragment(
-            id: -1,
-            content: .codeBlockBackground(CodeBlockBackgroundDescriptor(cornerRadius: 8, color: .codeBlockBackground)),
-            frame: CGRect(x: 0, y: 0, width: 320, height: 90)
-        )
-        let header = codeTextFragment(id: 0, role: .header(chrome), frame: CGRect(x: 0, y: 0, width: 320, height: 30))
-        let body = codeTextFragment(id: 1, role: .body(chrome), frame: CGRect(x: 0, y: 30, width: 320, height: 60))
-        let icon = codeCopyIconFragment(id: 2, frame: CGRect(x: 296, y: 7, width: 16, height: 16))
-
-        let active = cell.updateBlockViewport(
-            fragments: [background, header, body, icon],
-            // header's own row (y 0-30) is entirely above this window -- only the body row is visible.
-            viewportInCell: CGRect(x: 0, y: 40, width: 320, height: 25),
-            synchronousContent: [:]
-        )
-
-        let activeIDs = Set(active.map(\.id))
-        XCTAssertTrue(activeIDs.contains(body.id), "body must be active -- the viewport intersects it")
-        XCTAssertTrue(activeIDs.contains(background.id),
-            "background must stay active while any part of its card (here, the body) is visible")
-        XCTAssertTrue(activeIDs.contains(header.id),
-            "header rides along with the rest of its card's atomic activation unit")
-        XCTAssertTrue(activeIDs.contains(icon.id),
-            "the copy icon rides along with the rest of its card's atomic activation unit too")
-    }
-
-    func testUpdateBlockViewport_MissingHeaderDoesNotGroupUnrelatedFragment() {
-        let cell = makeCell()
-        let chrome = CodeBlockChrome(cornerRadius: 8, backgroundColor: .codeBlockBackground, language: nil)
-        let background = Fragment(
-            id: -1,
-            content: .codeBlockBackground(CodeBlockBackgroundDescriptor(cornerRadius: 8, color: .codeBlockBackground)),
-            frame: CGRect(x: 0, y: 0, width: 320, height: 90)
-        )
-        let body = codeTextFragment(id: 0, role: .body(chrome), frame: CGRect(x: 0, y: 30, width: 320, height: 60))
-        let unrelated = textFragment(id: 1, frame: CGRect(x: 0, y: 90, width: 320, height: 60))
-
-        let active = cell.updateBlockViewport(
-            fragments: [background, body, unrelated],
-            viewportInCell: CGRect(x: 0, y: 0, width: 320, height: 25),
-            synchronousContent: [:]
-        )
-
-        XCTAssertEqual(Set(active.map(\.id)), Set([background.id]),
-            "a missing header must not let the next fragment join the code card")
-    }
-
-    func testUpdateBlockViewport_FramedNilLanguageCodeBlockKeepsTripleAndExcludesNextFragment() async throws {
-        let root = VStackNode {
-            VStackNode {
-                CodeBlockNode(language: nil, rawCode: "let value = 1")
-                TextNode("next fragment")
-            }
-            .frame(width: 320, height: 120, alignment: .top)
-        }
-        let table = flatten(root, itemID: "framed-code-block")
-        let layout = await measureNode(table, nodeIndex: 0, width: 320, textPool: TextMeasurementPool(capacity: 2))
-        let fragments = extractFragments(table: table, layout: layout)
-
-        XCTAssertEqual(fragments.count, 5, "a clipped code card must retain background, empty header, body, and copy icon")
-        guard case .codeBlockBackground = fragments[0].content,
-              case .text(let header) = fragments[1].content,
-              case .header = header.codeBlockRole,
-              case .text(let body) = fragments[2].content,
-              case .body = body.codeBlockRole,
-              case .codeCopyIcon = fragments[3].content
-        else { return XCTFail("the code card must be an ordered quad") }
-
-        let cell = makeCell()
-        let active = cell.updateBlockViewport(
-            fragments: fragments,
-            viewportInCell: fragments[0].frame,
-            synchronousContent: [:]
-        )
-        XCTAssertEqual(Set(active.map(\.id)), Set(fragments.prefix(4).map(\.id)),
-            "the next fragment must not be treated as a clipped code card part")
-    }
-
-    func testCodeBodyUsesSeparateSealedAndTailLayers() {
-        let cell = makeCell()
-        let fragment = codeTextFragment(
-            id: 9,
-            role: .body(CodeBlockChrome(
-                cornerRadius: 0,
-                backgroundColor: VColorDescriptor(red: 0, green: 0, blue: 0, alpha: 1),
-                language: "swift"
-            )),
-            frame: CGRect(x: 4, y: 20, width: 300, height: 60)
-        )
-        let sealed = makeCGImage(width: 120, height: 20)
-        let tail = makeCGImage(width: 80, height: 20)
-        let content = CodeBodyLayerContent(
-            chunks: [CodeBodyChunk(image: sealed, size: CGSize(width: 120, height: 20))],
-            tailImage: tail, tailSize: CGSize(width: 80, height: 20)
-        )
-
-        cell.applyLayout([fragment], synchronousContent: [:], codeBodyContent: [fragment.id: content])
-
-        // Chunk/tail layers live one level deeper now -- sublayers of the code body's clip
-        // container (itself a sublayer of contentLayer), at LOCAL coordinates. `convert(_:to:)`
-        // recovers the absolute contentLayer-space frame regardless of nesting.
-        guard let contentLayer = contentLayer(of: cell),
-              let clip = contentLayer.sublayers?.first(where: { $0.masksToBounds }),
-              let painted = clip.sublayers?.filter({ $0.contents != nil })
-        else {
-            return XCTFail("Expected code-body clip layer with chunk/tail sublayers")
-        }
-        XCTAssertEqual(painted.count, 2, "one chunk layer + one tail layer")
-        XCTAssertTrue((painted[0].contents as! CGImage) === sealed)
-        XCTAssertTrue((painted[1].contents as! CGImage) === tail)
-        XCTAssertEqual(clip.convert(painted[0].frame, to: contentLayer), CGRect(x: 4, y: 20, width: 120, height: 20))
-        XCTAssertEqual(clip.convert(painted[1].frame, to: contentLayer), CGRect(x: 4, y: 40, width: 80, height: 20))
-    }
-
-    func testCodeBodyTailSurvivesViewportExitAndReentry() {
-        let fragment = codeTextFragment(
-            id: 9,
-            role: .body(CodeBlockChrome(
-                cornerRadius: 0,
-                backgroundColor: VColorDescriptor(red: 0, green: 0, blue: 0, alpha: 1),
-                language: "swift"
-            )),
-            frame: CGRect(x: 4, y: 20, width: 300, height: 60)
-        )
-
-        for sealed in [makeCGImage(width: 120, height: 20), nil] {
-            let cell = makeCell()
-            let tail = makeCGImage(width: 80, height: 20)
-            let chunks = sealed.map { [CodeBodyChunk(image: $0, size: CGSize(width: 120, height: 20))] } ?? []
-            let content = CodeBodyLayerContent(chunks: chunks, tailImage: tail, tailSize: CGSize(width: 80, height: 20))
-
-            _ = cell.updateBlockViewport(
-                fragments: [fragment],
-                viewportInCell: fragment.frame,
-                synchronousContent: [:],
-                codeBodyContent: [fragment.id: content]
-            )
-            _ = cell.updateBlockViewport(
-                viewportInCell: CGRect(x: 0, y: 200, width: 300, height: 20),
-                synchronousContent: [:],
-                codeBodyContent: [:]
-            )
-            _ = cell.updateBlockViewport(
-                viewportInCell: fragment.frame,
-                synchronousContent: [:],
-                codeBodyContent: [:]
-            )
-
-            guard let clip = contentLayer(of: cell)?.sublayers?.first(where: { $0.masksToBounds }),
-                  let layers = clip.sublayers
-            else {
-                return XCTFail("Expected re-entered code-body clip layer")
-            }
-            guard let tailLayer = layers.first(where: { $0.contents != nil && ($0.contents as! CGImage) === tail }) else {
-                return XCTFail("expected the tail layer to survive re-entry")
-            }
-            // Tail layer position is LOCAL to the clip container now (origin x=0), not absolute.
-            XCTAssertEqual(tailLayer.frame.origin.y, sealed == nil ? 0 : 20)
-        }
     }
 
     // MARK: - Incremental viewport content delivery
@@ -1200,73 +986,23 @@ final class RenderCellTests: XCTestCase {
         XCTAssertTrue((currentLayer.contents as! CGImage?) === bitmap)
     }
 
-    func testViewportOnlyDeliveryRepaintsTableAndMathRasters() {
+    func testViewportOnlyDeliveryRepaintsFreshTiledContent() {
         let cell = makeCell()
-        let table = Fragment(
-            id: 0,
-            content: .table(TableRasterDescriptor(
-                naturalContentSize: CGSize(width: 320, height: 40), layoutHash: 1, appearanceHash: 1
-            )),
-            frame: CGRect(x: 0, y: 0, width: 320, height: 40)
-        )
-        let math = Fragment(
-            id: 1,
-            content: .mathBlock(MathBlockRasterDescriptor(
-                naturalContentSize: CGSize(width: 320, height: 40), layoutHash: 2, appearanceHash: 2
-            )),
-            frame: CGRect(x: 0, y: 40, width: 320, height: 40)
-        )
-        cell.updateBlockViewport(
-            fragments: [table, math], viewportInCell: CGRect(x: 0, y: 0, width: 320, height: 80),
-            synchronousContent: [:]
-        )
-        let tableBitmap = makeCGImage(width: 320, height: 40)
-        let mathBitmap = makeCGImage(width: 320, height: 40)
-        XCTAssertTrue(cell.updateBlockViewport(
-            viewportInCell: CGRect(x: 0, y: 0, width: 320, height: 80),
-            synchronousContent: [0: tableBitmap, 1: mathBitmap]
-        ).isEmpty)
-
-        guard let content = contentLayer(of: cell),
-              let clips = content.sublayers?.filter({ $0.masksToBounds }),
-              clips.count == 2,
-              let tableClip = clips.first,
-              let mathClip = clips.last,
-              let tableContent = tableClip.sublayers?.first,
-              let mathContent = mathClip.sublayers?.first
-        else { return XCTFail("Expected nested table and math raster layers") }
-        XCTAssertTrue((tableContent.contents as! CGImage?) === tableBitmap)
-        XCTAssertTrue((mathContent.contents as! CGImage?) === mathBitmap)
-    }
-
-    func testViewportOnlyDeliveryRepaintsFreshCodeBodyContent() {
-        let cell = makeCell()
-        let fragment = codeTextFragment(
-            id: 0,
-            role: .body(CodeBlockChrome(cornerRadius: 0, backgroundColor: .codeBlockBackground, language: "swift")),
-            frame: CGRect(x: 0, y: 0, width: 320, height: 40)
-        )
-        let oldTail = makeCGImage(width: 100, height: 20)
-        let oldContent = CodeBodyLayerContent(
-            chunks: [], tailImage: oldTail, tailSize: CGSize(width: 100, height: 20)
-        )
+        let fragment = textFragment(id: 0, frame: CGRect(x: 0, y: 0, width: 320, height: 40))
+        let oldTile = makeCGImage(width: 320, height: 40)
         cell.updateBlockViewport(
             fragments: [fragment], viewportInCell: fragment.frame, synchronousContent: [:],
-            codeBodyContent: [0: oldContent]
+            tiledContent: [0: TiledLayerContent(chunks: [TileChunk(image: oldTile, size: fragment.frame.size)], size: fragment.frame.size)]
         )
-        let newTail = makeCGImage(width: 120, height: 20)
-        let newContent = CodeBodyLayerContent(
-            chunks: [], tailImage: newTail, tailSize: CGSize(width: 120, height: 20)
-        )
-
+        let newTile = makeCGImage(width: 320, height: 40)
         XCTAssertTrue(cell.updateBlockViewport(
-            viewportInCell: fragment.frame, synchronousContent: [:], codeBodyContent: [0: newContent]
+            viewportInCell: fragment.frame, synchronousContent: [:],
+            tiledContent: [0: TiledLayerContent(chunks: [TileChunk(image: newTile, size: fragment.frame.size)], size: fragment.frame.size)]
         ).isEmpty)
-        guard let clip = contentLayer(of: cell)?.sublayers?.first(where: { $0.masksToBounds }),
-              let tail = clip.sublayers?.first
-        else { return XCTFail("Expected code-body clip and tail layers") }
-        XCTAssertTrue((tail.contents as! CGImage?) === newTail,
-            "A fresh code-body payload must repaint on the incremental viewport path")
+        guard let sub = contentLayer(of: cell)?.sublayers?.first, let tile = sub.sublayers?.first
+        else { return XCTFail("Expected the text layer and one tile layer") }
+        XCTAssertTrue((tile.contents as! CGImage?) === newTile,
+            "A fresh tile payload must repaint on the incremental viewport path")
     }
 
     // MARK: - One image fetch per fragment

@@ -18,8 +18,8 @@ final class TextNodeMessageRoleTests: XCTestCase {
 
         XCTAssertEqual(fragments.count, 2, ".messageRole(.user) must produce exactly one background fragment plus one text fragment")
 
-        guard case .codeBlockBackground(let bgDescriptor) = fragments[0].content else {
-            return XCTFail("fragments[0] must be .codeBlockBackground")
+        guard case .roundedBackground(let bgDescriptor) = fragments[0].content else {
+            return XCTFail("fragments[0] must be .roundedBackground")
         }
         guard case .text = fragments[1].content else {
             return XCTFail("fragments[1] must be .text")
@@ -65,14 +65,14 @@ final class TextNodeMessageRoleTests: XCTestCase {
             return XCTFail("the single fragment must be .text")
         }
 
-        // Verify no .codeBlockBackground anywhere.
+        // Verify no .roundedBackground anywhere.
         let hasBackground = fragments.contains { frag in
-            if case .codeBlockBackground = frag.content {
+            if case .roundedBackground = frag.content {
                 return true
             }
             return false
         }
-        XCTAssertFalse(hasBackground, ".messageRole(.assistant) must never produce a .codeBlockBackground fragment")
+        XCTAssertFalse(hasBackground, ".messageRole(.assistant) must never produce a .roundedBackground fragment")
 
         // Text must be leading-aligned at origin x=0. Short text keeps its intrinsic measured
         // width (it doesn't stretch to fill the column) — the "full width" behavior is that

@@ -77,14 +77,11 @@ final class TextSelectionWiringTests: XCTestCase {
         XCTAssertEqual(feed.textSelection.highlightLayer.sublayers?.count ?? 0, 0)
     }
 
-    func testPansRefuseToBeginOnlyWhileSelectionIsActive() async throws {
+    func testPanRefusesToBeginOnlyWhileSelectionIsActive() async throws {
         let (feed, text, _) = try await committedFeed()
         XCTAssertTrue(feed.gestureRecognizerShouldBegin(feed.panGestureRecognizer))
         feed.beginLongPress(at: text)
         XCTAssertFalse(feed.gestureRecognizerShouldBegin(feed.panGestureRecognizer))
-        let codeDelegate = HorizontalCodePanDirectionDelegate()
-        codeDelegate.isBlocked = { feed.textSelection.isActive }
-        XCTAssertFalse(codeDelegate.gestureRecognizerShouldBegin(UIPanGestureRecognizer()))
         feed.textSelection.clear()
         XCTAssertTrue(feed.gestureRecognizerShouldBegin(feed.panGestureRecognizer))
     }

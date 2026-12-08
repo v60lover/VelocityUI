@@ -4,8 +4,6 @@
 import Foundation
 import CoreGraphics
 import os
-import SwaTex
-import SwaTexRender
 
 /// Monotonic generation counter for the prefetch supersession guard. Bumped once per
 /// `onIndexBoundary` call; each spawned prefetch Task checks its captured generation against
@@ -59,14 +57,6 @@ public actor RenderPipeline {
     private let imageActor: ImageActor
     private let videoPosterPrefetcher: VideoPosterPrefetcher?
     private let bitmapCache: BitmapCache
-    private let highlightRegistry: HighlightRegistry
-    private let formulaCache: FormulaCache
-    private let mathFontProvider: KaTeXFontProvider
-
-    /// Fires once per code-block body tokenized+rasterized from scratch, on cold miss or
-    /// cache-hit-without-reuse alike — see `RenderEnvironment.codeBodyRetokenizeObserver`.
-    /// `nil` in production and in most tests.
-    private let codeBodyRetokenizeObserver: (@Sendable () -> Void)?
 
     private let rasterDiagnosticsObserver: RasterDiagnosticsObserver?
 
@@ -99,10 +89,6 @@ public actor RenderPipeline {
         layoutCache: LayoutCache,
         imageActor: ImageActor,
         bitmapCache: BitmapCache = BitmapCache(),
-        highlightRegistry: HighlightRegistry,
-        formulaCache: FormulaCache = .init(),
-        mathFontProvider: KaTeXFontProvider = .init(),
-        codeBodyRetokenizeObserver: (@Sendable () -> Void)? = nil,
         rasterDiagnosticsObserver: RasterDiagnosticsObserver? = nil,
         videoPosterPrefetcher: VideoPosterPrefetcher? = nil
     ) {
@@ -111,10 +97,6 @@ public actor RenderPipeline {
         self.layoutCache = layoutCache
         self.imageActor = imageActor
         self.bitmapCache = bitmapCache
-        self.highlightRegistry = highlightRegistry
-        self.formulaCache = formulaCache
-        self.mathFontProvider = mathFontProvider
-        self.codeBodyRetokenizeObserver = codeBodyRetokenizeObserver
         self.rasterDiagnosticsObserver = rasterDiagnosticsObserver
     }
 
@@ -126,10 +108,6 @@ public actor RenderPipeline {
         self.imageActor = ImageActor()
         self.videoPosterPrefetcher = nil
         self.bitmapCache = BitmapCache()
-        self.highlightRegistry = HighlightRegistry()
-        self.formulaCache = FormulaCache()
-        self.mathFontProvider = KaTeXFontProvider()
-        self.codeBodyRetokenizeObserver = nil
         self.rasterDiagnosticsObserver = nil
     }
 
@@ -198,18 +176,12 @@ public actor RenderPipeline {
         let pool = textPool
         let actor = imageActor
         let bitmapStore = bitmapCache
-        let registry = highlightRegistry
-        let formulaCache = formulaCache
-        let fontProvider = mathFontProvider
         let capturedScale = scale
         let capturedWarmRange = warmRange
         let diagnostics = rasterDiagnosticsObserver
-        let retokenizeObserver = codeBodyRetokenizeObserver
         let posterGenerator = videoPosterPrefetcher
 
         prefetchTask = Task {
-            // Keep the pixels and their cache identity on the same locked theme snapshot.
-            let themeSnapshot = registry.themeSnapshot
             let range = clampedRange(capturedWarmRange, count: tables.count)
             guard !range.isEmpty else { return }
 
@@ -296,7 +268,7 @@ public actor RenderPipeline {
                 for task in spawnedPrefetches { await task.value }
                 return
             }
-            await withTaskGroup(of: (Int, ResolvedLayout, [Fragment], [TextBitmapArtifact], Bool, Int).self) { group in
+            await withTaskGroup(of: (Int, ResolvedLayout, [Fragment], [TextBitmapArtifact], Bool).self) { group in
                 for index in needed {
                     let table = tables[index]
                     let key = CacheKey(layoutHash: table.layoutHash, width: availableWidth)
@@ -311,14 +283,11 @@ public actor RenderPipeline {
                             // populator's (actionID never enters this path at all -- it lives
                             // only on NodeTable, resolved lazily at tap time).
                             let fragments = extractFragments(table: table, layout: entry.layout)
-                            let currentIdentity = CodeBodyRasterIdentity(
-                                themeGeneration: themeSnapshot.generation, scale: capturedScale
-                            )
-                            if entry.rasterIdentity == currentIdentity {
+                            if entry.rasterScale == capturedScale {
                                 // Common case: the previously-rasterized pixels are still valid
-                                // (same theme+scale) -- re-key each cached artifact to this item's
+                                // (same scale) -- re-key each cached artifact to this item's
                                 // own BlockKey (itemID/blockID differ per item) instead of calling
-                                // rasterizeText/Table/MathArtifacts again. Pure dictionary lookups
+                                // rasterizeTextArtifacts again. Pure dictionary lookups
                                 // + BlockKey construction, no raster work at all.
                                 let itemID = table.itemID
                                 let ordinals = table.leafOrdinals()
@@ -332,93 +301,64 @@ public actor RenderPipeline {
                                     return artifact.rekeyed(to: newKey)
                                 }
                                 if rekeyed.count == entry.artifacts.count {
-                                    return (index, entry.layout, textRasterFrames(fragments, artifacts: rekeyed), rekeyed, true, 0)
+                                    return (index, entry.layout, textRasterFrames(fragments, artifacts: rekeyed), rekeyed, true)
                                 }
                                 // Shape mismatch shouldn't happen for a genuine layoutHash match --
                                 // fall through to a full re-raster below for safety.
                             }
-                            // Theme or scale changed since this entry was rasterized, or the cheap
-                            // re-key above couldn't line up 1:1 -- full re-raster from the cached
-                            // layout (geometry is theme/scale/identity independent) using this
-                            // item's own freshly-derived fragments.
-                            let (artifacts, retokenizeCount) = rasterizeTextArtifacts(
+                            // Scale changed since this entry was rasterized, or the cheap re-key
+                            // above couldn't line up 1:1 -- full re-raster from the cached layout
+                            // (geometry is scale/identity independent) using this item's own
+                            // freshly-derived fragments.
+                            let artifacts = rasterizeTextArtifacts(
                                 table: table,
                                 fragments: fragments,
                                 layoutWidth: availableWidth,
                                 scale: capturedScale,
-                                highlightRegistry: registry,
-                                themeSnapshot: themeSnapshot,
-                                reusableFrom: bitmapStore,
-                                formulaCache: formulaCache, fontProvider: fontProvider
+                                reusableFrom: bitmapStore
                             )
-                            for _ in 0..<retokenizeCount { retokenizeObserver?() }
-                            guard !Task.isCancelled else { return (index, .placeholder, [], [], false, 0) }
-                            let tableArtifacts = rasterizeTableArtifacts(
-                                table: table, fragments: fragments, scale: capturedScale,
-                                formulaCache: formulaCache, fontProvider: fontProvider
-                            )
-                            let mathArtifacts = rasterizeMathArtifacts(
-                                table: table, fragments: fragments, scale: capturedScale,
-                                formulaCache: formulaCache, fontProvider: fontProvider
-                            )
-                            let allArtifacts = artifacts + tableArtifacts + mathArtifacts
+                            guard !Task.isCancelled else { return (index, .placeholder, [], [], false) }
                             await cache.set(
                                 CellEntry(
-                                    layout: entry.layout, fragments: textRasterFrames(fragments, artifacts: allArtifacts),
-                                    artifacts: allArtifacts, rasterIdentity: currentIdentity
+                                    layout: entry.layout, fragments: textRasterFrames(fragments, artifacts: artifacts),
+                                    artifacts: artifacts, rasterScale: capturedScale
                                 ),
                                 for: key
                             )
-                            return (index, entry.layout, textRasterFrames(fragments, artifacts: allArtifacts), allArtifacts, true, retokenizeCount)
+                            return (index, entry.layout, textRasterFrames(fragments, artifacts: artifacts), artifacts, true)
                         }
                         // Guard before the expensive path — exits quickly on cancellation.
-                        guard !Task.isCancelled else { return (index, .placeholder, [], [], false, 0) }
+                        guard !Task.isCancelled else { return (index, .placeholder, [], [], false) }
                         let layout = await measureNode(
                             table, nodeIndex: 0,
                             width: availableWidth,
-                            textPool: pool,
-                            formulaCache: formulaCache
+                            textPool: pool
                         )
-                        // A token that superseded this pass must not pay for the raster of every fence.
-                        guard !Task.isCancelled else { return (index, .placeholder, [], [], false, 0) }
+                        // A token that superseded this pass must not pay for the raster.
+                        guard !Task.isCancelled else { return (index, .placeholder, [], [], false) }
                         diagnostics?.emit(.layoutResolved(index: index, recomputed: true))
                         let fragments = extractFragments(table: table, layout: layout)
-                        let (artifacts, retokenizeCount) = rasterizeTextArtifacts(
+                        let artifacts = rasterizeTextArtifacts(
                             table: table,
                             fragments: fragments,
                             layoutWidth: availableWidth,
                             scale: capturedScale,
-                            highlightRegistry: registry,
-                            themeSnapshot: themeSnapshot,
-                            reusableFrom: nil,
-                            formulaCache: formulaCache, fontProvider: fontProvider
+                            reusableFrom: nil
                         )
-                        for _ in 0..<retokenizeCount { retokenizeObserver?() }
-                        guard !Task.isCancelled else { return (index, .placeholder, [], [], false, 0) }
-                        let tableArtifacts = rasterizeTableArtifacts(
-                            table: table, fragments: fragments, scale: capturedScale,
-                            formulaCache: formulaCache, fontProvider: fontProvider
-                        )
-                        let mathArtifacts = rasterizeMathArtifacts(
-                            table: table, fragments: fragments, scale: capturedScale,
-                            formulaCache: formulaCache, fontProvider: fontProvider
-                        )
-                        let allArtifacts = artifacts + tableArtifacts + mathArtifacts
+                        guard !Task.isCancelled else { return (index, .placeholder, [], [], false) }
                         await cache.set(
                             CellEntry(
-                                layout: layout, fragments: textRasterFrames(fragments, artifacts: allArtifacts), artifacts: allArtifacts,
-                                rasterIdentity: CodeBodyRasterIdentity(
-                                    themeGeneration: themeSnapshot.generation, scale: capturedScale
-                                )
+                                layout: layout, fragments: textRasterFrames(fragments, artifacts: artifacts), artifacts: artifacts,
+                                rasterScale: capturedScale
                             ),
                             for: key
                         )
-                        return (index, layout, textRasterFrames(fragments, artifacts: allArtifacts), allArtifacts, false, retokenizeCount)
+                        return (index, layout, textRasterFrames(fragments, artifacts: artifacts), artifacts, false)
                     }
                 }
                 // Consume results in completion order; spawn prefetch immediately per item.
                 // Cancelled results (isHit=false, fragments=[]) are skipped without spawning.
-                for await (i, layout, fragments, artifacts, isHit, _) in group {
+                for await (i, layout, fragments, artifacts, isHit) in group {
                     guard !Task.isCancelled else { continue }
                     spawnImagePrefetches(index: i, fragments: fragments)
                     if isHit { localHits += 1 }
@@ -440,8 +380,7 @@ public actor RenderPipeline {
                         artifact.image,
                         size: artifact.size,
                         cost: artifact.image.bytesPerRow * artifact.image.height,
-                        for: artifact.storageKey,
-                        codeBodyIdentity: artifact.codeBodyIdentity
+                        for: artifact.storageKey
                     )
                 }
             }
@@ -503,13 +442,8 @@ public actor RenderPipeline {
         // Capture actor state before entering the TaskGroup — its closures are @Sendable
         // nonisolated and cannot reference actor-isolated self directly (same reason
         // onIndexBoundary captures locals above).
-        let themeSnapshot = highlightRegistry.themeSnapshot
         let pool = textPool
         let bitmapStore = bitmapCache
-        let registry = highlightRegistry
-        let formulaCache = formulaCache
-        let fontProvider = mathFontProvider
-        let retokenizeObserver = codeBodyRetokenizeObserver
 
         await withTaskGroup(of: Void.self) { group in
             for index in toRepair where index < tables.count {
@@ -529,7 +463,7 @@ public actor RenderPipeline {
                         guard !Task.isCancelled else { return }
                         layout = await measureNode(
                             table, nodeIndex: 0, width: availableWidth,
-                            textPool: pool, formulaCache: formulaCache
+                            textPool: pool
                         )
                         let measuredFragments = extractFragments(table: table, layout: layout)
                         fragments = measuredFragments
@@ -552,27 +486,17 @@ public actor RenderPipeline {
                     let ids = fragmentIDsByIndex?[index]
                     let demanded = ids.map { ids in fragments.filter { ids.contains($0.id) } } ?? fragments
 
-                    let (textArtifacts, repairRetokenizes) = rasterizeTextArtifacts(
+                    let textArtifacts = rasterizeTextArtifacts(
                         table: table, fragments: demanded, layoutWidth: availableWidth, scale: scale,
-                        highlightRegistry: registry, themeSnapshot: themeSnapshot,
-                        reusableFrom: bitmapStore, formulaCache: formulaCache, fontProvider: fontProvider,
+                        reusableFrom: bitmapStore,
                         tileDemand: ids == nil ? .leading : .tiles(tileDemandByIndex[index] ?? [:])
                     )
-                    for _ in 0..<repairRetokenizes { retokenizeObserver?() }
-                    let tableArtifacts = rasterizeTableArtifacts(
-                        table: table, fragments: demanded, scale: scale,
-                        formulaCache: formulaCache, fontProvider: fontProvider
-                    )
-                    let mathArtifacts = rasterizeMathArtifacts(
-                        table: table, fragments: demanded, scale: scale,
-                        formulaCache: formulaCache, fontProvider: fontProvider
-                    )
                     guard !Task.isCancelled else { return }
-                    for artifact in textArtifacts + tableArtifacts + mathArtifacts {
+                    for artifact in textArtifacts {
                         bitmapStore.store(
                             artifact.image, size: artifact.size,
                             cost: artifact.image.bytesPerRow * artifact.image.height,
-                            for: artifact.storageKey, codeBodyIdentity: artifact.codeBodyIdentity
+                            for: artifact.storageKey
                         )
                     }
                     guard !Task.isCancelled else { return }

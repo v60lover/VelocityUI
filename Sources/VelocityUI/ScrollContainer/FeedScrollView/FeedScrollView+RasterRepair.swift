@@ -94,16 +94,9 @@ extension FeedScrollView {
             let ordinals = table.leafOrdinals()
             let scale = max(1, traitCollection.displayScale)
             return demandedRasterFragments(entry.fragments, at: index).compactMap { fragment in
-                switch fragment.content {
-                case .text(let descriptor):
-                    guard case .none = descriptor.codeBlockRole else { return nil }
-                    // Tall paragraphs are stored per tile, never under the block key.
-                    if MediaDispatcher.tileGrid(for: fragment, scale: scale) != nil { return nil }
-                case .table, .mathBlock:
-                    break
-                default:
-                    return nil
-                }
+                guard case .text = fragment.content else { return nil }
+                // Tall paragraphs are stored per tile, never under the block key.
+                if MediaDispatcher.tileGrid(for: fragment, scale: scale) != nil { return nil }
                 return canonicalBlockKey(
                     boxedItemID: table.itemID,
                     fragment: fragment,

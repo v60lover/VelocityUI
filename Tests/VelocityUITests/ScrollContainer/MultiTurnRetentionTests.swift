@@ -15,8 +15,7 @@ final class MultiTurnRetentionTests: XCTestCase {
     private func pipeline(_ environment: RenderEnvironment) -> RenderPipeline {
         RenderPipeline(
             textPool: environment.textPool, layoutCache: environment.layoutCache,
-            imageActor: environment.imageActor, bitmapCache: environment.bitmapCache,
-            highlightRegistry: environment.highlightRegistry
+            imageActor: environment.imageActor, bitmapCache: environment.bitmapCache
         )
     }
 
@@ -49,37 +48,6 @@ final class MultiTurnRetentionTests: XCTestCase {
         XCTAssertEqual(reported.uniqueBytes, 0, "Current report omits the retained LayoutCache images")
     }
 
-    func testCodeBodyEvictionDoesNotRequestRasterRepair() async throws {
-        let environment = RenderEnvironment()
-        let pipeline = pipeline(environment)
-        let range = WorkingRange(capacity: 4)
-        let table = flatten(VStackNode {
-            CodeBlockNode(language: "swift", rawCode: "let answer = 42", blockID: BlockID("code"))
-        }, itemID: 1)
-        await pipeline.onIndexBoundary(
-            warmRange: 0..<1, leadingIndex: 0, workingRange: range,
-            tables: [table], availableWidth: 320, scale: 3
-        )
-        await pipeline.waitForCurrentPrefetch()
-        let fragments = try XCTUnwrap(range.entry(at: 0)?.fragments)
-        let body = try XCTUnwrap(fragments.first {
-            if case .text(let descriptor) = $0.content, case .body = descriptor.codeBlockRole { return true }
-            return false
-        })
-        let key = BlockKey(itemID: 1, blockID: try XCTUnwrap(body.blockID))
-        XCTAssertNotNil(environment.bitmapCache.bitmap(for: key))
-        environment.bitmapCache.evict([key])
-        let dispatcher = MediaDispatcher(
-            imageActor: environment.imageActor, visibleBlockStore: environment.visibleBlockStore,
-            bitmapCache: environment.bitmapCache,
-            contentDeliveryObserver: nil, rasterDiagnosticsObserver: nil
-        )
-        let result = dispatcher.buildSyncMap(for: fragments, table: table, ordinals: table.leafOrdinals(), scale: 3)
-        print("MULTITURN_CODE missingBody=\(environment.bitmapCache.bitmap(for: key) == nil) repairRequested=\(result.missingRaster)")
-        XCTAssertNil(result.map[body.id])
-        XCTAssertFalse(result.missingRaster, "Diagnostic witness: an evicted body is not reported as missing")
-    }
-
     func testAppendingAnswersPreservesOldGeometryWithoutColdRasterWork() async throws {
         let events = OSAllocatedUnfairLock<[RasterDiagnosticsEvent]>(initialState: [])
         let observer = RasterDiagnosticsObserver { event in
@@ -92,7 +60,7 @@ final class MultiTurnRetentionTests: XCTestCase {
         let texts = [1: firstText, 2: "Second answer", 3: "Third answer"]
         let feed = FeedScrollView<Message>(environment: environment, frame: CGRect(x: 0, y: 0, width: 390, height: 844))
         feed.cellBuilder = { message in
-            MarkdownDocument(markdown: texts[message.id] ?? "").node()
+            paragraphStack(texts[message.id] ?? "")
         }
         feed.items = [Message(id: 1, revision: 0)]
         await settle(feed)
@@ -240,7 +208,7 @@ final class MultiTurnRetentionTests: XCTestCase {
         let texts = [1: "## Title extended\n\nSome following text.", 2: "Second answer", 3: "Third answer"]
         let feed = FeedScrollView<Message>(environment: environment, frame: CGRect(x: 0, y: 0, width: 390, height: 844))
         feed.cellBuilder = { message in
-            MarkdownDocument(markdown: texts[message.id] ?? "").node()
+            paragraphStack(texts[message.id] ?? "")
         }
         feed.items = [Message(id: 1, revision: 0)]
         await settle(feed)
@@ -323,8 +291,7 @@ final class MultiTurnRetentionTests: XCTestCase {
         }
         let session = TextSelectionSession(
             itemIndex: 0, nodeIndex: fragment.id, descriptor: descriptor,
-            origin: fragment.frame.origin, wrapWidth: textWrapWidth(descriptor, columnWidth: 390),
-            scale: max(1, feed.traitCollection.displayScale), formulaCache: nil, fontProvider: nil
+            origin: fragment.frame.origin, wrapWidth: textWrapWidth(descriptor, columnWidth: 390)
         )
         XCTAssertTrue(session.begin(at: CGPoint(x: fragment.frame.minX + 2, y: fragment.frame.minY + 8)))
         session.extend(to: CGPoint(x: fragment.frame.maxX, y: fragment.frame.maxY))

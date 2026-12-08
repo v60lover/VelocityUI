@@ -40,9 +40,8 @@ extension FeedScrollView {
         // a lock-guarded synchronous call — no `await`, safe on the scroll path.
         //
         // Sized from the raster-bearing ARTIFACT count, not `keepRange.count` (an item count) —
-        // one assistant markdown item can own dozens of raster-bearing blocks (paragraphs, code
-        // header+body, tables, math), so an item-count budget is far too small and evicts
-        // still-visible rasters.
+        // one item can own many raster-bearing blocks (several text blocks, paragraph tiles), so
+        // an item-count budget is far too small and evicts still-visible rasters.
         let artifactCount = rasterArtifactCount(in: keepRange)
         if artifactCount > _bitmapBudgetWindowCount {
             _bitmapBudgetWindowCount = artifactCount
@@ -103,16 +102,13 @@ extension FeedScrollView {
                 if let entry = workingRange.entry(at: index) {
                     let ordinals = tables[index].leafOrdinals()
                     let syncMap = buildSyncMap(for: entry.fragments, table: tables[index], ordinals: ordinals, index: index)
-                    // A code body scrolling into view inside an already-mounted (tall)
-                    // cell enters here, not the fresh-mount branch below -- so it needs the same
-                    // codeBodyContent map. Without it the body mounts with an empty chunk list and
-                    // paints nothing (background + header still show), the "scroll to a code
-                    // block, see only the card and its header" bug.
-                    let codeMap = buildCodeBodyContentMap(for: entry.fragments, table: tables[index], ordinals: ordinals, index: index)
+                    // A tall paragraph scrolling into view inside an already-mounted cell enters
+                    // here, not the fresh-mount branch below -- so it needs the same tile map.
+                    let tileMap = buildTiledContentMap(for: entry.fragments, table: tables[index], ordinals: ordinals, index: index)
                     let entering = keptCell.updateCommittedBlockViewport(
                         fragments: entry.fragments,
                         viewportInCell: blockViewport(for: keptCell.layer.frame),
-                        synchronousContent: syncMap, codeBodyContent: codeMap
+                        synchronousContent: syncMap, tiledContent: tileMap
                     )
                     reportMissingRasterLayers(in: keptCell, fragments: entry.fragments, table: tables[index], ordinals: ordinals)
                     spawnMediaFetches(for: keptCell, fragments: entering, itemID: tables[index].itemID, syncMap: syncMap)
@@ -134,11 +130,11 @@ extension FeedScrollView {
                 cell.layer.frame = frame
                 let ordinals = table.leafOrdinals()
                 let syncMap = buildSyncMap(for: entry.fragments, table: table, ordinals: ordinals, index: index)
-                let codeMap = buildCodeBodyContentMap(for: entry.fragments, table: table, ordinals: ordinals, index: index)
+                let tileMap = buildTiledContentMap(for: entry.fragments, table: table, ordinals: ordinals, index: index)
                 let entering = cell.updateBlockViewport(
                     fragments: entry.fragments,
                     viewportInCell: blockViewport(for: frame),
-                    synchronousContent: syncMap, codeBodyContent: codeMap
+                    synchronousContent: syncMap, tiledContent: tileMap
                 )
                 reportMissingRasterLayers(in: cell, fragments: entry.fragments, table: table, ordinals: ordinals)
                 spawnMediaFetches(for: cell, fragments: entering, itemID: table.itemID,
@@ -169,11 +165,11 @@ extension FeedScrollView {
                 cell.layer.frame = mountFrame
                 let ordinals = table.leafOrdinals()
                 let syncMap = buildSyncMap(for: entry.fragments, table: table, ordinals: ordinals, index: index)
-                let codeMap = buildCodeBodyContentMap(for: entry.fragments, table: table, ordinals: ordinals, index: index)
+                let tileMap = buildTiledContentMap(for: entry.fragments, table: table, ordinals: ordinals, index: index)
                 let entering = cell.updateBlockViewport(
                     fragments: entry.fragments,
                     viewportInCell: blockViewport(for: mountFrame),
-                    synchronousContent: syncMap, codeBodyContent: codeMap
+                    synchronousContent: syncMap, tiledContent: tileMap
                 )
                 reportMissingRasterLayers(in: cell, fragments: entry.fragments, table: table, ordinals: ordinals)
                 spawnMediaFetches(for: cell, fragments: entering, itemID: table.itemID,

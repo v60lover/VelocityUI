@@ -252,10 +252,10 @@ final class ShelfController {
         let entering = committed
             ? cell.updateCommittedBlockViewport(
                 fragments: entry.fragments, viewportInCell: viewport,
-                synchronousContent: result.map, codeBodyContent: [:])
+                synchronousContent: result.map, tiledContent: [:])
             : cell.updateBlockViewport(
                 fragments: entry.fragments, viewportInCell: viewport,
-                synchronousContent: result.map, codeBodyContent: [:])
+                synchronousContent: result.map, tiledContent: [:])
         mediaDispatcher.spawnMediaFetches(
             for: cell, fragments: entering, itemID: table.itemID, scale: displayScale, syncMap: result.map)
     }

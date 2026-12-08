@@ -4,18 +4,12 @@ import Foundation
 import CoreGraphics
 import os
 
-struct CodeBodyRasterIdentity: Sendable, Equatable {
-    let themeGeneration: Int
-    let scale: CGFloat
-}
-
 /// Immutable snapshot of one cached bitmap. `CGImage` is safe to share because callers never
 /// mutate its backing storage; cache membership and LRU links remain lock-protected.
 struct StoredBitmapArtifact: @unchecked Sendable {
     let image: CGImage
     let size: CGSize
     let cost: Int
-    let codeBodyIdentity: CodeBodyRasterIdentity?
 }
 
 /// LRU-bounded cache of block bitmaps, keyed by `BlockKey`, so peak memory
@@ -32,8 +26,6 @@ public final class BitmapCache: Sendable {
         var bitmap: CGImage
         var size: CGSize
         var cost: Int
-        /// Present only for code-body rasters, whose pixels depend on theme and display scale.
-        var codeBodyIdentity: CodeBodyRasterIdentity?
         weak var prev: Node?
         weak var next: Node?
 
@@ -41,14 +33,12 @@ public final class BitmapCache: Sendable {
             key: BlockKey,
             bitmap: CGImage,
             size: CGSize,
-            cost: Int,
-            codeBodyIdentity: CodeBodyRasterIdentity?
+            cost: Int
         ) {
             self.key = key
             self.bitmap = bitmap
             self.size = size
             self.cost = cost
-            self.codeBodyIdentity = codeBodyIdentity
         }
     }
 
@@ -82,8 +72,8 @@ public final class BitmapCache: Sendable {
     /// Sizes `byteBudget` from the real working-range footprint instead of the 16 MB
     /// default, so a still-visible block never gets evicted and forced to re-raster.
     /// `windowCount` is a raster-bearing ARTIFACT count, not a feed item count — one item
-    /// (e.g. an assistant markdown message) can own many artifacts (paragraphs, a code block's
-    /// header and body, tables, math), so callers must count artifacts, not items.
+    /// can own many artifacts (several text blocks, tiles of a tall paragraph), so callers must
+    /// count artifacts, not items.
     public convenience init(windowCount: Int, perBitmapCost: Int = BitmapCache.defaultPerBitmapCost, headroom: Double = 1.5) {
         self.init(byteBudget: Self.budget(forWindowCount: windowCount, perBitmapCost: perBitmapCost, headroom: headroom))
     }
@@ -126,18 +116,6 @@ public final class BitmapCache: Sendable {
         state.withLock { $0.entries[key]?.size }
     }
 
-    /// Returns a code-body raster only when every raster-only input still matches.
-    func codeBodyRaster(
-        for key: BlockKey,
-        identity: CodeBodyRasterIdentity
-    ) -> (image: CGImage, size: CGSize)? {
-        state.withLock { st in
-            guard let node = st.entries[key], node.codeBodyIdentity == identity else { return nil }
-            Self.touch(&st, node)
-            return (node.bitmap, node.size)
-        }
-    }
-
     /// Reads bitmap pixels and transfer metadata atomically, while bumping LRU recency.
     func artifact(for key: BlockKey) -> StoredBitmapArtifact? {
         state.withLock { st in
@@ -146,8 +124,7 @@ public final class BitmapCache: Sendable {
             return StoredBitmapArtifact(
                 image: node.bitmap,
                 size: node.size,
-                cost: node.cost,
-                codeBodyIdentity: node.codeBodyIdentity
+                cost: node.cost
             )
         }
     }
@@ -168,24 +145,12 @@ public final class BitmapCache: Sendable {
     /// `byteBudget`. Never rejects the insert itself, even if `cost` alone exceeds
     /// the whole budget — it just evicts everything else to make room.
     public func store(_ bitmap: CGImage, size: CGSize, cost: Int, for key: BlockKey) {
-        store(bitmap, size: size, cost: cost, for: key, codeBodyIdentity: nil)
-    }
-
-    /// Internal overload used when a code-body raster must retain its complete cache identity.
-    func store(
-        _ bitmap: CGImage,
-        size: CGSize,
-        cost: Int,
-        for key: BlockKey,
-        codeBodyIdentity: CodeBodyRasterIdentity?
-    ) {
         let emissions = state.withLock { st -> (RasterDiagnosticsObserver, [RasterDiagnosticsEvent])? in
             if let existing = st.entries[key] {
                 st.currentByteTotal -= existing.cost
                 existing.bitmap = bitmap
                 existing.size = size
                 existing.cost = cost
-                existing.codeBodyIdentity = codeBodyIdentity
                 st.currentByteTotal += cost
                 Self.touch(&st, existing)
             } else {
@@ -193,8 +158,7 @@ public final class BitmapCache: Sendable {
                     key: key,
                     bitmap: bitmap,
                     size: size,
-                    cost: cost,
-                    codeBodyIdentity: codeBodyIdentity
+                    cost: cost
                 )
                 st.entries[key] = node
                 if let tile = key.tileIndex { st.tilesByBlock[key.wholeBlock, default: []].insert(tile) }
@@ -264,7 +228,7 @@ public final class BitmapCache: Sendable {
     func evict(_ artifact: StoredBitmapArtifact, for key: BlockKey) {
         state.withLock { st in
             guard let node = st.entries[key], node.bitmap === artifact.image,
-                  node.size == artifact.size, node.codeBodyIdentity == artifact.codeBodyIdentity else { return }
+                  node.size == artifact.size else { return }
             st.window.remove(key)
             Self.remove(&st, key)
         }

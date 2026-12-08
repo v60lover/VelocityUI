@@ -109,7 +109,7 @@ final class ShelfImagePrefetchTests: XCTestCase {
         let tables = imageCards(shelf: shelfKey)
         for index in 0..<5 {
             let layout = await measureNode(
-                tables[index], nodeIndex: 0, width: 140, textPool: env.textPool, formulaCache: env.formulaCache)
+                tables[index], nodeIndex: 0, width: 140, textPool: env.textPool)
             slot.workingRange.commit(layout, extractFragments(table: tables[index], layout: layout), at: index)
         }
         await env.imageActor._testResetPrefetchedURLs()

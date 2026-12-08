@@ -13,7 +13,7 @@ final class CacheHorizonMetricsTests: XCTestCase {
         m.record(.emptyLayoutMount(index: 2, placeholderVisible: false))
         m.record(.rasterMiss(key: key(1), kind: .text, inVisibleStore: false, inBitmapCache: false))
         m.record(.rasterHit(key: key(2), kind: .text, fromBitmapCache: false))
-        m.record(.rasterHit(key: key(3), kind: .table, fromBitmapCache: true))
+        m.record(.rasterHit(key: key(3), kind: .text, fromBitmapCache: true))
         m.record(.placeholderExposure(visibleCellCount: 3))
         m.record(.layoutResolved(index: 1, recomputed: true))
         m.record(.layoutResolved(index: 2, recomputed: false))
@@ -70,7 +70,7 @@ final class CacheHorizonMetricsTests: XCTestCase {
         let a = CacheHorizonDataset.items(count: 2_400)
         XCTAssertEqual(a, CacheHorizonDataset.items(count: 2_400))
         XCTAssertEqual(Set(a.map(\.kind)).count, HorizonItem.Kind.allCases.count)
-        XCTAssertEqual(Set(a.map { CacheHorizonDataset.markdown(for: $0) }).count, a.count)
+        XCTAssertEqual(Set(a.map { CacheHorizonDataset.paragraphs(for: $0) }).count, a.count)
         let images = a.filter { $0.kind == .image }.map { CacheHorizonDataset.imageURL(for: $0) }
         XCTAssertEqual(Set(images).count, images.count)
     }

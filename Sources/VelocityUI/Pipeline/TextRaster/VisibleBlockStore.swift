@@ -12,7 +12,6 @@ public final class VisibleBlockStore: Sendable {
         let bitmap: CGImage
         let size: CGSize
         let cost: Int
-        let codeBodyIdentity: CodeBodyRasterIdentity?
     }
 
     struct State {
@@ -42,39 +41,14 @@ public final class VisibleBlockStore: Sendable {
         state.withLock { st in
             guard let entry = st.entries[key] else { return nil }
             return StoredBitmapArtifact(
-                image: entry.bitmap, size: entry.size, cost: entry.cost,
-                codeBodyIdentity: entry.codeBodyIdentity
+                image: entry.bitmap, size: entry.size, cost: entry.cost
             )
-        }
-    }
-
-    func codeBodyRaster(
-        for key: BlockKey,
-        identity: CodeBodyRasterIdentity
-    ) -> (image: CGImage, size: CGSize)? {
-        state.withLock { st in
-            guard let entry = st.entries[key], entry.codeBodyIdentity == identity else { return nil }
-            return (entry.bitmap, entry.size)
         }
     }
 
     /// Retains an active artifact. Cost comes from the real bitmap layout, including row padding.
     public func store(_ bitmap: CGImage, size: CGSize, for key: BlockKey) {
-        store(bitmap, size: size, for: key, codeBodyIdentity: nil)
-    }
-
-    func store(
-        _ bitmap: CGImage,
-        size: CGSize,
-        for key: BlockKey,
-        codeBodyIdentity: CodeBodyRasterIdentity?
-    ) {
-        let entry = Entry(
-            bitmap: bitmap,
-            size: size,
-            cost: Self.cost(of: bitmap),
-            codeBodyIdentity: codeBodyIdentity
-        )
+        let entry = Entry(bitmap: bitmap, size: size, cost: Self.cost(of: bitmap))
         state.withLock { st in
             if let old = st.entries.updateValue(entry, forKey: key) {
                 st.currentByteTotal -= old.cost
@@ -91,12 +65,7 @@ public final class VisibleBlockStore: Sendable {
         var promoted: Set<BlockKey> = []
         for key in keys {
             guard let artifact = cache.artifact(for: key) else { continue }
-            store(
-                artifact.image,
-                size: artifact.size,
-                for: key,
-                codeBodyIdentity: artifact.codeBodyIdentity
-            )
+            store(artifact.image, size: artifact.size, for: key)
             promoted.insert(key)
         }
         cache.evict(promoted)
@@ -104,7 +73,7 @@ public final class VisibleBlockStore: Sendable {
 
     /// Transfers the exact validated snapshot rather than looking up the key again.
     func promote(_ artifact: StoredBitmapArtifact, for key: BlockKey, from cache: BitmapCache) {
-        store(artifact.image, size: artifact.size, for: key, codeBodyIdentity: artifact.codeBodyIdentity)
+        store(artifact.image, size: artifact.size, for: key)
         cache.evict(artifact, for: key)
     }
 
@@ -121,8 +90,7 @@ public final class VisibleBlockStore: Sendable {
                 entry.bitmap,
                 size: entry.size,
                 cost: entry.cost,
-                for: key,
-                codeBodyIdentity: entry.codeBodyIdentity
+                for: key
             )
         }
     }

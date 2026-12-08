@@ -21,7 +21,7 @@ final class ShelfWorkingRangePoolTests: XCTestCase {
             counter.bump()
             return RenderPipeline(
                 textPool: env.textPool, layoutCache: env.layoutCache, imageActor: env.imageActor,
-                bitmapCache: env.bitmapCache, highlightRegistry: env.highlightRegistry)
+                bitmapCache: env.bitmapCache)
         }
     }
 

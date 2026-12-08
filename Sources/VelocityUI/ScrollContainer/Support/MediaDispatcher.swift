@@ -102,16 +102,14 @@ final class MediaDispatcher {
     /// Scale caveat: if preload ran at a different displayScale, cachedImage returns nil and the
     /// fragment silently falls back to the async path.
     ///
-    /// `missingRaster` is `true` when a raster-REQUIRED fragment (non-code-body `.text`, `.table`, or `.mathBlock`) misses BOTH `VisibleBlockStore` and `BitmapCache` — a WorkingRange
+    /// `missingRaster` is `true` when a raster-REQUIRED `.text` fragment misses BOTH `VisibleBlockStore` and `BitmapCache` — a WorkingRange
     /// hit proves layout/fragment metadata survived, not that the pixels did. The caller enqueues
     /// an async repair for this signal (VelocityUI-8otc.6.3); this method itself stays a pure,
     /// synchronous lookup — no rasterization, no `await`.
     func buildSyncMap(
         for fragments: [Fragment], table: NodeTable, ordinals: [Int: Int], scale: CGFloat,
         viewport: CGRect? = nil,
-        tileViewport: CGRect? = nil,
-        codeTileViewport: CGRect? = nil,
-        codeIdentity: CodeBodyRasterIdentity? = nil
+        tileViewport: CGRect? = nil
     ) -> (map: [Int: CGImage], missingRaster: Bool) {
         var map: [Int: CGImage] = [:]
         var missingRaster = false
@@ -130,17 +128,8 @@ final class MediaDispatcher {
                 ) {
                     map[fragment.id] = image
                 }
-            case .text(let descriptor):
+            case .text:
                 let key = canonicalBlockKey(boxedItemID: itemID, fragment: fragment, logicalOrdinal: ordinals[fragment.id] ?? fragment.id)
-                if case .body = descriptor.codeBlockRole {
-                    // A tall code body paints from tiles; a short one is not flagged.
-                    if let grid = Self.tileGrid(for: fragment, scale: scale),
-                       let window = codeTileViewport ?? viewport,
-                       !missingTiles(for: fragment, key: key, grid: grid, window: window, identity: codeIdentity).isEmpty {
-                        missingRaster = true
-                    }
-                    continue
-                }
                 // A tall paragraph paints from tiles (`tiledContent`), never one bitmap; it is
                 // missing only when a tile its window needs is in neither tier.
                 if let grid = Self.tileGrid(for: fragment, scale: scale) {
@@ -155,27 +144,11 @@ final class MediaDispatcher {
                 } else {
                     missingRaster = true
                 }
-            case .table, .mathBlock:
-                // Same resident/cache lookup shape as non-code-body `.text` above — a table or
-                // math-block raster is one flat `CGImage`, not a per-line chunk list. Unlike
-                // `.text`, `fragment.frame` here is only the scroll clip viewport -- the raster's
-                // own size is `descriptor.naturalContentSize`, which can legitimately be wider
-                // (horizontal pan) -- so no size expectation is enforced.
-                let key = canonicalBlockKey(boxedItemID: itemID, fragment: fragment, logicalOrdinal: ordinals[fragment.id] ?? fragment.id)
-                let kind: RasterDiagnosticFragmentKind = {
-                    if case .table = fragment.content { return .table }
-                    return .mathBlock
-                }()
-                if let image = raster(for: key, kind: kind, expectedSize: nil, scale: scale) {
-                    map[fragment.id] = image
-                } else {
-                    missingRaster = true
-                }
             case .video(let descriptor):
                 if let poster = cachedPoster(for: descriptor, targetSize: fragment.frame.size, scale: scale) {
                     map[fragment.id] = poster
                 }
-            case .codeBlockBackground, .codeCopyIcon, .geometry, .gif:
+            case .roundedBackground, .geometry, .gif:
                 continue
             }
         }
@@ -183,7 +156,6 @@ final class MediaDispatcher {
     }
 
     /// Text layers resize pixels into their canvas frame, so validate actual pixel geometry.
-    /// Tables and math use independent clip viewports and do not impose this size constraint.
     private func raster(
         for key: BlockKey, kind: RasterDiagnosticFragmentKind, expectedSize: CGSize?, scale: CGFloat
     ) -> CGImage? {

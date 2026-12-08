@@ -77,42 +77,6 @@ public func flatten<ID: Hashable & Sendable>(
             return
         }
 
-        if let codeBlock = node as? CodeBlockNode {
-            assert(!spec.isSpecified && blockID == nil && actionID == nil,
-                "CodeBlockNode does not support .frame()/.renderID()/.action() — use its own blockID: parameter")
-            let myIndex = nodes.count
-            let descriptor = codeBlock.descriptor
-            parentIndices.append(parent)
-            nodes.append(.codeBlock(descriptor))
-            if let id = descriptor.blockID { blockIDByIndex[myIndex] = id }
-            sawText = true
-            return
-        }
-
-        if let table = node as? MarkdownTableNode {
-            assert(!spec.isSpecified && blockID == nil && actionID == nil,
-                "MarkdownTableNode does not support .frame()/.renderID()/.action() — use its own blockID: parameter")
-            let myIndex = nodes.count
-            let descriptor = table.descriptor
-            parentIndices.append(parent)
-            nodes.append(.table(descriptor))
-            if let id = descriptor.blockID { blockIDByIndex[myIndex] = id }
-            sawText = true
-            return
-        }
-
-        if let mathBlock = node as? MathBlockNode {
-            assert(!spec.isSpecified && blockID == nil && actionID == nil,
-                "MathBlockNode does not support .frame()/.renderID()/.action() — use its own blockID: parameter")
-            let myIndex = nodes.count
-            let descriptor = mathBlock.descriptor
-            parentIndices.append(parent)
-            nodes.append(.mathBlock(descriptor))
-            if let id = descriptor.blockID { blockIDByIndex[myIndex] = id }
-            sawText = true
-            return
-        }
-
         let myIndex = nodes.count
         parentIndices.append(parent)
         if spec.isSpecified { frameByIndex[myIndex] = spec }
@@ -148,7 +112,7 @@ public func flatten<ID: Hashable & Sendable>(
                 ruleColor: n.ruleColor,
                 alignment: n.alignment, maxWidthFraction: n.maxWidthFraction,
                 layoutHash: combineHash(n.layoutHash, contentSizeCategory), appearanceHash: n.appearanceHash,
-                codeBlockRole: n.codeBlockRole, backgroundChrome: n.backgroundChrome)))
+                backgroundChrome: n.backgroundChrome)))
         case let n as AsyncImageNode:
             nodes.append(.image(ImageDescriptor(
                 url: n.url, aspectRatio: n.aspectRatio,

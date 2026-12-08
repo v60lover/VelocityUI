@@ -13,13 +13,8 @@ extension FeedScrollView {
         cellPool.dequeue(kind: kind)
     }
 
-    /// Forwards to the owned `cellPool` — see `CellPool.returnToPool(_:)`. Every recycle call
-    /// site routes through here, so this is also the single choke point for stopping a running
-    /// `codeBodyScrollAnimator` animation whose target cell is leaving.
+    /// Forwards to the owned `cellPool` — see `CellPool.returnToPool(_:)`.
     func returnToPool(_ cell: RenderCell) {
-        if codeBodyScrollAnimator.isTarget(cell) {
-            codeBodyScrollAnimator.cancelInFlightWork()
-        }
         cellPool.returnToPool(cell)
     }
 }

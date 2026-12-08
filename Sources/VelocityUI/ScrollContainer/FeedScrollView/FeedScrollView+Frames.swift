@@ -112,11 +112,11 @@ extension FeedScrollView {
                 cell.layer.frame = resolvedFrames[index]
                 let ordinals = tables[index].leafOrdinals()
                 let syncMap = buildSyncMap(for: entry.fragments, table: tables[index], ordinals: ordinals, index: index)
-                let codeMap = buildCodeBodyContentMap(for: entry.fragments, table: tables[index], ordinals: ordinals, index: index)
+                let tileMap = buildTiledContentMap(for: entry.fragments, table: tables[index], ordinals: ordinals, index: index)
                 let entering = cell.updateBlockViewport(
                     fragments: entry.fragments,
                     viewportInCell: blockViewport(for: cell.layer.frame),
-                    synchronousContent: syncMap, codeBodyContent: codeMap
+                    synchronousContent: syncMap, tiledContent: tileMap
                 )
                 spawnMediaFetches(for: cell, fragments: entering, itemID: tables[index].itemID,
                                   syncMap: syncMap)

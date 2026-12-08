@@ -80,12 +80,6 @@ extension VColorDescriptor {
     public static let primary = VColorDescriptor(red: 0, green: 0, blue: 0, alpha: 1)
     /// Opaque white.
     public static let white = VColorDescriptor(red: 1, green: 1, blue: 1, alpha: 1)
-    /// Neutral light-gray tint — default fill for `CodeBlockNode`'s container background.
-    public static let codeBlockBackground = VColorDescriptor(red: 0.95, green: 0.95, blue: 0.96, alpha: 1)
-    /// Default grid-line color for a rasterized `MarkdownTableNode`.
-    public static let tableGridLine = VColorDescriptor(red: 0.85, green: 0.85, blue: 0.87, alpha: 1)
-    /// Default tint for the code block header's copy-source icon glyph.
-    public static let codeCopyIconTint = VColorDescriptor(red: 0.44, green: 0.44, blue: 0.46, alpha: 1)
 }
 
 // MARK: - VStackNode
@@ -206,9 +200,8 @@ public struct SpacerNode: RenderNode {
     public var appearanceHash: Int { 0 }
 }
 
-/// Pre-rounded background chrome for a text row's backing layer (e.g. a chat bubble). Mirrors
-/// `CodeBlockChrome` minus the `language` field — this text has no header. Rounding is baked at
-/// rasterization time via `CGContext` clip (reuses `CodeBlockBackgroundDescriptor`'s render
+/// Pre-rounded background chrome for a text row's backing layer (e.g. a chat bubble). Rounding is baked at
+/// rasterization time via `CGContext` clip (reuses `RoundedBackgroundDescriptor`'s render
 /// path) — never `CALayer.cornerRadius`/`masksToBounds`.
 struct TextBackgroundChrome: Sendable, Hashable {
     let cornerRadius: CGFloat
@@ -246,15 +239,15 @@ public struct TextNode: RenderNode {
     /// `strikethroughStyle` apply to the whole string. Non-empty runs win — those scalar fields
     /// are ignored for run-covered text.
     public let runs: [TextRun]
-    /// Fill for a vertical bar drawn into the raster along the text's left edge (e.g. a markdown
-    /// blockquote). `nil` (the default) draws no bar. Mirrors `TextDescriptor.leadingBarColor`.
+    /// Fill for a vertical bar drawn into the raster along the text's left edge (e.g. a quote
+    /// block). `nil` (the default) draws no bar. Mirrors `TextDescriptor.leadingBarColor`.
     public let leadingBarColor: VColorDescriptor?
     /// Bar thickness in points, same contract as `TextDescriptor.leadingBarWidth`.
     public let leadingBarWidth: CGFloat
     /// Gap between the bar and the text, same contract as `TextDescriptor.leadingBarGap`.
     public let leadingBarGap: CGFloat
-    /// Fill for a horizontal rule drawn across the full raster width (e.g. a markdown thematic
-    /// break). `nil` (the default) draws no rule. Mirrors `TextDescriptor.ruleColor`.
+    /// Fill for a horizontal rule drawn across the full raster width (e.g. a divider
+    /// row). `nil` (the default) draws no rule. Mirrors `TextDescriptor.ruleColor`.
     public let ruleColor: VColorDescriptor?
     /// Horizontal alignment of this text's row within its container. `.leading` (the default)
     /// matches existing rows. A user-message bubble sets `.trailing`.
@@ -262,9 +255,6 @@ public struct TextNode: RenderNode {
     /// Fraction (0...1) of the container's proposed width this row may occupy. `1.0` (the
     /// default) matches existing rows. A user-message bubble narrows this to ~0.8.
     public let maxWidthFraction: Double
-    /// Marks this node as one of `CodeBlockNode`'s expanded header/body leaves. Internal — only
-    /// `CodeBlockNode.expandedChildren` sets this; the public init always defaults it to `nil`.
-    let codeBlockRole: CodeBlockRole?
     /// Pre-rounded background chrome for this text row's backing layer (e.g. a chat bubble).
     /// `nil` (the default) draws no background. Internal — set via `.roundedBackground(cornerRadius:color:)`.
     let backgroundChrome: TextBackgroundChrome?
@@ -294,7 +284,7 @@ public struct TextNode: RenderNode {
             kerning: kerning, lineSpacing: lineSpacing, runs: runs,
             leadingBarColor: leadingBarColor, leadingBarWidth: leadingBarWidth, leadingBarGap: leadingBarGap,
             ruleColor: ruleColor, alignment: alignment, maxWidthFraction: maxWidthFraction,
-            blockID: blockID, codeBlockRole: nil
+            blockID: blockID, backgroundChrome: nil
         )
     }
 
@@ -316,8 +306,7 @@ public struct TextNode: RenderNode {
         alignment: VHorizontalAlignment = .leading,
         maxWidthFraction: Double = 1.0,
         blockID: BlockID? = nil,
-        codeBlockRole: CodeBlockRole?,
-        backgroundChrome: TextBackgroundChrome? = nil
+        backgroundChrome: TextBackgroundChrome?
     ) {
         self.content = content
         self.blockID = blockID
@@ -336,7 +325,6 @@ public struct TextNode: RenderNode {
         self.ruleColor = ruleColor
         self.alignment = alignment
         self.maxWidthFraction = maxWidthFraction
-        self.codeBlockRole = codeBlockRole
         self.backgroundChrome = backgroundChrome
     }
 
@@ -442,7 +430,7 @@ public struct TextNode: RenderNode {
     /// Gives this text row a pre-rounded backing layer (e.g. a chat bubble), baked at
     /// rasterization time via `CGContext` clip — never `CALayer.cornerRadius`/`masksToBounds`.
     /// Unlike the other modifiers above, this one preserves every field (including `alignment`/
-    /// `maxWidthFraction`/`codeBlockRole`) since it's meant to be chained after those are set.
+    /// `maxWidthFraction`) since it's meant to be chained after those are set.
     public func roundedBackground(cornerRadius: CGFloat, color: VColorDescriptor, padding: VEdgeInsets = .zero) -> TextNode {
         TextNode(
             content, font: font, color: self.color, lineLimit: lineLimit, lineBreakMode: lineBreakMode,
@@ -450,7 +438,7 @@ public struct TextNode: RenderNode {
             kerning: kerning, lineSpacing: lineSpacing, runs: runs,
             leadingBarColor: leadingBarColor, leadingBarWidth: leadingBarWidth, leadingBarGap: leadingBarGap,
             ruleColor: ruleColor, alignment: alignment, maxWidthFraction: maxWidthFraction,
-            blockID: blockID, codeBlockRole: codeBlockRole,
+            blockID: blockID,
             backgroundChrome: TextBackgroundChrome(cornerRadius: cornerRadius, color: color, padding: padding)
         )
     }

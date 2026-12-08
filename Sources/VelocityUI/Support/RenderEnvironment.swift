@@ -3,8 +3,6 @@
 #if canImport(UIKit)
 import CoreGraphics
 import Foundation
-import SwaTex
-import SwaTexRender
 
 /// Composition root for all long-lived VelocityUI collaborators.
 ///
@@ -51,34 +49,9 @@ public final class RenderEnvironment: Sendable {
     /// production.
     public let pipelineTaskSpawnObserver: (@Sendable () -> Void)?
 
-    /// Fires once per code-block body that `RenderPipeline` tokenizes (tree-sitter) and
-    /// rasterizes from scratch — both on a genuine cache miss (first paint, cold path) and on a
-    /// `LayoutCache`-hit boundary that couldn't reuse an already-committed `bitmapCache`
-    /// raster (evicted, or drawn under a stale raster identity). Does NOT fire when a cache-hit
-    /// boundary successfully reuses a committed raster. Production-safe
-    /// counterpart to an XCTest-only counter, mirroring `pipelineTaskSpawnObserver` — lets
-    /// BenchmarkHost attribute the event without a test-only compilation guard. `nil` in
-    /// production.
-    public let codeBodyRetokenizeObserver: (@Sendable () -> Void)?
-
     /// Optional feed-local observer for cache and layer diagnostics. Events carry raster identity
     /// and accounting only; node text is never inspected or emitted.
     public let rasterDiagnosticsObserver: RasterDiagnosticsObserver?
-
-    /// Compiled-grammar LRU + active theme for syntax-highlighted code blocks.
-    /// No shared-identity contract with another collaborator, so it defaults freely in both inits.
-    public let highlightRegistry: HighlightRegistry
-
-    /// Parsed + laid-out LaTeX formula cache (VelocityUI-gojy.6), consumed by gojy.3's math
-    /// rasterizer via `SwaTexEngine.displayList(for:cache:)`. No shared-identity contract with
-    /// another collaborator, so it defaults freely in both inits — mirrors `highlightRegistry`.
-    public let formulaCache: FormulaCache
-
-    /// Bundled KaTeX font/glyph cache backing `DisplayListRenderer.draw`'s CoreText glyph runs.
-    /// Long-lived on purpose -- constructing a fresh one per rasterize call would lose its
-    /// font/glyph caches across every formula and every scroll. No shared-identity DI contract
-    /// with another collaborator, so it defaults freely in both inits — mirrors `formulaCache`.
-    public let mathFontProvider: KaTeXFontProvider
 
     /// Receives media mount / unmount / visibility changes from every scroll container of this
     /// feed. Defaults to `videoController`; inject a composite or a fake to observe or fan out.
@@ -115,11 +88,7 @@ public final class RenderEnvironment: Sendable {
         placeholderRenderer: any PlaceholderRenderer = DefaultPlaceholderRenderer(),
         contentDeliveryObserver: (@Sendable (RenderCell.ContentTransitionKind) -> Void)? = nil,
         pipelineTaskSpawnObserver: (@Sendable () -> Void)? = nil,
-        codeBodyRetokenizeObserver: (@Sendable () -> Void)? = nil,
         rasterDiagnosticsObserver: RasterDiagnosticsObserver? = nil,
-        highlightRegistry: HighlightRegistry = .init(),
-        formulaCache: FormulaCache = .init(),
-        mathFontProvider: KaTeXFontProvider = .init(),
         shelfPoolCapacity: Int = 6,
         shelfSurfacePoolCapacity: Int = 4,
         mediaVisibilitySink: (any MediaVisibilitySink)? = nil,
@@ -153,12 +122,8 @@ public final class RenderEnvironment: Sendable {
         self.placeholderRenderer = placeholderRenderer
         self.contentDeliveryObserver = contentDeliveryObserver
         self.pipelineTaskSpawnObserver = pipelineTaskSpawnObserver
-        self.codeBodyRetokenizeObserver = codeBodyRetokenizeObserver
         self.rasterDiagnosticsObserver = rasterDiagnosticsObserver
         bitmapCache.setRasterDiagnosticsObserver(rasterDiagnosticsObserver)
-        self.highlightRegistry = highlightRegistry
-        self.formulaCache = formulaCache
-        self.mathFontProvider = mathFontProvider
         let sink = mediaVisibilitySink ?? MediaSinkFanOut([videoController, gifPlayback])
         self.mediaVisibilitySink = sink
         self.lifecycleObserver = MediaLifecycleObserver(
@@ -168,9 +133,7 @@ public final class RenderEnvironment: Sendable {
         self.shelfPool = ShelfWorkingRangePool(capacity: shelfPoolCapacity) {
             RenderPipeline(
                 textPool: textPool, layoutCache: layoutCache, imageActor: imageActor,
-                bitmapCache: bitmapCache, highlightRegistry: highlightRegistry,
-                formulaCache: formulaCache, mathFontProvider: mathFontProvider,
-                codeBodyRetokenizeObserver: codeBodyRetokenizeObserver,
+                bitmapCache: bitmapCache,
                 rasterDiagnosticsObserver: rasterDiagnosticsObserver,
                 videoPosterPrefetcher: videoPreparation.posterPrefetcher
             )
@@ -201,11 +164,7 @@ public final class RenderEnvironment: Sendable {
         placeholderRenderer: any PlaceholderRenderer = DefaultPlaceholderRenderer(),
         contentDeliveryObserver: (@Sendable (RenderCell.ContentTransitionKind) -> Void)? = nil,
         pipelineTaskSpawnObserver: (@Sendable () -> Void)? = nil,
-        codeBodyRetokenizeObserver: (@Sendable () -> Void)? = nil,
         rasterDiagnosticsObserver: RasterDiagnosticsObserver? = nil,
-        highlightRegistry: HighlightRegistry = .init(),
-        formulaCache: FormulaCache = .init(),
-        mathFontProvider: KaTeXFontProvider = .init(),
         shelfPoolCapacity: Int = 6,
         shelfSurfacePoolCapacity: Int = 4,
         mediaVisibilitySink: (any MediaVisibilitySink)? = nil,
@@ -232,11 +191,7 @@ public final class RenderEnvironment: Sendable {
             placeholderRenderer: placeholderRenderer,
             contentDeliveryObserver: contentDeliveryObserver,
             pipelineTaskSpawnObserver: pipelineTaskSpawnObserver,
-            codeBodyRetokenizeObserver: codeBodyRetokenizeObserver,
             rasterDiagnosticsObserver: rasterDiagnosticsObserver,
-            highlightRegistry: highlightRegistry,
-            formulaCache: formulaCache,
-            mathFontProvider: mathFontProvider,
             shelfPoolCapacity: shelfPoolCapacity,
             shelfSurfacePoolCapacity: shelfSurfacePoolCapacity,
             mediaVisibilitySink: mediaVisibilitySink,

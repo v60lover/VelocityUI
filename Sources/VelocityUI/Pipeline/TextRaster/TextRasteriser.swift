@@ -2,8 +2,6 @@
 
 #if canImport(UIKit)
 import UIKit
-import SwaTex
-import SwaTexRender
 
 // MARK: - VContentSizeCategory <-> UIContentSizeCategory
 
@@ -149,38 +147,8 @@ extension TextDescriptor {
 
     /// Single-style when `runs` is empty (legacy path), otherwise each run's own attributes
     /// laid end-to-end. Shared by `measure` and `rasterizeText`, so they can't diverge.
-    ///
-    /// Bypass convenience: no formula cache/font provider, so an inline math run (if any)
-    /// still typesets (uncached -- mirrors `SwaTexEngine.displayList(for:cache:)`'s own
-    /// nil-bypass convention) and, if ever actually drawn, falls back to a fresh
-    /// `KaTeXFontProvider()` (mirrors `DisplayListRenderer.draw`'s own default parameter).
-    /// Existing callers that don't care about math caching keep using this; production
-    /// measure/raster call the cache-aware overload below.
     var attributedString: NSAttributedString {
-        attributedString(formulaCache: nil, fontProvider: nil, scale: 1)
-    }
-
-    /// Same as `attributedString`, but threads a `FormulaCache`/`KaTeXFontProvider` through to
-    /// any `TextRun.mathSource` span so inline formulas typeset through the shared cache and
-    /// draw through the shared font/glyph cache instead of a fresh instance per call. `scale`
-    /// only matters if an attachment is ever actually drawn (`InlineMathAttachment.image(forBounds:...)`),
-    /// never during pure measurement.
-    func attributedString(
-        formulaCache: FormulaCache?, fontProvider: KaTeXFontProvider?, scale: CGFloat
-    ) -> NSAttributedString {
-        var noMap: TextSelectionOffsetMap?
-        return attributedString(formulaCache: formulaCache, fontProvider: fontProvider, scale: scale, offsetMap: &noMap)
-    }
-
-    /// Same builder, and when `offsetMap` is non-nil it also records TextKit-to-`content` offsets
-    /// (selection copy). Raster and measure pass nil, so their path allocates nothing extra.
-    func attributedString(
-        formulaCache: FormulaCache?, fontProvider: KaTeXFontProvider?, scale: CGFloat,
-        offsetMap: inout TextSelectionOffsetMap?
-    ) -> NSAttributedString {
         guard !runs.isEmpty else {
-            offsetMap?.append(kitLength: (content as NSString).length, contentStart: 0,
-                              contentLength: (content as NSString).length, isMath: false)
             return NSAttributedString(string: content, attributes: makeAttributes())
         }
 
@@ -190,44 +158,14 @@ extension TextDescriptor {
         for run in runs {
             let length = min(run.length, ns.length - cursor)
             guard length > 0 else { continue }
-            if let mathSource = run.mathSource,
-               case .formula(let list, let options, let metrics) = layoutInlineMath(
-                   rawTeX: mathSource, font: run.font, color: run.color, cache: formulaCache
-               ) {
-                let attachment = InlineMathAttachment(
-                    list: list, options: options, metrics: metrics,
-                    fontProvider: fontProvider ?? KaTeXFontProvider(), scale: scale
-                )
-                let attachmentString = NSMutableAttributedString(attachment: attachment)
-                // Attachments don't need `.font` for their own drawing (the image IS the glyph),
-                // but TextKit still consults the run's font when a formula is the ONLY content on
-                // its line (no neighboring text run to anchor line metrics to) -- without it,
-                // TextKit falls back to an unspecified default font's line height instead of the
-                // attachment's own `attachmentBounds`. `run.makeAttributes(base:)` also carries
-                // `.link` when the run has one (a formula inside a markdown link stays tappable) --
-                // the parts that would visibly double-paint under an opaque image, which is none
-                // of them (foreground color/underline/background are simply unused for glyph
-                // U+FFFC), keeps this consistent with every other run's attribute path.
-                attachmentString.addAttributes(
-                    run.makeAttributes(base: self),
-                    range: NSRange(location: 0, length: attachmentString.length)
-                )
-                result.append(attachmentString)
-                offsetMap?.append(kitLength: attachmentString.length, contentStart: cursor,
-                                  contentLength: length, isMath: true)
-            } else {
-                let span = ns.substring(with: NSRange(location: cursor, length: length))
-                result.append(NSAttributedString(string: span, attributes: run.makeAttributes(base: self)))
-                offsetMap?.append(kitLength: length, contentStart: cursor, contentLength: length, isMath: false)
-            }
+            let span = ns.substring(with: NSRange(location: cursor, length: length))
+            result.append(NSAttributedString(string: span, attributes: run.makeAttributes(base: self)))
             cursor += length
         }
         // Under-covering runs: append the remainder in base style instead of dropping it.
         if cursor < ns.length {
             let remainder = ns.substring(from: cursor)
             result.append(NSAttributedString(string: remainder, attributes: makeAttributes()))
-            offsetMap?.append(kitLength: ns.length - cursor, contentStart: cursor,
-                              contentLength: ns.length - cursor, isMath: false)
         }
         return result
     }
@@ -284,16 +222,12 @@ public nonisolated func rasterizeText(
     layoutWidth: CGFloat,
     outputSize: CGSize,
     scale: CGFloat = 1,
-    inkGuard: CGFloat = 2,
-    formulaCache: FormulaCache? = nil,
-    fontProvider: KaTeXFontProvider? = nil
+    inkGuard: CGFloat = 2
 ) -> CGImage? {
     TextRasterizeDebugCounter.increment()
     guard outputSize.width > 0, outputSize.height > 0, layoutWidth > 0 else { return nil }
 
-    let layout = makeTextKitLayout(
-        descriptor, layoutWidth: layoutWidth, scale: scale, formulaCache: formulaCache, fontProvider: fontProvider
-    )
+    let layout = makeTextKitLayout(descriptor, layoutWidth: layoutWidth)
     let lm = layout.manager
 
     let format = UIGraphicsImageRendererFormat()
@@ -326,7 +260,7 @@ public nonisolated func rasterizeText(
             fragment.draw(at: fragment.layoutFragmentFrame.origin, in: ctx.cgContext)
             return true
         }
-        // A markdown thematic break: content is a single invisible space so the box's height
+        // A rule (e.g. a divider row): content is a single invisible space so the box's height
         // comes from the font's own line height (giving the rule its vertical margin for free);
         // the rule itself is a flat fill spanning the full canvas, centered in that height.
         if let ruleColor = descriptor.ruleColor {
@@ -337,28 +271,22 @@ public nonisolated func rasterizeText(
             // two pixel rows, antialiasing the fill to ~50% opacity on both instead of one fully
             // opaque row.
             let device = scale > 0 ? scale : 1
-            let y = (((renderSize.height - thematicBreakRuleThickness) / 2) * device).rounded() / device
-            ctx.cgContext.fill(CGRect(x: 0, y: y, width: renderSize.width, height: thematicBreakRuleThickness))
+            let y = (((renderSize.height - ruleThickness) / 2) * device).rounded() / device
+            ctx.cgContext.fill(CGRect(x: 0, y: y, width: renderSize.width, height: ruleThickness))
         }
     }
     return uiImage.cgImage
 }
 
-/// Thickness of a markdown thematic break's drawn rule, in points.
-private let thematicBreakRuleThickness: CGFloat = 1
+/// Thickness of a drawn rule, in points.
+private let ruleThickness: CGFloat = 1
 
-/// Compatibility wrapper for callers that measured and rasterize at the same width (code
-/// bodies at `.greatestFiniteMagnitude`).
+/// Compatibility wrapper for callers that measured and rasterize at the same width.
 public nonisolated func rasterizeText(
     _ descriptor: TextDescriptor,
     size: CGSize,
-    scale: CGFloat = 1,
-    formulaCache: FormulaCache? = nil,
-    fontProvider: KaTeXFontProvider? = nil
+    scale: CGFloat = 1
 ) -> CGImage? {
-    rasterizeText(
-        descriptor, layoutWidth: size.width, outputSize: size, scale: scale, inkGuard: 0,
-        formulaCache: formulaCache, fontProvider: fontProvider
-    )
+    rasterizeText(descriptor, layoutWidth: size.width, outputSize: size, scale: scale, inkGuard: 0)
 }
 #endif

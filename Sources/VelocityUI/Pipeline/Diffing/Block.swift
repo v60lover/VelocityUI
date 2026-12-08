@@ -87,8 +87,8 @@ public struct BlockKey: Hashable, Sendable {
 /// Canonical `BlockKey` construction, shared by every raster write/read/promote/demote/evict path
 /// (`RenderPipeline+Rasterization.swift`, `MediaDispatcher`, `FeedScrollView+Items/Scroll/Frames/Media`).
 /// `logicalOrdinal` must come from `NodeTable.leafOrdinals()` — never from a raw index into an
-/// expanded `[Fragment]` array. That array also carries synthetic chrome fragments (code/text
-/// backgrounds, code headers) `extractFragments` materializes around a leaf; counting them shifts
+/// expanded `[Fragment]` array. That array also carries synthetic chrome fragments (text
+/// backgrounds) `extractFragments` materializes around a leaf; counting them shifts
 /// the fallback index and makes the write and read sides disagree on identity for the same block.
 func canonicalBlockKey(boxedItemID: AnyHashable, fragment: Fragment, logicalOrdinal: Int) -> BlockKey {
     BlockKey(boxedItemID: boxedItemID, index: logicalOrdinal, blockID: fragment.blockID)
@@ -182,20 +182,14 @@ nonisolated func resolveLeafGeometry(
 public enum BlockPresentationPolicy: Sendable {
     case text(TextDescriptor)
     case image(ImageDescriptor)
-    case codeBlockBackground(CodeBlockBackgroundDescriptor)
-    case table(TableRasterDescriptor)
-    case mathBlock(MathBlockRasterDescriptor)
-    case codeCopyIcon
+    case roundedBackground(RoundedBackgroundDescriptor)
     case geometry
 
     public var fragmentContent: FragmentContent {
         switch self {
         case .text(let descriptor): .text(descriptor)
         case .image(let descriptor): .image(descriptor)
-        case .codeBlockBackground(let descriptor): .codeBlockBackground(descriptor)
-        case .table(let descriptor): .table(descriptor)
-        case .mathBlock(let descriptor): .mathBlock(descriptor)
-        case .codeCopyIcon: .codeCopyIcon
+        case .roundedBackground(let descriptor): .roundedBackground(descriptor)
         case .geometry: .geometry
         }
     }
@@ -287,11 +281,7 @@ public struct Block: Sendable {
             self.contentHash = Block.combineHash(descriptor.layoutHash, descriptor.appearanceHash)
         case .image(let descriptor):
             self.contentHash = Block.combineHash(descriptor.layoutHash, descriptor.appearanceHash)
-        case .table(let descriptor):
-            self.contentHash = Block.combineHash(descriptor.layoutHash, descriptor.appearanceHash)
-        case .mathBlock(let descriptor):
-            self.contentHash = Block.combineHash(descriptor.layoutHash, descriptor.appearanceHash)
-        case .codeBlockBackground, .codeCopyIcon, .geometry, .video, .gif:
+        case .roundedBackground, .geometry, .video, .gif:
             self.contentHash = 0
         }
         self.contract = BlockRenderContract(
@@ -326,10 +316,7 @@ public struct Block: Sendable {
         switch content {
         case .text(let descriptor): .text(descriptor)
         case .image(let descriptor): .image(descriptor)
-        case .codeBlockBackground(let descriptor): .codeBlockBackground(descriptor)
-        case .table(let descriptor): .table(descriptor)
-        case .mathBlock(let descriptor): .mathBlock(descriptor)
-        case .codeCopyIcon: .codeCopyIcon
+        case .roundedBackground(let descriptor): .roundedBackground(descriptor)
         case .geometry, .video, .gif: .geometry
         }
     }

@@ -6,7 +6,7 @@ import XCTest
 
 final class TextRoundedBackgroundFragmentTests: XCTestCase {
 
-    // MARK: - Test 1: TextNode with .roundedBackground produces exactly one .codeBlockBackground fragment before .text, with matching cornerRadius and color
+    // MARK: - Test 1: TextNode with .roundedBackground produces exactly one .roundedBackground fragment before .text, with matching cornerRadius and color
 
     @MainActor
     func testTextNodeRoundedBackground_SynthesizesBackgroundFragmentWithCorrectChrome() async throws {
@@ -21,8 +21,8 @@ final class TextRoundedBackgroundFragmentTests: XCTestCase {
 
         XCTAssertEqual(fragments.count, 2, "TextNode with .roundedBackground must produce exactly one background fragment plus one text fragment")
 
-        guard case .codeBlockBackground(let bgDescriptor) = fragments[0].content else {
-            return XCTFail("fragments[0] must be .codeBlockBackground, got \(fragments[0].content)")
+        guard case .roundedBackground(let bgDescriptor) = fragments[0].content else {
+            return XCTFail("fragments[0] must be .roundedBackground, got \(fragments[0].content)")
         }
         guard case .text = fragments[1].content else {
             return XCTFail("fragments[1] must be .text")
@@ -77,14 +77,14 @@ final class TextRoundedBackgroundFragmentTests: XCTestCase {
             return XCTFail("the single fragment must be .text")
         }
 
-        // Verify there is no .codeBlockBackground anywhere in the array.
+        // Verify there is no .roundedBackground anywhere in the array.
         let hasBackground = fragments.contains { frag in
-            if case .codeBlockBackground = frag.content {
+            if case .roundedBackground = frag.content {
                 return true
             }
             return false
         }
-        XCTAssertFalse(hasBackground, "plain TextNode must never produce a .codeBlockBackground fragment")
+        XCTAssertFalse(hasBackground, "plain TextNode must never produce a .roundedBackground fragment")
     }
 
     // MARK: - Test 4: Multi-line user bubble rasterizes at its own wrap width, not the full column
@@ -109,9 +109,8 @@ final class TextRoundedBackgroundFragmentTests: XCTestCase {
         // The pipeline passes the full column width as `layoutWidth` for every fragment
         // (RenderPipeline.rasterizeTextArtifacts). The fix re-derives the bubble's own wrap width
         // inside rasterizeTextFragment.
-        let (image, size, _) = rasterizeTextFragment(
-            descriptor, frameSize: textFragment.frame.size, layoutWidth: column, scale: 1,
-            highlightRegistry: HighlightRegistry(), theme: .defaultLight, existingBodyRaster: nil
+        let (image, size) = rasterizeTextFragment(
+            descriptor, frameSize: textFragment.frame.size, layoutWidth: column, scale: 1
         )
         let bitmap = try XCTUnwrap(image, "rasterizeTextFragment returned nil for a multi-line bubble")
 
@@ -119,7 +118,7 @@ final class TextRoundedBackgroundFragmentTests: XCTestCase {
             "Raster size must report the actual pixel canvas at scale 1")
         let artifact = TextBitmapArtifact(
             fragmentID: textFragment.id, key: BlockKey(itemID: "multiline-bubble", index: 0),
-            image: bitmap, size: size, codeBodyIdentity: nil
+            image: bitmap, size: size
         )
         let canvas = textRasterFrames(fragments, artifacts: [artifact])[1]
         XCTAssertEqual(canvas.frame.size, size)

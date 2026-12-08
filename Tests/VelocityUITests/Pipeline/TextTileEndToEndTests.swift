@@ -53,7 +53,7 @@ final class TextTileEndToEndTests: XCTestCase {
 
     func testColdTiles_matchWholeRenderAndStayOneTileTall() throws {
         let d = descriptor(tallText)
-        let height = TextMeasurementContext().measure(d, width: width, formulaCache: nil).height
+        let height = TextMeasurementContext().measure(d, width: width).height
         let grid = try XCTUnwrap(TextTileGrid(blockHeight: height, scale: scale))
         XCTAssertGreaterThan(grid.count, 4)
         let size = CGSize(width: width, height: height)

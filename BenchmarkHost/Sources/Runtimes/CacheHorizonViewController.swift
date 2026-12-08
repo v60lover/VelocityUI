@@ -99,7 +99,7 @@ private struct HorizonCell: RenderView {
     }
 
     private var nodes: [any RenderNode] {
-        var result = MarkdownDocument(markdown: CacheHorizonDataset.markdown(for: item)).renderNodes
+        var result: [any RenderNode] = CacheHorizonDataset.paragraphs(for: item).map { TextNode($0) }
         if item.kind == .image {
             result.append(
                 AsyncImageNode(url: CacheHorizonDataset.imageURL(for: item), aspectRatio: 16.0 / 9.0, contentMode: .fill)

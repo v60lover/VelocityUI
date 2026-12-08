@@ -308,10 +308,6 @@ public final class FeedScrollView<Item: Identifiable & Sendable>: UIScrollView, 
             layoutCache: environment.layoutCache,
             imageActor: environment.imageActor,
             bitmapCache: environment.bitmapCache,
-            highlightRegistry: environment.highlightRegistry,
-            formulaCache: environment.formulaCache,
-            mathFontProvider: environment.mathFontProvider,
-            codeBodyRetokenizeObserver: environment.codeBodyRetokenizeObserver,
             rasterDiagnosticsObserver: environment.rasterDiagnosticsObserver,
             videoPosterPrefetcher: environment.videoPreparation.posterPrefetcher
         )
@@ -342,14 +338,6 @@ public final class FeedScrollView<Item: Identifiable & Sendable>: UIScrollView, 
         interactionOverlay.addGestureRecognizer(tap)
         shelves.onTap = { [weak self] point in self?.handleTap(at: point) }
 
-        let codePan = HorizontalCodePanRecognizer(target: self, action: #selector(handleCodePan(_:)))
-        codePan.hitTest = { [weak self] point in self?.resolveCodeBodyTarget(at: point) != nil }
-        codePan.delegate = codePanDirectionDelegate
-        addGestureRecognizer(codePan)
-        // The feed's own vertical pan always waits for ours to fail or succeed first -- the
-        // standard nested-scroll-direction technique.
-        panGestureRecognizer.require(toFail: codePan)
-        codePanDirectionDelegate.isBlocked = { [weak self] in self?.textSelection.isActive == true }
         installTextSelection()
 
         contentSizeCategory = VContentSizeCategory(traitCollection.preferredContentSizeCategory)
@@ -383,10 +371,6 @@ public final class FeedScrollView<Item: Identifiable & Sendable>: UIScrollView, 
             if let contentSizeCategoryObserver {
                 notificationCenter.removeObserver(contentSizeCategoryObserver)
             }
-            // Otherwise a running momentum/spring animation keeps its CADisplayLink scheduled on
-            // the run loop past this view's lifetime — the proxy is the only thing it retains
-            // (see CodeBodyScrollDisplayLinkProxy), but the run loop itself keeps ticking.
-            codeBodyScrollAnimator.cancelInFlightWork()
             _tailFollowDisplayLink?.cancel()
         }
     }
@@ -511,62 +495,12 @@ public final class FeedScrollView<Item: Identifiable & Sendable>: UIScrollView, 
         onTap?(items[index], windowFrame)
     }
 
-    // MARK: - Code body horizontal scroll
-
-    /// Strong owner of `codePan.delegate` (`UIGestureRecognizer.delegate` is `weak`).
-    private let codePanDirectionDelegate = HorizontalCodePanDirectionDelegate()
-
-    /// Drives momentum/edge-spring for the code body a `HorizontalCodePanRecognizer` drag is
-    /// currently scrolling. Per-feed state, same lifetime category as `cellPool`/`mediaDispatcher`.
-    let codeBodyScrollAnimator = CodeBodyScrollAnimator()
-
-    /// Finds the resident code body (if any) under `contentPoint` (content-space, matching
-    /// `handleTap`'s convention). Cell-local conversion mirrors `Fragment.frame`'s coordinate
-    /// space, which is what `RenderCell.codeBodyIdentity(at:)` expects.
-    private func resolveCodeBodyTarget(at contentPoint: CGPoint) -> (cell: RenderCell, identity: RenderCell.LayerIdentity)? {
-        for (index, cell) in visibleCells {
-            guard index < resolvedFrames.count else { continue }
-            let frame = resolvedFrames[index]
-            guard frame.contains(contentPoint) else { continue }
-            let local = CGPoint(x: contentPoint.x - frame.minX, y: contentPoint.y - frame.minY)
-            guard let identity = cell.codeBodyIdentity(at: local) else { return nil }
-            return (cell, identity)
-        }
-        return nil
-    }
-
-    @objc private func handleCodePan(_ gesture: HorizontalCodePanRecognizer) {
-        switch gesture.state {
-        case .began:
-            if let target = resolveCodeBodyTarget(at: gesture.location(in: self)),
-               let itemID = target.cell.currentItemID {
-                codeBodyScrollAnimator.beginDrag(cell: target.cell, identity: target.identity, itemID: itemID)
-            }
-            applyCodePanTranslation(gesture)
-        case .changed:
-            applyCodePanTranslation(gesture)
-        case .ended:
-            codeBodyScrollAnimator.endDrag(gestureVelocity: gesture.velocity(in: self).x)
-        case .cancelled:
-            codeBodyScrollAnimator.cancelDrag()
-        default:
-            break
-        }
-    }
-
-    private func applyCodePanTranslation(_ gesture: HorizontalCodePanRecognizer) {
-        let dx = gesture.translation(in: self).x
-        gesture.setTranslation(.zero, in: self)
-        codeBodyScrollAnimator.dragBy(dx: dx)
-    }
-
     // MARK: - Teardown
 
     /// Cancels all in-flight decode tasks on visible cells and the pipeline's
     /// prefetch task. Safe to call before the view is removed from its parent.
     public func cancelInFlightWork() {
         for cell in visibleCells.values { cell.cancelPendingMedia() }
-        codeBodyScrollAnimator.cancelInFlightWork()
         let pipeline = self.pipeline
         Task { await pipeline.markInvalidated() }
         repairScheduler.cancel()

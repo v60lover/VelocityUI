@@ -9,6 +9,11 @@ While the library is pre-1.0, minor (`0.x`) releases may include breaking API ch
 ## [Unreleased]
 
 ### Removed
+- Markdown, code blocks, tables and math. `MarkdownDocument`, the Markdown parser, tree-sitter
+  highlighting, horizontal code/table scrolling and the vendored SwaTex math engine are gone, along
+  with the tree-sitter, swift-markdown and SwaTex dependencies. The last version with them is on
+  the `markdown-archive` branch. Plain and styled `TextNode` text (runs, bubbles, leading bars,
+  rules, tiled tall paragraphs, selection) stays.
 - Token streaming. The product is now a stable Texture alternative (feeds, grids, shelves, media,
   static rich text). `StreamingMarkdownController` is replaced by `MarkdownDocument(markdown:theme:)`,
   `FrozenBitmapStore` is now `BitmapCache` (`RenderEnvironment.bitmapCache`), and the hot-block

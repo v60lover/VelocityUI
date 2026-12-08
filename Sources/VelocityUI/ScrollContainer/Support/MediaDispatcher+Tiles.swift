@@ -4,20 +4,14 @@
 import UIKit
 import CoreGraphics
 
-/// Read side of tiled paragraph and code-body rasters: which tiles a viewport needs, and the stacked-chunk
+/// Read side of tiled paragraph rasters: which tiles a viewport needs, and the stacked-chunk
 /// content built from whatever tiles are stored (a missing tile is a blank chunk, never a
 /// stretched neighbour).
 extension MediaDispatcher {
-    /// The tile grid of a paragraph or code body tall enough to be kept as tiles, else `nil`.
+    /// The tile grid of a paragraph tall enough to be kept as tiles, else `nil`.
     static func tileGrid(for fragment: Fragment, scale: CGFloat) -> TextTileGrid? {
         guard case .text(let descriptor) = fragment.content, descriptor.ruleColor == nil else { return nil }
-        if case .header = descriptor.codeBlockRole { return nil }
         return TextTileGrid(blockHeight: fragment.frame.height, scale: scale)
-    }
-
-    static func isCodeBody(_ fragment: Fragment) -> Bool {
-        guard case .text(let descriptor) = fragment.content, case .body = descriptor.codeBlockRole else { return false }
-        return true
     }
 
     /// Tiles of `fragment` that touch `window` (cell coordinates).
@@ -29,34 +23,26 @@ extension MediaDispatcher {
     }
 
     /// Tile `k` from the resident tier, else promoted from `BitmapCache`. `nil` when absent, its
-    /// pixel height does not match the grid, or (code bodies) it was drawn for another `identity`.
-    func tileBitmap(_ key: BlockKey, _ k: Int, grid: TextTileGrid, identity: CodeBodyRasterIdentity? = nil) -> CGImage? {
+    /// pixel height does not match the grid.
+    func tileBitmap(_ key: BlockKey, _ k: Int, grid: TextTileGrid) -> CGImage? {
         let expectedRows = Int((grid.bandHeight(ofTile: k) * grid.scale).rounded())
         let tileKey = key.tile(k)
         if let resident = visibleBlockStore.artifact(for: tileKey),
-           abs(resident.image.height - expectedRows) <= 1, identity == nil || resident.codeBodyIdentity == identity {
+           abs(resident.image.height - expectedRows) <= 1 {
             return resident.image
         }
-        guard let artifact = bitmapCache.artifact(for: tileKey), abs(artifact.image.height - expectedRows) <= 1,
-              identity == nil || artifact.codeBodyIdentity == identity
+        guard let artifact = bitmapCache.artifact(for: tileKey), abs(artifact.image.height - expectedRows) <= 1
         else { return nil }
         visibleBlockStore.promote(artifact, for: tileKey, from: bitmapCache)
         return artifact.image
     }
 
-    /// Point width of any stored tile of `key` (all tiles of a block share one canvas width), so a
-    /// code body keeps its scroll width while its own window is still blank.
-    func knownTileWidth(of key: BlockKey, scale: CGFloat) -> CGFloat? {
-        let size = visibleBlockStore.anyTileSize(of: key) ?? bitmapCache.anyTileSize(of: key)
-        return size.map { $0.width }
-    }
-
     /// Demanded tiles of `fragment` that are in neither tier.
     func missingTiles(
-        for fragment: Fragment, key: BlockKey, grid: TextTileGrid, window: CGRect, identity: CodeBodyRasterIdentity? = nil
+        for fragment: Fragment, key: BlockKey, grid: TextTileGrid, window: CGRect
     ) -> [Int] {
         Self.demandedTiles(of: grid, fragment: fragment, window: window).filter {
-            tileBitmap(key, $0, grid: grid, identity: identity) == nil
+            tileBitmap(key, $0, grid: grid) == nil
         }
     }
 
@@ -64,9 +50,8 @@ extension MediaDispatcher {
     /// the block's full height. Without a `window`, only tiles already resident are shown.
     /// Resident tiles outside the window are demoted, so a long paragraph keeps a bounded set.
     func tiledContent(
-        key: BlockKey, grid: TextTileGrid, canvasWidth: CGFloat, window: (fragment: Fragment, rect: CGRect)?,
-        identity: CodeBodyRasterIdentity? = nil
-    ) -> CodeBodyLayerContent {
+        key: BlockKey, grid: TextTileGrid, canvasWidth: CGFloat, window: (fragment: Fragment, rect: CGRect)?
+    ) -> TiledLayerContent {
         let demand: Range<Int>
         if let window {
             demand = Self.demandedTiles(of: grid, fragment: window.fragment, window: window.rect)
@@ -75,23 +60,20 @@ extension MediaDispatcher {
             let resident = visibleBlockStore.residentTileIndices(of: key).filter { $0 < grid.count }
             demand = (resident.first ?? 0)..<((resident.last ?? -1) + 1)
         }
-        var chunks: [CodeBodyChunk] = []
+        var chunks: [TileChunk] = []
         if let first = demand.first, first > 0 {
-            chunks.append(CodeBodyChunk(image: nil, size: CGSize(width: canvasWidth, height: CGFloat(first) * grid.pointHeight)))
+            chunks.append(TileChunk(image: nil, size: CGSize(width: canvasWidth, height: CGFloat(first) * grid.pointHeight)))
         }
         for k in demand {
-            let image = tileBitmap(key, k, grid: grid, identity: identity)
+            let image = tileBitmap(key, k, grid: grid)
             let width = image.map { CGFloat($0.width) / grid.scale } ?? canvasWidth
-            chunks.append(CodeBodyChunk(image: image, size: CGSize(width: width, height: grid.bandHeight(ofTile: k))))
+            chunks.append(TileChunk(image: image, size: CGSize(width: width, height: grid.bandHeight(ofTile: k))))
         }
         if let last = demand.last, last + 1 < grid.count {
             let top = CGFloat(last + 1) * grid.pointHeight
-            chunks.append(CodeBodyChunk(image: nil, size: CGSize(width: canvasWidth, height: grid.blockHeight - top)))
+            chunks.append(TileChunk(image: nil, size: CGSize(width: canvasWidth, height: grid.blockHeight - top)))
         }
-        return CodeBodyLayerContent(
-            chunks: chunks, tailImage: nil, tailSize: .zero,
-            chunksSize: CGSize(width: canvasWidth, height: grid.blockHeight)
-        )
+        return TiledLayerContent(chunks: chunks, size: CGSize(width: canvasWidth, height: grid.blockHeight))
     }
 }
 #endif

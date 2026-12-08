@@ -14,8 +14,7 @@ public enum RenderNodeBuilder {
         [expression]
     }
 
-    /// Lets an already-built `[any RenderNode]` value — e.g. `IncrementalMarkdownParser.renderNodes`
-    /// — be spliced directly into a container's builder closure. The generic overload above only
+    /// Lets an already-built `[any RenderNode]` value be spliced directly into a container's builder closure. The generic overload above only
     /// matches a single `RenderNode`-conforming value; `Array` doesn't conform to `RenderNode`.
     public static func buildExpression(_ expression: [any RenderNode]) -> [any RenderNode] {
         expression

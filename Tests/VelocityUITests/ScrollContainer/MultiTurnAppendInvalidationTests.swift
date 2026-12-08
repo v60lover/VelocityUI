@@ -227,10 +227,10 @@ final class MultiTurnAppendInvalidationTests: XCTestCase {
         await drainFeedWork(feed)
     }
 
-    func testMarkdownDocumentContentChangeForSameItemIDShowsNewContent() async {
+    func testDocumentContentChangeForSameItemIDShowsNewContent() async {
         let feed = makeFeed()
         var markdown = "Original document content"
-        feed.cellBuilder = { _ in MarkdownDocument(markdown: markdown).node() }
+        feed.cellBuilder = { _ in paragraphStack(markdown) }
         feed.items = [Message(id: 1, text: "document", accent: false)]
         await waitForItems(feed)
 
@@ -248,7 +248,7 @@ final class MultiTurnAppendInvalidationTests: XCTestCase {
     func testSameIDContentChangeKeepsOldBitmapsUntilNewRasterLands() async {
         let feed = makeFeed()
         var markdown = "Original document content"
-        feed.cellBuilder = { _ in MarkdownDocument(markdown: markdown).node() }
+        feed.cellBuilder = { _ in paragraphStack(markdown) }
         feed.items = [Message(id: 1, text: "document", accent: false)]
         await waitForItems(feed)
         let rasterDeadline = ContinuousClock.now.advanced(by: .seconds(10))
@@ -295,11 +295,11 @@ final class MultiTurnAppendInvalidationTests: XCTestCase {
         await drainFeedWork(feed)
     }
 
-    func testMarkdownDocumentSpacingChangeRebuildsBlockGeometry() async throws {
+    func testDocumentSpacingChangeRebuildsBlockGeometry() async throws {
         let feed = makeFeed()
         let markdown = "First paragraph\n\nSecond paragraph\n\nThird paragraph"
         var spacing: CGFloat = 8
-        feed.cellBuilder = { _ in MarkdownDocument(markdown: markdown).node(spacing: spacing) }
+        feed.cellBuilder = { _ in paragraphStack(markdown, spacing: spacing) }
         feed.items = [Message(id: 1, text: "document", accent: false)]
         await waitForItems(feed)
         let originalFragments = feed._debugFragments(at: 0)

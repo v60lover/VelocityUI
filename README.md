@@ -10,14 +10,13 @@
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 [![Status](https://img.shields.io/badge/status-early%20beta-orange.svg)](#versioning)
 
-**High-performance scrolling feeds, grids, and rich text for iOS — built in Swift 6.**
+**High-performance scrolling feeds and grids for iOS — built in Swift 6.**
 
 > *Texture rebuilt from scratch with Swift 6, async/await, structured concurrency, and a
 > SwiftUI-syntax DSL — with none of SwiftUI's rendering pipeline in the hot path.*
 
 VelocityUI is a Swift Package for building buttery feeds and grids that mix images, GIFs, and
-video, plus **static rich text** (Markdown headings, code, tables, math) that scrolls without
-dropping frames. The scroll path never touches the main-actor async machinery, layout
+video, plus styled text that scrolls without dropping frames. The scroll path never touches the main-actor async machinery, layout
 runs off the main thread, and every cell is a pooled `CALayer` — no `UICollectionView`, no
 `UIView`-per-cell, no `CATextLayer`.
 
@@ -41,21 +40,6 @@ dependencies: [
 ```
 
 Or in Xcode: **File → Add Package Dependencies…** and paste the repo URL.
-
-### Markdown text
-
-Parse a Markdown string once with `MarkdownDocument` and hand its `renderNodes` to a cell.
-Each block (paragraph, code fence, table, math) becomes its own node, and its bitmap is cached.
-
-```swift
-struct MessageCell: RenderView {
-    let markdown: String
-
-    var renderBody: some RenderNode {
-        MarkdownDocument(markdown: markdown).node()
-    }
-}
-```
 
 ### A minimal feed
 
@@ -151,8 +135,8 @@ These are the decisions that keep frames on time:
   kept off Swift's cooperative pool so a burst of decodes can't starve layout.
 - **Allocation-free structural diff** with a three-tier classifier (identity / layout / media),
   so a scroll or a content edit only re-does the work that actually changed.
-- **Text raster cache.** Each Markdown block is rasterized once into bitmap tiles and kept in
-  `BitmapCache`, so scrolling back over long text never re-draws it.
+- **Text raster cache.** Each text block is rasterized once (tall paragraphs as bitmap tiles) and
+  kept in `BitmapCache`, so scrolling back over long text never re-draws it.
 
 Hard size/structure rules (400-line file cap, no test hooks in production types, one
 responsibility per extension file) are documented in `ARCHITECTURE-RULES.md` and machine-checked
@@ -160,27 +144,10 @@ by `scripts/check-architecture.sh` in CI.
 
 ---
 
-## Rich text
+## Planned
 
-Text, code, tables, and math all run on the same zero-async, CALayer-backed engine as the feed.
-
-- **Markdown parser** that turns a string into one node per block, validated against
-  `swift-markdown` (cmark-gfm) as a differential parse oracle in tests.
-- **Code blocks** with tree-sitter syntax highlighting (Swift, JavaScript, Python, JSON, Bash),
-  drawn as bitmap tiles for only the visible part of long code.
-- **Horizontal code-block scrolling** with `UIScrollView`-like momentum and edge spring — pure
-  CALayer, no nested scroll view.
-- **GitHub-flavored Markdown tables** — consecutive rows grouped into one table block, with a
-  column-width solver.
-- **LaTeX math** via a vendored, pure-Swift KaTeX-style engine ([SwaTex](#third-party)) that
-  draws straight to `CGImage` — no `UIView` in the path.
-
-### Planned
-
-- More tree-sitter grammars (SQL is deferred on a toolchain issue; C/Rust/Go/TypeScript next).
-- Inline Markdown links, images, and blockquotes styled to parity.
-- Math display-mode block layout and baseline alignment inside running text.
-- Accessibility pass for rich text and media cells.
+- Inline links and text selection polish.
+- Accessibility pass for text and media cells.
 - Public API stabilization and documentation before the `1.0` line.
 
 ---
@@ -194,7 +161,6 @@ Text, code, tables, and math all run on the same zero-async, CALayer-backed engi
 - **Pinterest / Netflix** feed engineering — media-pipeline patterns (working ranges, decode
   prioritization, placeholder-first paint).
 - **Nuke / FLAnimatedImage** — image decoding and GIF playback design.
-- **KaTeX** (via **RaTeX** and **SwaTex**) — math typesetting layout and metrics.
 
 ---
 
@@ -214,10 +180,10 @@ Current estimate: **`0.5.0`.**
 
 Why pre-1.0 and why beta:
 
-- The four-layer engine, grid layout, media pipeline, and rich-text Markdown/code/math/table
-  stack all work end-to-end and are covered by 130+ tests — this is well past an alpha or a
+- The four-layer engine, grid layout, shelves, and media pipeline (images, GIFs, video) all
+  work end-to-end and are covered by 130+ tests — this is well past an alpha or a
   proof of concept.
-- But the public DSL is still changing between branches, and several planned features (grammars, links, accessibility) are open. That's squarely
+- But the public DSL is still changing between branches, and several planned features (links, accessibility) are open. That's squarely
   `0.x`, and the honest label is **beta**, not release-candidate.
 
 The version moves toward `1.0` when the public API is frozen and documented.
@@ -242,16 +208,4 @@ A note on expectations: no standard permissive license can *force* a visible in-
 VelocityUI somewhere users can see it, that's genuinely appreciated — but it's a request in this
 README, not a legal requirement.
 
-This is compatible with everything VelocityUI depends on or vendors (all MIT or Apache-2.0).
-
-<a name="third-party"></a>
-### Third-party code
-
-VelocityUI vendors and depends on permissively licensed work — see `THIRD_PARTY_NOTICES.md` for
-the full list and local patches. Highlights:
-
-- **SwaTex** (MIT) — pure-Swift LaTeX engine; itself derives from **RaTeX** (MIT) and **KaTeX**
-  (MIT + SIL OFL 1.1 fonts).
-- **tree-sitter** grammars (MIT/Apache-2.0) — syntax highlighting.
-- **swift-markdown** (Apache-2.0) — used **only** as a test-time parse oracle, never shipped in
-  the library.
+VelocityUI has no third-party package dependencies.

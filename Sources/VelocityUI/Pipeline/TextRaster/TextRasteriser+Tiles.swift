@@ -2,8 +2,6 @@
 
 #if canImport(UIKit)
 import UIKit
-import SwaTex
-import SwaTexRender
 
 /// TextKit 2 stack for one descriptor. `manager` does not retain `storage`, so keep both alive.
 struct TextKitLayout {
@@ -13,8 +11,7 @@ struct TextKitLayout {
 
 /// Builds the layout `rasterizeText` and `rasterizeTextTiles` both draw from, so they wrap alike.
 nonisolated func makeTextKitLayout(
-    _ descriptor: TextDescriptor, layoutWidth: CGFloat, scale: CGFloat,
-    formulaCache: FormulaCache?, fontProvider: KaTeXFontProvider?
+    _ descriptor: TextDescriptor, layoutWidth: CGFloat
 ) -> TextKitLayout {
     let storage = NSTextContentStorage()
     let container = NSTextContainer(size: CGSize(width: layoutWidth, height: .greatestFiniteMagnitude))
@@ -26,9 +23,7 @@ nonisolated func makeTextKitLayout(
     lm.textContainer = container
     storage.addTextLayoutManager(lm)
     storage.performEditingTransaction {
-        storage.attributedString = descriptor.attributedString(
-            formulaCache: formulaCache, fontProvider: fontProvider, scale: scale
-        )
+        storage.attributedString = descriptor.attributedString
     }
     return TextKitLayout(storage: storage, manager: lm)
 }
@@ -55,7 +50,7 @@ struct TextTileRaster: @unchecked Sendable {
 
 /// Draws only tiles `tileIndices` of a tall text block, each pixel-equal to the same rows of a
 /// whole `rasterizeText` render. Lays the block out once and draws just the lines near each
-/// band, so cost follows the demanded tiles, not the block height. `nil` for a thematic break
+/// band, so cost follows the demanded tiles, not the block height. `nil` for a rule row
 /// (a rule is not line-based) or a degenerate size; the caller draws whole.
 nonisolated func rasterizeTextTiles(
     _ descriptor: TextDescriptor,
@@ -64,14 +59,10 @@ nonisolated func rasterizeTextTiles(
     scale: CGFloat,
     grid: TextTileGrid,
     tileIndices: [Int],
-    inkGuard: CGFloat = 2,
-    formulaCache: FormulaCache? = nil,
-    fontProvider: KaTeXFontProvider? = nil
+    inkGuard: CGFloat = 2
 ) -> TextTileRaster? {
     guard outputSize.width > 0, outputSize.height > 0, layoutWidth > 0, descriptor.ruleColor == nil else { return nil }
-    let layout = makeTextKitLayout(
-        descriptor, layoutWidth: layoutWidth, scale: scale, formulaCache: formulaCache, fontProvider: fontProvider
-    )
+    let layout = makeTextKitLayout(descriptor, layoutWidth: layoutWidth)
     let lm = layout.manager
     let canvasWidth = textCanvasWidth(lm, outputWidth: outputSize.width, inkGuard: inkGuard, scale: scale)
     let canvasPixelWidth = Int((canvasWidth * scale).rounded())

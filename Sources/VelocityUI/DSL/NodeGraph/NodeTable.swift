@@ -138,12 +138,6 @@ public struct TextRun: Sendable, Hashable {
     public let backgroundColor: VColorDescriptor?
     /// Carried as an `.link` attribute for a later hit-test pass to resolve.
     public let linkURL: URL?
-    /// Raw TeX source for an inline `$...$` / `\(...\)` formula. Dedicated field, not a
-    /// `StyleFlags` bit -- the payload is data, matching `InlineRun.mathSource`'s wording
-    /// (`IncrementalMarkdownParser.swift`). When set, this run's span of `content` is replaced
-    /// by a typeset attachment instead of drawn as literal text; a parse failure falls back to
-    /// the literal text `content` already holds for this span.
-    public let mathSource: String?
 
     public init(
         length: Int,
@@ -152,8 +146,7 @@ public struct TextRun: Sendable, Hashable {
         underlineStyle: Int = 0,
         strikethroughStyle: Int = 0,
         backgroundColor: VColorDescriptor? = nil,
-        linkURL: URL? = nil,
-        mathSource: String? = nil
+        linkURL: URL? = nil
     ) {
         self.length = length
         self.font = font
@@ -162,7 +155,6 @@ public struct TextRun: Sendable, Hashable {
         self.strikethroughStyle = strikethroughStyle
         self.backgroundColor = backgroundColor
         self.linkURL = linkURL
-        self.mathSource = mathSource
     }
 }
 
@@ -189,8 +181,8 @@ public struct TextDescriptor: Sendable {
     /// path — `font`/`color`/etc. apply to the whole string. Non-empty runs are applied
     /// left-to-right, each consuming `TextRun.length` UTF-16 units of `content`.
     public let runs: [TextRun]
-    /// Fill for a vertical bar drawn into the raster along the text's left edge (e.g. a markdown
-    /// blockquote). `nil` (the default) draws no bar. Paint-only — folds into `appearanceHash`,
+    /// Fill for a vertical bar drawn into the raster along the text's left edge (e.g. a quote
+    /// block). `nil` (the default) draws no bar. Paint-only — folds into `appearanceHash`,
     /// never `layoutHash`.
     public let leadingBarColor: VColorDescriptor?
     /// Bar thickness in points. Ignored when `leadingBarColor` is nil. Reserves this much space
@@ -200,8 +192,8 @@ public struct TextDescriptor: Sendable {
     /// Blank space between the bar and the text's left edge, in points. Same layout-affecting
     /// contract as `leadingBarWidth`.
     public let leadingBarGap: CGFloat
-    /// Fill for a horizontal rule drawn across the full raster width (e.g. a markdown thematic
-    /// break `---`). `nil` (the default) draws no rule. Paint-only — folds into `appearanceHash`,
+    /// Fill for a horizontal rule drawn across the full raster width (e.g. a divider
+    /// row). `nil` (the default) draws no rule. Paint-only — folds into `appearanceHash`,
     /// never `layoutHash`. Its presence also tells `measureNode`'s `.text` case to pin this
     /// block's width to the proposed container width instead of the text's own (near-zero,
     /// single-space) intrinsic width — see `LayoutEngine.swift`.
@@ -215,16 +207,10 @@ public struct TextDescriptor: Sendable {
     public let maxWidthFraction: Double
     public let layoutHash: Int
     public let appearanceHash: Int
-    /// Marks this descriptor as one of `CodeBlockNode`'s expanded header/body leaves. Internal —
-    /// only `Flattener` sets this (threaded from `TextNode.codeBlockRole`); the public init always
-    /// defaults it to `nil`. `extractFragments` pairs adjacent header+body descriptors carrying
-    /// this to synthesize the container background fragment.
-    let codeBlockRole: CodeBlockRole?
     /// Pre-rounded background chrome for this text row's backing layer (e.g. a chat bubble).
     /// Internal — only `Flattener` sets this (threaded from `TextNode.backgroundChrome`); the
     /// public init always defaults it to `nil`. `extractFragments` synthesizes a
-    /// `.codeBlockBackground` fragment (same descriptor/render path `CodeBlockNode`'s chrome
-    /// uses) directly behind this text's own frame when set.
+    /// `.roundedBackground` fragment directly behind this text's own frame when set.
     let backgroundChrome: TextBackgroundChrome?
 
     /// Public and memberwise on purpose: `rasterizeText(_:size:scale:)` and
@@ -257,7 +243,7 @@ public struct TextDescriptor: Sendable {
             kerning: kerning, lineSpacing: lineSpacing, contentSizeCategory: contentSizeCategory, runs: runs,
             leadingBarColor: leadingBarColor, leadingBarWidth: leadingBarWidth, leadingBarGap: leadingBarGap,
             ruleColor: ruleColor, alignment: alignment, maxWidthFraction: maxWidthFraction,
-            layoutHash: layoutHash, appearanceHash: appearanceHash, codeBlockRole: nil, backgroundChrome: nil
+            layoutHash: layoutHash, appearanceHash: appearanceHash, backgroundChrome: nil
         )
     }
 
@@ -281,8 +267,7 @@ public struct TextDescriptor: Sendable {
         maxWidthFraction: Double = 1.0,
         layoutHash: Int,
         appearanceHash: Int,
-        codeBlockRole: CodeBlockRole?,
-        backgroundChrome: TextBackgroundChrome? = nil
+        backgroundChrome: TextBackgroundChrome?
     ) {
         self.content = content
         self.font = font
@@ -303,109 +288,20 @@ public struct TextDescriptor: Sendable {
         self.maxWidthFraction = maxWidthFraction
         self.layoutHash = layoutHash
         self.appearanceHash = appearanceHash
-        self.codeBlockRole = codeBlockRole
         self.backgroundChrome = backgroundChrome
     }
 }
 
-/// Background fill for a pre-rounded container chrome. Originally a code block's container
-/// background; also reused verbatim for a plain text row's `.roundedBackground(cornerRadius:color:)`
-/// (e.g. a chat bubble) — the render path (rasterize + `contentsCenter` 9-patch stretch) is
-/// generic and has no code-specific assumptions. Sendable and content-only — geometry (the union
-/// of header + body frames for a code block, or the text's own frame for a text row) lives on
-/// the owning `Fragment`, not here. Cross-platform (no CGImage/UIKit dependency) — the CGContext
-/// rasterization itself lives in `CodeBlockRasterizer.swift`, which is UIKit-gated.
-public struct CodeBlockBackgroundDescriptor: Sendable, Equatable {
+/// Background fill for a pre-rounded container chrome: a text row's
+/// `.roundedBackground(cornerRadius:color:)` (e.g. a chat bubble). Rasterized once as a small
+/// template and stretched via `contentsCenter`. Geometry lives on the owning `Fragment`.
+public struct RoundedBackgroundDescriptor: Sendable, Equatable {
     public let cornerRadius: CGFloat
     public let color: VColorDescriptor
 
     public init(cornerRadius: CGFloat, color: VColorDescriptor) {
         self.cornerRadius = cornerRadius
         self.color = color
-    }
-}
-
-/// One logical code block at the Layer 1 → Layer 2 boundary. Its three render parts stay
-/// ordered and owned by the same block identity until fragment extraction.
-public struct CodeBlockDescriptor: Sendable {
-    public let language: String?
-    public let rawCode: String
-    public let font: VFontDescriptor
-    let headerFont: VFontDescriptor
-    let chrome: CodeBlockChrome
-    let blockID: BlockID?
-    public let layoutHash: Int
-    public let appearanceHash: Int
-
-    var headerText: TextDescriptor {
-        TextDescriptor(
-            content: language ?? "", font: headerFont, color: .primary, lineLimit: nil,
-            lineBreakMode: VLineBreakMode.byWordWrapping.rawValue, layoutHash: layoutHash,
-            appearanceHash: appearanceHash, codeBlockRole: .header(chrome)
-        )
-    }
-
-    var bodyText: TextDescriptor {
-        TextDescriptor(
-            content: rawCode, font: font, color: .primary, lineLimit: nil,
-            lineBreakMode: VLineBreakMode.byClipping.rawValue, layoutHash: layoutHash,
-            appearanceHash: appearanceHash, codeBlockRole: .body(chrome)
-        )
-    }
-}
-
-/// One grouped GFM table at the Layer 1 → Layer 2 boundary. `cells[0]` is the header row
-/// (already styled bold by `makeTableCellDescriptors`), `cells[1...]` are body rows — the same
-/// row-0-is-header convention `ParsedMDBlock.tableRows` uses. Column-width solving and cell
-/// layout (VelocityUI-8ge8.2/.3) run downstream, off this descriptor's `cells`/`alignments`.
-public struct MarkdownTableDescriptor: Sendable {
-    public let cells: [[TextDescriptor]]
-    public let alignments: [TableColumnAlignment]
-    let blockID: BlockID?
-    public let layoutHash: Int
-    public let appearanceHash: Int
-
-    public init(
-        cells: [[TextDescriptor]],
-        alignments: [TableColumnAlignment],
-        blockID: BlockID?,
-        layoutHash: Int,
-        appearanceHash: Int
-    ) {
-        self.cells = cells
-        self.alignments = alignments
-        self.blockID = blockID
-        self.layoutHash = layoutHash
-        self.appearanceHash = appearanceHash
-    }
-}
-
-/// One block LaTeX formula at the Layer 1 → Layer 2 boundary. Mirrors `CodeBlockDescriptor`'s
-/// role — carries the raw TeX source through to rasterization, which independently decides
-/// (via the same pure `layoutMathBlock` helper measurement already used) whether it parses into
-/// a real formula or degrades to literal text.
-public struct MathBlockDescriptor: Sendable {
-    public let rawTeX: String
-    public let font: VFontDescriptor
-    public let color: VColorDescriptor
-    let blockID: BlockID?
-    public let layoutHash: Int
-    public let appearanceHash: Int
-
-    public init(
-        rawTeX: String,
-        font: VFontDescriptor,
-        color: VColorDescriptor,
-        blockID: BlockID?,
-        layoutHash: Int,
-        appearanceHash: Int
-    ) {
-        self.rawTeX = rawTeX
-        self.font = font
-        self.color = color
-        self.blockID = blockID
-        self.layoutHash = layoutHash
-        self.appearanceHash = appearanceHash
     }
 }
 
@@ -468,9 +364,6 @@ public enum NodeKind: Sendable {
     case zstack(ZStackDescriptor)
     case spacer(CGFloat)
     case text(TextDescriptor)
-    case codeBlock(CodeBlockDescriptor)
-    case table(MarkdownTableDescriptor)
-    case mathBlock(MathBlockDescriptor)
     case image(ImageDescriptor)
     case gif(GIFDescriptor)
     case video(VideoDescriptor)

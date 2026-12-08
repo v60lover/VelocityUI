@@ -10,8 +10,7 @@ final class TextRasterGeometryTests: XCTestCase {
     private func pipeline(_ environment: RenderEnvironment) -> RenderPipeline {
         RenderPipeline(
             textPool: environment.textPool, layoutCache: environment.layoutCache,
-            imageActor: environment.imageActor, bitmapCache: environment.bitmapCache,
-            highlightRegistry: environment.highlightRegistry
+            imageActor: environment.imageActor, bitmapCache: environment.bitmapCache
         )
     }
 
@@ -76,8 +75,7 @@ final class TextRasterGeometryTests: XCTestCase {
                 XCTAssertEqual(textWrapWidth(descriptor, columnWidth: width), width)
                 let session = TextSelectionSession(
                     itemIndex: 0, nodeIndex: fragment.id, descriptor: descriptor,
-                    origin: fragment.frame.origin, wrapWidth: width, scale: scale,
-                    formulaCache: nil, fontProvider: nil
+                    origin: fragment.frame.origin, wrapWidth: width
                 )
                 XCTAssertTrue(session.begin(at: CGPoint(x: fragment.frame.minX + 2, y: fragment.frame.minY + 8)))
                 session.extend(to: CGPoint(x: 1000, y: 1000))

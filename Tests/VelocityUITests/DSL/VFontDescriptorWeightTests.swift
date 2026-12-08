@@ -6,8 +6,7 @@ import XCTest
 /// Regression guard: `VFontDescriptor.weight` stores `UIFont.Weight`'s raw `Double`
 /// bit-pattern-encoded into an `Int` (`TextRasteriser.uiFontWeight` decodes it back). A plain
 /// small literal like `4` or `7` decodes to a near-zero subnormal double, not the weight it
-/// looks like — `IncrementalMarkdownParser.style()` did exactly that until this fix, so every
-/// markdown block (including headings) silently rendered at `.regular` weight. Split from the
+/// looks like, so text silently rendered at `.regular` weight. Split from the
 /// UIKit-dependent decode assertions (below, `#if canImport(UIKit)`, device-only) so the math itself is still checked under plain
 /// `swift test`.
 final class VFontDescriptorWeightTests: XCTestCase {
@@ -25,14 +24,6 @@ final class VFontDescriptorWeightTests: XCTestCase {
         }
         XCTAssertEqual(decode(VFontDescriptor.regularWeight), 0.0)
         XCTAssertEqual(decode(VFontDescriptor.boldWeight), 0.4, accuracy: 0.0001)
-    }
-
-    func testIncrementalMarkdownParser_HeadingUsesBoldWeight_OthersUseRegularWeight() {
-        let heading = IncrementalMarkdownParser.style(ParsedMDBlock(kind: .heading(level: 1), text: "Title"))
-        XCTAssertEqual(heading.font.weight, VFontDescriptor.boldWeight)
-
-        let paragraph = IncrementalMarkdownParser.style(ParsedMDBlock(kind: .paragraph, text: "Body"))
-        XCTAssertEqual(paragraph.font.weight, VFontDescriptor.regularWeight)
     }
 }
 
