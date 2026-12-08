@@ -47,8 +47,6 @@ Or in Xcode: **File → Add Package Dependencies…** and paste the repo URL.
 Parse a Markdown string once with `MarkdownDocument` and hand its `renderNodes` to a cell.
 Each block (paragraph, code fence, table, math) becomes its own node, and its bitmap is cached.
 
-> ▶ **[Watch the scrolling performance demo](https://github.com/user-attachments/assets/7c63f60a-e16c-4441-bc56-6eaadf282b9c)**
-
 ```swift
 struct MessageCell: RenderView {
     let markdown: String
