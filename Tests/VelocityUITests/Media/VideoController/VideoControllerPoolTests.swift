@@ -17,6 +17,14 @@ final class VideoControllerPoolTests: XCTestCase {
         for _ in 1..<max(1, count) { rig.controller.commit() }
     }
 
+    /// Lets the attach hold run out, then commits twice: a swap frees the slot first and attaches
+    /// on the next commit (an unplayed victim has no frame to freeze, so it unbinds at once).
+    private func swapPass(_ rig: VideoRig) {
+        rig.advance(VideoPlaybackConfiguration().minAttachHold)
+        rig.controller.commit()
+        rig.controller.commit()
+    }
+
     func testMaxAttachedClamp() {
         let prep = VideoPreparationActor()
         XCTAssertEqual(VideoController(videoPreparation: prep).maxAttached, 3)
@@ -44,7 +52,7 @@ final class VideoControllerPoolTests: XCTestCase {
         await attachAll(rig, count: 2)
         XCTAssertFalse(rig.controller._isAttached(c), "equal visibility must not swap")
         rig.setBucket(2, 5)
-        rig.controller.commit()
+        swapPass(rig)
         XCTAssertTrue(rig.controller._isAttached(c), "newcomer 0.1 above the victim should swap in")
         XCTAssertFalse(rig.controller._isAttached(b), "lowest visibility should be evicted")
         XCTAssertTrue(rig.controller._isAttached(a))
@@ -59,6 +67,7 @@ final class VideoControllerPoolTests: XCTestCase {
         XCTAssertEqual(rig.controller._attachedKeys, [a, b])
         let c = rig.mount(2, url: fixture, bucket: 8, threshold: nil)
         await rig.settleAndCommit()
+        swapPass(rig)
         XCTAssertTrue(rig.controller._isAttached(c))
         XCTAssertFalse(rig.controller._isAttached(a), "older attach should go first on equal visibility")
         XCTAssertTrue(rig.controller._isAttached(b))
@@ -96,10 +105,52 @@ final class VideoControllerPoolTests: XCTestCase {
         XCTAssertNotNil(player)
         let b = rig.mount(1, url: fixture, bucket: 9, threshold: nil)
         await rig.settleAndCommit()
+        swapPass(rig)
         XCTAssertFalse(rig.controller._isAttached(a))
         XCTAssertTrue(rig.controller._player(for: b) === player, "pool must reuse the AVPlayer")
         XCTAssertEqual(rig.controller._poolSize, 1)
         XCTAssertEqual(rig.hosts[a]?.removeCount, 1)
+    }
+
+    func testFreshAttachIsHeldUntilMinAttachHold() async {
+        let rig = VideoRig(maxAttached: 1)
+        let a = rig.mount(0, url: fixture, bucket: 5, threshold: nil)
+        await rig.settleAndCommit()
+        let b = rig.mount(1, url: fixture, bucket: 9, threshold: nil)
+        await rig.settleAndCommit()
+        rig.controller.commit()
+        XCTAssertTrue(rig.controller._isAttached(a), "a player must not be taken within minAttachHold")
+        XCTAssertFalse(rig.controller._isAttached(b))
+        swapPass(rig)
+        XCTAssertTrue(rig.controller._isAttached(b), "after the hold the better candidate swaps in")
+        XCTAssertFalse(rig.controller._isAttached(a))
+    }
+
+    func testEachAttachGetsAFreshPlayerLayer() async {
+        let rig = VideoRig(maxAttached: 1)
+        let a = rig.mount(0, url: fixture, bucket: 5, threshold: nil)
+        await rig.settleAndCommit()
+        let first = rig.hosts[a]?.container.sublayers?.compactMap { $0 as? AVPlayerLayer }.first
+        XCTAssertNotNil(first)
+        let b = rig.mount(1, url: fixture, bucket: 9, threshold: nil)
+        await rig.settleAndCommit()
+        swapPass(rig)
+        let second = rig.hosts[b]?.container.sublayers?.compactMap { $0 as? AVPlayerLayer }.first
+        XCTAssertNotNil(second)
+        // A reused layer keeps isReadyForDisplay from the old item and hid the poster too early.
+        XCTAssertFalse(first === second, "a reattached slot must not reuse the old AVPlayerLayer")
+    }
+
+    func testPausedPlayerKeepsPosterAndPlayingOneRevealsIt() async {
+        let rig = VideoRig(maxAttached: 2)
+        let paused = rig.mount(0, url: fixture, bucket: 9, threshold: nil)
+        let playing = rig.mount(1, url: fixture, bucket: 9, loop: true)
+        await attachAll(rig, count: 2)
+        XCTAssertTrue(rig.controller._isAttached(paused))
+        XCTAssertTrue(rig.controller._isPlaying(playing))
+        let revealed = await spin { rig.hosts[playing]?.readyCount == 1 }
+        XCTAssertTrue(revealed, "a playing video must hide its poster once frames flow")
+        XCTAssertEqual(rig.hosts[paused]?.readyCount, 0, "a paused player must keep the poster up")
     }
 
     func testBucketJitterWithinSwapMarginDoesNotChurnAttachedPlayers() async {

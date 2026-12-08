@@ -8,20 +8,31 @@ import QuartzCore
 @MainActor
 final class PlayerSlot {
     let player = AVPlayer()
-    let layer = AVPlayerLayer()
+    /// Replaced on every attach: a reused layer keeps `isReadyForDisplay == true` from the
+    /// previous item, which would hide the poster before the new item has a frame.
+    private(set) var layer = PlayerSlot.makeLayer()
     var key: BlockKey?
     var isPlaying = false
-    var readyObservation: NSKeyValueObservation?
     var statusObservation: NSKeyValueObservation?
+    /// Periodic time observer that hides the poster once frames are flowing; nil once revealed.
+    var revealObserver: Any?
+    /// Item time when the layer was first seen ready and playing; the reveal waits past it.
+    var revealFrom: CMTime?
     /// Swap-out in progress: the frame is being captured before the slot is unbound.
     var freeze: Task<Void, Never>?
 
-    init() {
-        player.isMuted = true
+    init() { player.isMuted = true }
+
+    /// Fresh layer for the next attach. Call only while unbound.
+    func renewLayer() { layer = Self.makeLayer() }
+
+    private static func makeLayer() -> AVPlayerLayer {
+        let layer = AVPlayerLayer()
         layer.actions = [
             "onOrderIn": NSNull(), "onOrderOut": NSNull(), "sublayers": NSNull(), "contents": NSNull(),
             "bounds": NSNull(), "position": NSNull(), "hidden": NSNull(), "opacity": NSNull(),
         ]
+        return layer
     }
 
     var isFree: Bool { key == nil }
@@ -66,6 +77,7 @@ extension VideoController {
         if entry.pixelSize.width > 0, entry.pixelSize.height > 0 {
             item.preferredMaximumResolution = entry.pixelSize
         }
+        slot.renewLayer()
         slot.key = entry.key
         slot.isPlaying = false
         slot.player.isMuted = descriptor.muted
@@ -77,13 +89,7 @@ extension VideoController {
             slot.player.seek(to: resume, toleranceBefore: .zero, toleranceAfter: .zero)
         }
         slot.layer.player = slot.player
-        slot.readyObservation = slot.layer.observe(\.isReadyForDisplay, options: [.new]) { [weak self, weak slot] layer, change in
-            guard change.newValue == true else { return }
-            MainActor.assumeIsolated {
-                guard let self, let slot, let key = slot.key else { return }
-                self.entries[key]?.host?.playerLayerDidBecomeReady(slot.layer)
-            }
-        }
+        startRevealObserver(on: slot)
         slot.statusObservation = item.observe(\.status, options: [.new]) { [weak self, weak slot] item, _ in
             guard item.status == .failed else { return }
             let id = ObjectIdentifier(item)
@@ -97,15 +103,14 @@ extension VideoController {
         entry.attachedAt = now()
         entry.slot = slot
         host.installPlayerLayer(slot.layer)
-        if slot.layer.isReadyForDisplay { host.playerLayerDidBecomeReady(slot.layer) }
     }
 
     /// Pauses, empties and unbinds `slot`; the player stays in the pool for reuse.
     func unbind(_ slot: PlayerSlot) {
         slot.freeze?.cancel()
         slot.freeze = nil
-        slot.readyObservation = nil
         slot.statusObservation = nil
+        stopRevealObserver(on: slot)
         if let key = slot.key, let entry = entries[key], let time = slot.player.currentItem?.currentTime(),
            time.isNumeric, time.seconds >= Self.minResumeSeconds {
             entry.resumeTime = time
