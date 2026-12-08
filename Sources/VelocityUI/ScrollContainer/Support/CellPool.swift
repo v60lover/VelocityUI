@@ -9,6 +9,7 @@ import UIKit
 @MainActor
 final class CellPool {
     private let placeholderRenderer: any PlaceholderRenderer
+    private weak var videoController: VideoController?
     private var pools: [CellKind: [RenderCell]] = [:]
 
     /// Counts `dequeue(kind:)` calls that fell through to `RenderCell(kind:)` (a pool miss, the
@@ -24,8 +25,11 @@ final class CellPool {
     /// `.inPlace` branch keeps the shell); a different-id replacement or scroll eviction does.
     private(set) var returnToPoolCount = 0
 
-    init(placeholderRenderer: any PlaceholderRenderer) {
+    /// `videoController` is what dequeued cells register their video hosts with; nil leaves
+    /// video fragments as poster-only.
+    init(placeholderRenderer: any PlaceholderRenderer, videoController: VideoController? = nil) {
         self.placeholderRenderer = placeholderRenderer
+        self.videoController = videoController
     }
 
     /// Returns a cell from the pool, or allocates a new one.
@@ -33,11 +37,15 @@ final class CellPool {
     /// `pools[kind]?.popLast()` mutates the array in place via the dictionary's `_modify`
     /// accessor — the key is never removed, so a hit never touches the hash table.
     func dequeue(kind: CellKind) -> RenderCell {
-        guard let cell = pools[kind]?.popLast() else {
+        let cell: RenderCell
+        if let pooled = pools[kind]?.popLast() {
+            dequeueHitCount += 1
+            cell = pooled
+        } else {
             dequeueAllocCount += 1
-            return RenderCell(kind: kind, placeholderRenderer: placeholderRenderer)
+            cell = RenderCell(kind: kind, placeholderRenderer: placeholderRenderer)
         }
-        dequeueHitCount += 1
+        cell.videoController = videoController
         return cell
     }
 
@@ -45,6 +53,7 @@ final class CellPool {
     /// via `_modify`, without ever removing/reinserting the key — same shape as `dequeue(kind:)`.
     func returnToPool(_ cell: RenderCell) {
         cell.cancelPendingMedia()
+        cell.releaseVideoHosts()
         pools[cell.kind, default: []].append(cell)
         returnToPoolCount += 1
     }

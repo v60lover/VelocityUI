@@ -316,13 +316,14 @@ public final class FeedScrollView<Item: Identifiable & Sendable>: UIScrollView, 
         )
         self.workingRange = WorkingRange()
         self.differ = RenderDiffer(dimensionCache: environment.dimensionCache)
-        self.cellPool = CellPool(placeholderRenderer: environment.placeholderRenderer)
+        self.cellPool = CellPool(placeholderRenderer: environment.placeholderRenderer, videoController: environment.videoController)
         self.mediaDispatcher = MediaDispatcher(
             imageActor: environment.imageActor,
             visibleBlockStore: environment.visibleBlockStore,
             bitmapCache: environment.bitmapCache,
             contentDeliveryObserver: environment.contentDeliveryObserver,
-            rasterDiagnosticsObserver: environment.rasterDiagnosticsObserver
+            rasterDiagnosticsObserver: environment.rasterDiagnosticsObserver,
+            videoPreparation: environment.videoPreparation
         )
         self.shelves = ShelfHostCoordinator(
             environment: environment, cellPool: cellPool, mediaDispatcher: mediaDispatcher)

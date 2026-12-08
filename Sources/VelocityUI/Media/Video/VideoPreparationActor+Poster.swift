@@ -26,6 +26,16 @@ final class PosterStore: @unchecked Sendable {
 }
 
 extension VideoPreparationActor {
+    /// Synchronous cache lookup of a generated poster; nil on a miss.
+    public nonisolated func cachedPoster(
+        for url: URL, targetSize: CGSize, scale: CGFloat,
+        contentMode: VContentMode = .fill, cornerRadius: CGFloat = 0
+    ) -> CGImage? {
+        posters.image(for: ImageCacheKey(
+            url: url, targetSize: targetSize, contentMode: contentMode,
+            cornerRadius: cornerRadius, scale: scale))
+    }
+
     /// First-frame poster for a video with no `posterURL`, as BGRA8888 premultiplied at exactly
     /// `targetSize * scale` pixels, rounded at decode. Cached per (url, size, mode, radius, scale).
     /// Nil when the asset cannot be prepared or the frame cannot be generated.

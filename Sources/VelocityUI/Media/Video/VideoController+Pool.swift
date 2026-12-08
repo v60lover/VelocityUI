@@ -12,6 +12,7 @@ final class PlayerSlot {
     var key: BlockKey?
     var isPlaying = false
     var readyObservation: NSKeyValueObservation?
+    var statusObservation: NSKeyValueObservation?
 
     init() {
         player.isMuted = true
@@ -79,6 +80,14 @@ extension VideoController {
                 self.entries[key]?.host?.playerLayerDidBecomeReady(slot.layer)
             }
         }
+        slot.statusObservation = item.observe(\.status, options: [.new]) { [weak self, weak slot] item, _ in
+            guard item.status == .failed else { return }
+            let id = ObjectIdentifier(item)
+            Task { @MainActor [weak self, weak slot] in
+                guard let self, let slot else { return }
+                self.itemDidFail(on: slot, itemID: id)
+            }
+        }
         attachCounter += 1
         entry.attachSeq = attachCounter
         entry.slot = slot
@@ -89,6 +98,7 @@ extension VideoController {
     /// Pauses, empties and unbinds `slot`; the player stays in the pool for reuse.
     func unbind(_ slot: PlayerSlot) {
         slot.readyObservation = nil
+        slot.statusObservation = nil
         slot.player.pause()
         slot.isPlaying = false
         slot.player.replaceCurrentItem(with: nil)
@@ -100,6 +110,15 @@ extension VideoController {
             slot.layer.removeFromSuperlayer()
         }
         slot.key = nil
+    }
+
+    /// The attached item failed: mark the entry, free the slot, and leave the poster showing.
+    func itemDidFail(on slot: PlayerSlot, itemID: ObjectIdentifier) {
+        guard let key = slot.key, let entry = entries[key],
+              slot.player.currentItem.map(ObjectIdentifier.init) == itemID else { return }
+        entry.failed = true
+        unbind(slot)
+        setNeedsCommit()
     }
 
     func play(_ slot: PlayerSlot) {

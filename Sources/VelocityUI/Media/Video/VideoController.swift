@@ -33,6 +33,8 @@ public final class VideoController {
     var isBackgrounded = false
     var audioApplied = false
     var needsCommit = false
+    /// Shelves being dragged right now; new playback waits for zero.
+    var interactionCount = 0
     /// Completed loop seeks; a diagnostic counter.
     var loopRestartCount = 0
     var commitLink: CommitLink?
@@ -88,16 +90,30 @@ public final class VideoController {
         entry.descriptor = descriptor
         entry.pixelSize = pixelSize
         entry.host = host
+        entry.slot?.player.isMuted = descriptor.muted
         setNeedsCommit()
     }
 
-    /// Detaches the key's player (if any), frees its slot and forgets the key.
+    /// Drops what `register` gave the key: detaches its player (the host shows its poster) and
+    /// frees the slot. The visibility state stays until the sink unmounts the key.
     func unregister(key: BlockKey) {
         guard let entry = entries[key] else { return }
-        entry.fetch?.cancel()
-        if let slot = entry.slot { unbind(slot) }
-        entries[key] = nil
+        resetPlayback(of: entry)
+        entry.descriptor = nil
+        entry.host = nil
         setNeedsCommit()
+    }
+
+    /// Whether `host` is the host currently registered for `key`.
+    func isRegistered(_ key: BlockKey, host: any VideoSurfaceHost) -> Bool {
+        entries[key]?.host === host
+    }
+
+    /// Removes the key entirely, including its visibility state.
+    private func forget(_ key: BlockKey) {
+        guard entries[key] != nil else { return }
+        unregister(key: key)
+        entries[key] = nil
     }
 
     func entry(for key: BlockKey) -> VideoEntry {
@@ -167,7 +183,7 @@ extension VideoController: MediaVisibilitySink {
         _ = entry(for: key)
     }
 
-    public func mediaDidUnmount(_ key: BlockKey) { unregister(key: key) }
+    public func mediaDidUnmount(_ key: BlockKey) { forget(key) }
 
     public func mediaVisibilityDidChange(_ key: BlockKey, bucket: Int) {
         guard let entry = entries[key] else { return }

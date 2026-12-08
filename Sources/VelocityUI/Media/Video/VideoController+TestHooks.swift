@@ -16,6 +16,14 @@ extension VideoController {
     var _attachedKeys: Set<BlockKey> { Set(entries.values.filter { $0.slot != nil }.map(\.key)) }
     var _poolSize: Int { slots.count }
     func _hasFailed(_ key: BlockKey) -> Bool { entries[key]?.failed ?? false }
+    func _descriptorMuted(_ key: BlockKey) -> Bool? { entries[key]?.descriptor?.muted }
+    func _isRegistered(_ key: BlockKey) -> Bool { entries[key]?.host != nil }
+    var _registeredKeys: Set<BlockKey> { Set(entries.values.filter { $0.host != nil }.map(\.key)) }
+    var _hasEntries: Bool { !entries.isEmpty }
+    func _failCurrentItem(for key: BlockKey) {
+        guard let slot = entries[key]?.slot, let item = slot.player.currentItem else { return }
+        itemDidFail(on: slot, itemID: ObjectIdentifier(item))
+    }
 }
 #endif
 #endif

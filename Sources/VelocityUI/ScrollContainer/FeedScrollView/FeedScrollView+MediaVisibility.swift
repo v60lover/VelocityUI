@@ -13,6 +13,7 @@ extension FeedScrollView {
         if mediaRefs.isEmpty && mediaTracker.isEmpty { return }
         let viewport = CGRect(x: bounds.minX, y: viewportTop, width: bounds.width, height: bounds.height)
         mediaTracker.beginPass()
+        let scale = max(1, traitCollection.displayScale)
         var i = firstMediaRef(atOrAfter: keep.lowerBound)
         while i < mediaRefs.count, mediaRefs[i].itemIndex < keep.upperBound {
             let ref = mediaRefs[i]
@@ -25,6 +26,9 @@ extension FeedScrollView {
             }
             let origin = resolvedFrames[ref.itemIndex].origin
             let frame = local.offsetBy(dx: origin.x, dy: origin.y)
+            if ref.kind == .video {
+                visibleCells[ref.itemIndex]?.syncVideoRegistration(nodeIndex: ref.nodeIndex, key: ref.key, scale: scale)
+            }
             mediaTracker.report(
                 ref.key, kind: ref.kind, fraction: MediaVisibilityMath.fraction(of: frame, clippedTo: viewport))
         }

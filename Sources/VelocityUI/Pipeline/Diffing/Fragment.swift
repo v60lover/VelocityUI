@@ -23,7 +23,9 @@ public enum FragmentContent: Sendable {
     /// pre-rasterized CGImage (see `rasterizeCodeCopyIcon`) with no per-block customization
     /// point today, unlike `.codeBlockBackground` which varies by corner radius/color.
     case codeCopyIcon
-    /// Spacer, hosting, gif, video, customLayer — frame only, no renderable content in Phase 1.
+    /// A video: the cell hosts a poster plus the controller's `AVPlayerLayer`. See `VideoDescriptor`.
+    case video(VideoDescriptor)
+    /// Spacer, hosting, gif, customLayer — frame only, no renderable content in Phase 1.
     case geometry
 }
 
@@ -201,7 +203,9 @@ private nonisolated func collectFragments(
             layoutHash: descriptor.layoutHash,
             appearanceHash: descriptor.appearanceHash
         )))
-    case .spacer, .hosting, .gif, .video, .customLayer, .shelf:
+    case .video(let d):
+        appendLeaf(.video(d))
+    case .spacer, .hosting, .gif, .customLayer, .shelf:
         appendLeaf(.geometry)
     case .vstack, .hstack, .zstack:
         // A framed container narrows the clip to its own slot; an unframed one

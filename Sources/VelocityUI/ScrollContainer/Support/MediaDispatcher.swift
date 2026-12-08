@@ -11,7 +11,9 @@ import CoreGraphics
 /// `await`s before returning.
 @MainActor
 final class MediaDispatcher {
-    private let imageActor: ImageActor
+    let imageActor: ImageActor
+    /// Nil leaves video fragments poster-less and unprepared.
+    let videoPreparation: VideoPreparationActor?
     let visibleBlockStore: VisibleBlockStore
     let bitmapCache: BitmapCache
     private let contentDeliveryObserver: (@Sendable (RenderCell.ContentTransitionKind) -> Void)?
@@ -22,9 +24,11 @@ final class MediaDispatcher {
         visibleBlockStore: VisibleBlockStore,
         bitmapCache: BitmapCache,
         contentDeliveryObserver: (@Sendable (RenderCell.ContentTransitionKind) -> Void)?,
-        rasterDiagnosticsObserver: RasterDiagnosticsObserver?
+        rasterDiagnosticsObserver: RasterDiagnosticsObserver?,
+        videoPreparation: VideoPreparationActor? = nil
     ) {
         self.imageActor = imageActor
+        self.videoPreparation = videoPreparation
         self.visibleBlockStore = visibleBlockStore
         self.bitmapCache = bitmapCache
         self.contentDeliveryObserver = contentDeliveryObserver
@@ -54,6 +58,12 @@ final class MediaDispatcher {
         let contentDeliveryObserver = self.contentDeliveryObserver
 
         for fragment in fragments {
+            if case .video(let video) = fragment.content {
+                spawnVideoFetches(
+                    for: cell, fragment: fragment, descriptor: video, itemID: itemID, scale: scale,
+                    hasSyncPoster: syncMap[fragment.id] != nil)
+                continue
+            }
             guard case .image(let d) = fragment.content, let url = d.url else { continue }
             let fragmentID = fragment.id
             guard syncMap[fragmentID] == nil else { continue }
@@ -156,6 +166,10 @@ final class MediaDispatcher {
                     map[fragment.id] = image
                 } else {
                     missingRaster = true
+                }
+            case .video(let descriptor):
+                if let poster = cachedPoster(for: descriptor, targetSize: fragment.frame.size, scale: scale) {
+                    map[fragment.id] = poster
                 }
             case .codeBlockBackground, .codeCopyIcon, .geometry:
                 continue

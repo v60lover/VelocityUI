@@ -72,7 +72,7 @@ extension VideoController {
             let visibility = entry.visibility
             if slot.isPlaying {
                 if !allowed || visibility < Double(threshold) - configuration.pauseHysteresis - 1e-9 { pause(slot) }
-            } else if allowed, visibility >= Double(threshold) - 1e-9 {
+            } else if allowed, interactionCount == 0, visibility >= Double(threshold) - 1e-9 {
                 play(slot)
             }
         }

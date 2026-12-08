@@ -12,6 +12,8 @@ final class ShelfScrollSurface: UIScrollView, UIScrollViewDelegate {
     var onScroll: ((CGFloat) -> Void)?
     /// Called with a tap location in the superview's (feed content) space. Cleared by `reset()`.
     var onTap: ((CGPoint) -> Void)?
+    /// True from the start of a drag until its deceleration ends. Cleared by `reset()`.
+    var onInteractionChange: ((Bool) -> Void)?
     private(set) var contentLayer: CALayer?
     private(set) var tapRecognizer: UITapGestureRecognizer?
     /// UIKit clears `isDecelerating` on touch-down, before the pan's begin check runs.
@@ -98,6 +100,7 @@ final class ShelfScrollSurface: UIScrollView, UIScrollViewDelegate {
     func reset() {
         onScroll = nil
         onTap = nil
+        onInteractionChange = nil
         decelerationInterrupted = false
         applySnap(.continuous, cardWidth: 0, spacing: 0)
         detachContentLayer()
@@ -152,6 +155,15 @@ final class ShelfScrollSurface: UIScrollView, UIScrollViewDelegate {
 
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
         decelerationInterrupted = false
+        onInteractionChange?(true)
+    }
+
+    func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
+        if !decelerate { onInteractionChange?(false) }
+    }
+
+    func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
+        onInteractionChange?(false)
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {

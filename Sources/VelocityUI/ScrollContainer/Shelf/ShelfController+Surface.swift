@@ -18,6 +18,7 @@ extension ShelfController {
         surface.attach(contentLayer: contentLayer)
         surface.applySnap(configuration.snap, cardWidth: configuration.cardWidth, spacing: configuration.spacing)
         surface.onScroll = { [weak self] x in self?.scrollOffsetDidChange(x) }
+        surface.onInteractionChange = { [weak self] active in self?.setInteracting(active) }
         scrollOffsetDidChange(surface.contentOffset.x)
     }
 
@@ -26,6 +27,7 @@ extension ShelfController {
     func detachSurface() {
         guard let surface else { return }
         surface.onScroll = nil
+        surface.onInteractionChange = nil
         finishDetach(offsetX: surface.contentOffset.x)
     }
 
@@ -35,7 +37,15 @@ extension ShelfController {
         finishDetach(offsetX: offsetX)
     }
 
+    /// Tells the video controller a drag of this shelf started or ended. Idempotent per state.
+    func setInteracting(_ active: Bool) {
+        guard active != isInteracting else { return }
+        isInteracting = active
+        if active { environment.videoController.interactionDidBegin() } else { environment.videoController.interactionDidEnd() }
+    }
+
     private func finishDetach(offsetX x: CGFloat) {
+        setInteracting(false)
         environment.shelfPool.recordOffset(x, for: slot.key)
         adopt(surface: nil)
         setOffset(x)

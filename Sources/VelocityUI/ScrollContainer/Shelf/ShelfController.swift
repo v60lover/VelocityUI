@@ -45,6 +45,7 @@ final class ShelfController {
     var scratchKeys: Set<BlockKey> = []
     private var lastOffsetX: CGFloat = 0
     private(set) var isTornDown = false
+    var isInteracting = false
     let mediaTracker: MediaVisibilityTracker
     var mediaRefs: [MediaFragmentRef] = []
     var mediaPlacement: ShelfMediaPlacement?
@@ -85,12 +86,13 @@ final class ShelfController {
         self.init(
             slot: slot, tables: tables, configuration: configuration, viewportWidth: viewportWidth,
             displayScale: displayScale, environment: environment,
-            cellPool: CellPool(placeholderRenderer: environment.placeholderRenderer),
+            cellPool: CellPool(placeholderRenderer: environment.placeholderRenderer, videoController: environment.videoController),
             mediaDispatcher: MediaDispatcher(
                 imageActor: environment.imageActor, visibleBlockStore: environment.visibleBlockStore,
                 bitmapCache: environment.bitmapCache,
                 contentDeliveryObserver: environment.contentDeliveryObserver,
-                rasterDiagnosticsObserver: environment.rasterDiagnosticsObserver))
+                rasterDiagnosticsObserver: environment.rasterDiagnosticsObserver,
+                videoPreparation: environment.videoPreparation))
     }
 
     var contentWidth: CGFloat { frames.last?.maxX ?? 0 }
@@ -297,6 +299,7 @@ final class ShelfController {
     /// separately by its pool.
     func teardown() {
         isTornDown = true
+        setInteracting(false)
         mediaTracker.unmountAll()
         for cell in visibleCells.values {
             cell.layer.removeFromSuperlayer()

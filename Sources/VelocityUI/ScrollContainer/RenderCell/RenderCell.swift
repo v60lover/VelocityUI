@@ -48,7 +48,7 @@ public final class RenderCell {
 
     /// Produces each image fragment's first-paint placeholder. Callers that own a
     /// `RenderEnvironment` should pass `environment.placeholderRenderer` to keep strategy in sync.
-    private let placeholderRenderer: any PlaceholderRenderer
+    let placeholderRenderer: any PlaceholderRenderer
 
     /// Layers follow an explicit block identity through insertions; positional fragments retain
     /// the legacy node-index identity.
@@ -91,6 +91,10 @@ public final class RenderCell {
     /// placeholder (as opposed to real content or the systemGray5 tint). Consulted by
     /// applyContent to report which physics-fallback path a real-image delivery replaced.
     private var placeholderPaintedFragmentIDs: Set<Int> = []
+    /// Video hosts by fragment id; each lives inside its fragment's sublayer.
+    var videoHosts: [Int: VideoCellHost] = [:]
+    /// Set by the pool on dequeue; hosts register with it from the visibility pass.
+    weak var videoController: VideoController?
     private var mediaHandles: [MediaHandle] = []
     private var mediaHandlesByFragmentID: [Int: [MediaHandle]] = [:]
     /// Sticky true once all media has loaded for the current item; cleared on cross-item recycle.
@@ -156,6 +160,7 @@ public final class RenderCell {
         mediaHandlesByFragmentID.removeAll(keepingCapacity: true)
 
         if !isSameItem {
+            resetVideoHostsForNewItem()
             CATransaction.begin()
             CATransaction.setDisableActions(true)
             for sub in sublayers.values {
@@ -254,6 +259,7 @@ public final class RenderCell {
                 codeBackgroundByIdentity.removeValue(forKey: identity)
                 let removedIDs = layerIdentityByFragmentID.keys.filter { layerIdentityByFragmentID[$0] == identity }
                 for id in removedIDs {
+                    dropVideoHost(id)
                     layerIdentityByFragmentID.removeValue(forKey: id)
                     mediaFragmentIDs.remove(id)
                     placeholderPaintedFragmentIDs.remove(id)
@@ -262,6 +268,7 @@ public final class RenderCell {
             }
             let inactiveIDs = layerIdentityByFragmentID.keys.filter { !incomingIDs.contains($0) }
             for id in inactiveIDs {
+                dropVideoHost(id)
                 layerIdentityByFragmentID.removeValue(forKey: id)
                 mediaFragmentIDs.remove(id)
                 placeholderPaintedFragmentIDs.remove(id)
@@ -273,6 +280,7 @@ public final class RenderCell {
         for fragment in fragments {
             let identity = layerIdentity(for: fragment)
             layerIdentityByFragmentID[fragment.id] = identity
+            dropStaleVideoHost(for: fragment)
             let sub: CALayer
             if let existing = sublayers[identity] {
                 sub = existing
@@ -570,6 +578,9 @@ public final class RenderCell {
                 sub.contents = nil  // image→geometry reclassification must not leave stale image visible
                 mediaFragmentIDs.remove(fragment.id)
                 placeholderPaintedFragmentIDs.remove(fragment.id)
+                if case .video(let video) = fragment.content {
+                    applyVideoHost(for: fragment, descriptor: video, container: sub, poster: synchronousContent[fragment.id])
+                }
             }
 
             sub.frame = fragment.frame
@@ -601,7 +612,8 @@ public final class RenderCell {
 
         // A fully synchronous image mount also reveals immediately, without a fade.
         // Must run inside setDisableActions(true) so the opacity changes are instant.
-        if hasPaintedText || allMediaReady {
+        // A video host paints its own background and poster, so the cell reveals at once.
+        if hasPaintedText || allMediaReady || !videoHosts.isEmpty {
             if allMediaReady {
                 allMediaLoaded = true
             }
