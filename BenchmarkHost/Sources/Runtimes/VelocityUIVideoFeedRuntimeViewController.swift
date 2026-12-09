@@ -14,12 +14,23 @@ final class VelocityUIVideoFeedRuntimeViewController: UIViewController {
     private let harness: BenchmarkHarness
     private let environment = RenderEnvironment()
     private var liveMetrics: LiveMetricsController?
+    private let model = VideoFeedModel()
+    private var shuffleRound = 0
 
     init(items: [BenchmarkItem], harness: BenchmarkHarness) {
         self.items = items
         self.harness = harness
         super.init(nibName: nil, bundle: nil)
         title = "VelocityUI — Video feed"
+        navigationItem.rightBarButtonItem = UIBarButtonItem(
+            title: "Shuffle", style: .plain, target: self, action: #selector(shuffleTiles))
+    }
+
+    /// Replaces the feed's items with a reordered copy, so AsyncFeed diffs a real data update.
+    @objc private func shuffleTiles() {
+        guard !model.tiles.isEmpty else { return }
+        shuffleRound += 1
+        model.tiles = VideoFeedRow.shuffled(model.tiles, round: shuffleRound)
     }
 
     @available(*, unavailable)
@@ -37,7 +48,8 @@ final class VelocityUIVideoFeedRuntimeViewController: UIViewController {
     }
 
     private func mountFeed(tiles: [VideoFeedRow]) {
-        let hostVC = UIHostingController(rootView: VideoFeedView(tiles: tiles, environment: environment))
+        model.tiles = tiles
+        let hostVC = UIHostingController(rootView: VideoFeedView(model: model, environment: environment))
         addChild(hostVC)
         hostVC.view.frame = view.bounds
         hostVC.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -141,6 +153,14 @@ enum VideoFeedRow: Identifiable, Sendable, Equatable {
     }
 }
 
+extension VideoFeedRow {
+    /// Seeded shuffle: the N-th Shuffle tap gives the same order on the VelocityUI and Texture screens.
+    static func shuffled(_ tiles: [VideoFeedRow], round: Int) -> [VideoFeedRow] {
+        var rng = SplitMix64(seed: 0x5_4FF1E &+ UInt64(round))
+        return tiles.shuffled(using: &rng)
+    }
+}
+
 /// Small deterministic generator, so the demo grid is stable between launches and in tests.
 struct SplitMix64: RandomNumberGenerator {
     private var state: UInt64
@@ -157,13 +177,19 @@ struct SplitMix64: RandomNumberGenerator {
 
 // MARK: - SwiftUI feed view
 
+/// Holds the feed's items so the Shuffle button can replace them.
+@MainActor @Observable
+private final class VideoFeedModel {
+    var tiles: [VideoFeedRow] = []
+}
+
 private struct VideoFeedView: View {
-    let tiles: [VideoFeedRow]
+    let model: VideoFeedModel
     let environment: RenderEnvironment
 
     var body: some View {
         AsyncFeed(
-            items: tiles, environment: environment,
+            items: model.tiles, environment: environment,
             layout: .grid(columns: VideoFeedRow.columns, spacing: VideoFeedRow.spacing)
         ) { tile in
             VideoGridTile(tile: tile)

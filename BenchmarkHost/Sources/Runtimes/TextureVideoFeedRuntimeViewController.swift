@@ -21,6 +21,7 @@ final class TextureVideoFeedRuntimeViewController: ASDKViewController<ASCollecti
     private let harness: BenchmarkHarness
     private var tiles: [VideoFeedRow] = []
     private var liveMetrics: LiveMetricsController?
+    private var shuffleRound = 0
 
     init(items: [BenchmarkItem], harness: BenchmarkHarness) {
         self.items = items
@@ -31,6 +32,8 @@ final class TextureVideoFeedRuntimeViewController: ASDKViewController<ASCollecti
         layout.sectionInset = .zero
         super.init(node: ASCollectionNode(collectionViewLayout: layout))
         title = "Texture — Video feed"
+        navigationItem.rightBarButtonItem = UIBarButtonItem(
+            title: "Shuffle", style: .plain, target: self, action: #selector(shuffleTiles))
         node.dataSource = self
         node.delegate = self
         // Same lead as the Texture list runtime.
@@ -51,6 +54,15 @@ final class TextureVideoFeedRuntimeViewController: ASDKViewController<ASCollecti
             self.tiles = VideoFeedRow.mix(items, gifs: gifs)
             self.node.reloadData(completion: nil)
         }
+    }
+
+    /// Same seeded order as the VelocityUI screen. reloadData is the plain Texture way to swap
+    /// the whole data source: it drops every cell node and builds new ones.
+    @objc private func shuffleTiles() {
+        guard !tiles.isEmpty else { return }
+        shuffleRound += 1
+        tiles = VideoFeedRow.shuffled(tiles, round: shuffleRound)
+        node.reloadData()
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -113,9 +125,10 @@ private final class TextureVideoFeedTileNode: ASCellNode, @unchecked Sendable {
             image.contentMode = .scaleAspectFill
             image.backgroundColor = UIColor(hue: item.placeholderHue, saturation: 0.5, brightness: 0.8, alpha: 1)
             content = image
-        case .video(_, let clip):
+        case .video:
+            // The asset is set in didEnterPreloadState: ASVideoNode.setAsset asserts main thread,
+            // and Texture builds cell nodes on a background queue.
             let video = ASVideoNode()
-            video.asset = AVURLAsset(url: clip.url)
             video.gravity = AVLayerVideoGravity.resizeAspectFill.rawValue
             video.shouldAutoplay = true
             video.shouldAutorepeat = true
@@ -146,8 +159,9 @@ private final class TextureVideoFeedTileNode: ASCellNode, @unchecked Sendable {
                     (self.content as? ASImageNode)?.animatedImage = TextureGIFImage(data: data)
                     self.gifTask = nil
                 }
-            case .video:
-                break // ASVideoNode loads its asset on preload by itself.
+            case .video(_, let clip):
+                guard let video = content as? ASVideoNode, video.asset == nil else { return }
+                video.asset = AVURLAsset(url: clip.url) // Re-triggers ASVideoNode's own preload.
             }
         }
     }
