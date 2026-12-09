@@ -29,6 +29,10 @@ published to a hosted fork; see `VelocityUI-8dz`. If `Vendor/Texture` is
 missing (fresh checkout on another machine), see that issue for how to
 regenerate it.
 
+A second local edit turns on Texture's video nodes: `Source/Base/ASAvailability.h`
+sets `AS_USE_VIDEO` to `1` (upstream default `0`), which the "Texture — Video feed"
+screen needs for `ASVideoNode`. Re-apply it when regenerating `Vendor/Texture`.
+
 ## Launch Arguments
 
 | Argument | Values | Default |

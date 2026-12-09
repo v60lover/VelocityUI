@@ -11,10 +11,13 @@ import VelocityUI
 @MainActor
 final class VelocityUIVideoFeedRuntimeViewController: UIViewController {
     private let items: [BenchmarkItem]
+    private let harness: BenchmarkHarness
     private let environment = RenderEnvironment()
+    private var liveMetrics: LiveMetricsController?
 
-    init(items: [BenchmarkItem]) {
+    init(items: [BenchmarkItem], harness: BenchmarkHarness) {
         self.items = items
+        self.harness = harness
         super.init(nibName: nil, bundle: nil)
         title = "VelocityUI — Video feed"
     }
@@ -40,6 +43,28 @@ final class VelocityUIVideoFeedRuntimeViewController: UIViewController {
         hostVC.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         view.addSubview(hostVC.view)
         hostVC.didMove(toParent: self)
+        // The feed's scroll view exists after the hosting controller's first layout pass.
+        DispatchQueue.main.async { [weak self] in self?.startMetrics() }
+    }
+
+    private func startMetrics() {
+        guard liveMetrics == nil, viewIfLoaded?.window != nil, let scrollView = view.firstScrollView else { return }
+        let c = LiveMetricsController(
+            scrollView: scrollView, harness: harness, imageMode: LaunchArguments().imageMode,
+            runtimeLabel: "VelocityUI-video")
+        c.start()
+        liveMetrics = c
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        startMetrics() // No-op until the feed is mounted; covers a mount that beat the window.
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        liveMetrics?.stop()
+        liveMetrics = nil
     }
 }
 
