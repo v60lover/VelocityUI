@@ -22,8 +22,10 @@ final class VelocityUIVideoFeedRuntimeViewController: UIViewController {
         self.harness = harness
         super.init(nibName: nil, bundle: nil)
         title = "VelocityUI — Video feed"
-        navigationItem.rightBarButtonItem = UIBarButtonItem(
-            title: "Shuffle", style: .plain, target: self, action: #selector(shuffleTiles))
+        navigationItem.rightBarButtonItems = [
+            UIBarButtonItem(title: "Shuffle", style: .plain, target: self, action: #selector(shuffleTiles)),
+            UIBarButtonItem(title: "Nearby", style: .plain, target: self, action: #selector(shuffleNearby)),
+        ]
     }
 
     /// Replaces the feed's items with a reordered copy, so AsyncFeed diffs a real data update.
@@ -31,6 +33,13 @@ final class VelocityUIVideoFeedRuntimeViewController: UIViewController {
         guard !model.tiles.isEmpty else { return }
         shuffleRound += 1
         model.tiles = VideoFeedRow.shuffled(model.tiles, round: shuffleRound)
+    }
+
+    /// Same reorder as the Texture screen's Nearby button: tiles swap with nearby tiles only.
+    @objc private func shuffleNearby() {
+        guard !model.tiles.isEmpty else { return }
+        shuffleRound += 1
+        model.tiles = VideoFeedRow.shuffledNearby(model.tiles, round: shuffleRound)
     }
 
     @available(*, unavailable)
@@ -158,6 +167,15 @@ extension VideoFeedRow {
     static func shuffled(_ tiles: [VideoFeedRow], round: Int) -> [VideoFeedRow] {
         var rng = SplitMix64(seed: 0x5_4FF1E &+ UInt64(round))
         return tiles.shuffled(using: &rng)
+    }
+
+    /// Seeded shuffle inside each run of `groupSize` tiles (4 rows), so tiles trade places with
+    /// on-screen neighbours and a move animation has somewhere visible to go.
+    static func shuffledNearby(_ tiles: [VideoFeedRow], round: Int, groupSize: Int = 12) -> [VideoFeedRow] {
+        var rng = SplitMix64(seed: 0x4EA2B &+ UInt64(round))
+        return stride(from: 0, to: tiles.count, by: groupSize).flatMap { start in
+            tiles[start..<min(start + groupSize, tiles.count)].shuffled(using: &rng)
+        }
     }
 }
 

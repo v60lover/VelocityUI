@@ -32,8 +32,10 @@ final class TextureVideoFeedRuntimeViewController: ASDKViewController<ASCollecti
         layout.sectionInset = .zero
         super.init(node: ASCollectionNode(collectionViewLayout: layout))
         title = "Texture — Video feed"
-        navigationItem.rightBarButtonItem = UIBarButtonItem(
-            title: "Shuffle", style: .plain, target: self, action: #selector(shuffleTiles))
+        navigationItem.rightBarButtonItems = [
+            UIBarButtonItem(title: "Shuffle", style: .plain, target: self, action: #selector(shuffleTiles)),
+            UIBarButtonItem(title: "Nearby", style: .plain, target: self, action: #selector(shuffleNearby)),
+        ]
         node.dataSource = self
         node.delegate = self
         // Same lead as the Texture list runtime.
@@ -56,13 +58,34 @@ final class TextureVideoFeedRuntimeViewController: ASDKViewController<ASCollecti
         }
     }
 
-    /// Same seeded order as the VelocityUI screen. reloadData is the plain Texture way to swap
-    /// the whole data source: it drops every cell node and builds new ones.
+    /// Same seeded order as the VelocityUI screen.
     @objc private func shuffleTiles() {
         guard !tiles.isEmpty else { return }
         shuffleRound += 1
-        tiles = VideoFeedRow.shuffled(tiles, round: shuffleRound)
-        node.reloadData()
+        moveTiles(to: VideoFeedRow.shuffled(tiles, round: shuffleRound))
+    }
+
+    /// Tiles swap with nearby tiles only, so the move animation stays on screen.
+    @objc private func shuffleNearby() {
+        guard !tiles.isEmpty else { return }
+        shuffleRound += 1
+        moveTiles(to: VideoFeedRow.shuffledNearby(tiles, round: shuffleRound))
+    }
+
+    /// A batch of moves (not reloadData) keeps the cell nodes alive and lets Texture animate
+    /// every tile to its new slot. `newTiles` must be a permutation of `tiles`.
+    private func moveTiles(to newTiles: [VideoFeedRow]) {
+        let oldIndex = Dictionary(tiles.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
+        tiles = newTiles
+        let moves = newTiles.enumerated().compactMap { newIdx, tile -> (Int, Int)? in
+            guard let old = oldIndex[tile.id], old != newIdx else { return nil }
+            return (old, newIdx)
+        }
+        node.performBatch(animated: true, updates: {
+            for (old, new) in moves {
+                node.moveItem(at: IndexPath(item: old, section: 0), to: IndexPath(item: new, section: 0))
+            }
+        }, completion: nil)
     }
 
     override func viewDidAppear(_ animated: Bool) {

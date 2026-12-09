@@ -73,4 +73,16 @@ final class VideoFeedRowTests: XCTestCase {
     func testNoGIFsKeepsTheVideoOnlyLayout() {
         XCTAssertFalse(VideoFeedRow.mix(items).contains { if case .gif = $0 { return true }; return false })
     }
+
+    /// Nearby shuffle only reorders tiles inside each group, so every tile stays in its group.
+    func testNearbyShuffleKeepsEachTileInItsGroup() {
+        let tiles = VideoFeedRow.mix(items)
+        let shuffled = VideoFeedRow.shuffledNearby(tiles, round: 1, groupSize: 12)
+        XCTAssertNotEqual(shuffled.map(\.id), tiles.map(\.id), "the order must change")
+        for start in stride(from: 0, to: tiles.count, by: 12) {
+            let group = start..<min(start + 12, tiles.count)
+            XCTAssertEqual(Set(shuffled[group].map(\.id)), Set(tiles[group].map(\.id)), "group at \(start)")
+        }
+        XCTAssertEqual(VideoFeedRow.shuffledNearby(tiles, round: 1).map(\.id), shuffled.map(\.id), "seeded")
+    }
 }
