@@ -22,11 +22,7 @@ extension FeedScrollView {
         let viewportTop    = contentOffset.y
         let viewportBottom = viewportTop + bounds.height
 
-        let visRange = layoutProvider.visibleIndexRange(
-            in: resolvedFrames,
-            viewportTop: viewportTop,
-            viewportBottom: viewportBottom
-        )
+        let visRange = visibleIndexRange(viewportTop: viewportTop, viewportBottom: viewportBottom)
         _testHooks.lastVisibleRange = visRange
 
         // Keep-range for recycle decisions: same warm window that drives pipeline notification.
@@ -153,7 +149,7 @@ extension FeedScrollView {
                 let realHeight = entry.layout.totalFrame.height
                 var mountFrame = frame
                 if realHeight > 0 {
-                    let delta = layoutProvider.refineFrame(&resolvedFrames, at: index, newHeight: realHeight)
+                    let delta = refineFrame(at: index, newHeight: realHeight)
                     if delta != 0 {
                         applyContentHeightDelta(delta)
                         didRefineDuringMount = true
@@ -255,13 +251,11 @@ extension FeedScrollView {
     func warmRange(viewportTop: CGFloat, viewportBottom: CGFloat) -> Range<Int> {
         switch warmWindow {
         case .items(let ahead, let behind):
-            let vis = layoutProvider.visibleIndexRange(
-                in: resolvedFrames, viewportTop: viewportTop, viewportBottom: viewportBottom)
+            let vis = visibleIndexRange(viewportTop: viewportTop, viewportBottom: viewportBottom)
             return max(0, vis.lowerBound - behind) ..< min(resolvedFrames.count, vis.upperBound + ahead)
         case .screens(let leading, let trailing):
             let H = bounds.height
-            return layoutProvider.visibleIndexRange(
-                in: resolvedFrames,
+            return visibleIndexRange(
                 viewportTop:    viewportTop    - trailing * H,
                 viewportBottom: viewportBottom + leading  * H)
         }
@@ -286,8 +280,7 @@ extension FeedScrollView {
 
         let visTop    = contentOffset.y
         let visBottom = visTop + bounds.height
-        let visRange  = layoutProvider.visibleIndexRange(
-            in: resolvedFrames, viewportTop: visTop, viewportBottom: visBottom)
+        let visRange  = visibleIndexRange(viewportTop: visTop, viewportBottom: visBottom)
         let leading   = visRange.lowerBound
 
         guard leading != lastNotifiedLeadingIndex else { return }

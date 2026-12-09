@@ -7,25 +7,30 @@ import CoreGraphics
 /// `runningMaxBottom` and `suffixMinTop` never decrease, even where raw `minY`/`maxY` do.
 struct SpanVisibilityIndex: Sendable {
     /// `runningMaxBottom[i]` = max `maxY` over items `0...i`.
-    let runningMaxBottom: [CGFloat]
+    private(set) var runningMaxBottom: [CGFloat] = []
     /// `suffixMinTop[i]` = min `minY` over items `i..<count`.
-    let suffixMinTop: [CGFloat]
+    private(set) var suffixMinTop: [CGFloat] = []
 
     init(frames: [CGRect]) {
-        var bottoms = [CGFloat](repeating: 0, count: frames.count)
-        var running = -CGFloat.infinity
-        for (i, f) in frames.enumerated() {
-            running = max(running, f.maxY)
-            bottoms[i] = running
+        rebuild(frames: frames)
+    }
+
+    /// Recomputes both arrays after frames moved, reusing their storage when the count is unchanged.
+    mutating func rebuild(frames: [CGRect]) {
+        if runningMaxBottom.count != frames.count {
+            runningMaxBottom = [CGFloat](repeating: 0, count: frames.count)
+            suffixMinTop = [CGFloat](repeating: 0, count: frames.count)
         }
-        var tops = [CGFloat](repeating: 0, count: frames.count)
+        var running = -CGFloat.infinity
+        for i in frames.indices {
+            running = max(running, frames[i].maxY)
+            runningMaxBottom[i] = running
+        }
         var suffix = CGFloat.infinity
         for i in frames.indices.reversed() {
             suffix = min(suffix, frames[i].minY)
-            tops[i] = suffix
+            suffixMinTop[i] = suffix
         }
-        runningMaxBottom = bottoms
-        suffixMinTop = tops
     }
 
     /// Smallest contiguous range holding every item that overlaps `[top, bottom)`; it may also

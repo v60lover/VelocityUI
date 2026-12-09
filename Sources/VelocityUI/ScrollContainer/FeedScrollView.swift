@@ -120,6 +120,10 @@ public final class FeedScrollView<Item: Identifiable & Sendable>: UIScrollView, 
     var forceTableRebuild = false
     /// Absolute frames in scroll-content coordinates. Parallel to `items`.
     var resolvedFrames: [CGRect] = []
+    /// Row table and visibility arrays for a `SpanGridLayoutProvider`; `nil` for other layouts.
+    var spanGridState: SpanGridState?
+    /// Each item's grid span for a `SpanGridLayoutProvider`; `nil` = every tile `.one`.
+    var spanForItem: ((Item) -> GridSpan)?
     /// Previous snapshot passed to RenderDiffer.
     var snapshot: LayoutSnapshot = LayoutSnapshot(tables: [])
 

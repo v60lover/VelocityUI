@@ -33,7 +33,7 @@ extension FeedScrollView {
     }
 
     /// Picks each item's height (needs `tables`/`oldFrames`/measurement), then hands positioning
-    /// off to `layoutProvider.frames(for:availableWidth:)` — safe because every provider only
+    /// off to `placeFrames` (the layout provider) — safe because every provider only
     /// reads `totalFrame.height` from its input.
     func rebuildFrames(oldFrames: [CGRect], survivors: [(prevIdx: Int, nextIdx: Int)]) {
         let w = containerWidth
@@ -60,7 +60,7 @@ extension FeedScrollView {
             }
             layouts.append(ResolvedLayout(totalFrame: CGRect(x: 0, y: 0, width: 0, height: h)))
         }
-        resolvedFrames = layoutProvider.frames(for: layouts, availableWidth: w)
+        resolvedFrames = placeFrames(layouts, availableWidth: w)
     }
 
     /// Refines heights for indices where WorkingRange has committed real layouts.
@@ -110,7 +110,7 @@ extension FeedScrollView {
             let realHeight = entry.layout.totalFrame.height
             guard realHeight > 0 else { continue }
 
-            let delta = layoutProvider.refineFrame(&resolvedFrames, at: index, newHeight: realHeight)
+            let delta = refineFrame(at: index, newHeight: realHeight)
             applyContentHeightDelta(delta)
             refined.append(index)
 
@@ -179,7 +179,7 @@ extension FeedScrollView {
         } else if tailFollowMode != .off {
             // A tail-spacer floor can already sit above natural height — blindly adding `delta`
             // on top would over-count. Recompute directly instead; O(1) for VerticalLayoutProvider.
-            contentSize.height = tailSpacerFloor(naturalHeight: layoutProvider.contentHeight(for: resolvedFrames))
+            contentSize.height = tailSpacerFloor(naturalHeight: naturalContentHeight())
         } else {
             contentSize.height += delta
         }
@@ -201,7 +201,7 @@ extension FeedScrollView {
     func flushDeferredContentSizeIfNeeded() {
         guard _deferredContentSizeDelta != 0, !isInBounceRegion || isScrollAtRest else { return }
         if tailFollowMode != .off {
-            contentSize.height = tailSpacerFloor(naturalHeight: layoutProvider.contentHeight(for: resolvedFrames))
+            contentSize.height = tailSpacerFloor(naturalHeight: naturalContentHeight())
         } else {
             contentSize.height += _deferredContentSizeDelta
         }
@@ -212,7 +212,7 @@ extension FeedScrollView {
         // In an edge bounce, defer: writing the authoritative height now perturbs the animation.
         // resolvedFrames stays truthful, so the post-settle flush lands the correct height.
         guard !isInBounceRegion else { return }
-        let height = tailSpacerFloor(naturalHeight: layoutProvider.contentHeight(for: resolvedFrames))
+        let height = tailSpacerFloor(naturalHeight: naturalContentHeight())
         let target = CGSize(width: containerWidth, height: height)
         // Absolute write already carries the full truth from resolvedFrames — any accumulated
         // delta is now subsumed, so clear it to avoid a double-apply on the next flush.
