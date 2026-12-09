@@ -59,7 +59,7 @@ public struct GridLayoutProvider: LayoutProvider, Sendable {
 
     /// Single source of truth for the column-width formula — shared by `frames(for:)` and
     /// `measureWidth(availableWidth:)` so positioning and measurement can never silently disagree.
-    fileprivate static func colWidth(availableWidth: CGFloat, columns: Int, spacing: CGFloat) -> CGFloat {
+    static func colWidth(availableWidth: CGFloat, columns: Int, spacing: CGFloat) -> CGFloat {
         (availableWidth - spacing * CGFloat(columns - 1)) / CGFloat(columns)
     }
 }
