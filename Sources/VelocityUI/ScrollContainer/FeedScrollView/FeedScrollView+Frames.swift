@@ -9,7 +9,7 @@ extension FeedScrollView {
     // MARK: - Frame management
 
     /// Rebuilds `resolvedFrames` in the current `tables` order. Heights come from
-    /// `oldFrames[s.prevIdx]` for each survivor pair; other indices fall back to the synchronous
+    /// `oldFrames[s.prevIdx]` for each measured survivor pair; other indices fall back to the synchronous
     /// `intrinsicHeight(for:width:)` estimate, and only to the flat `estimatedItemHeight`
     /// placeholder when intrinsic height can't be computed. Without the intrinsic fallback,
     /// every unmeasured image row would seed the flat estimate until the async pipeline
@@ -39,7 +39,9 @@ extension FeedScrollView {
         let w = containerWidth
         let measureW = measureWidth(for: w)
         var knownHeight = [CGFloat?](repeating: nil, count: tables.count)
-        for s in survivors where s.prevIdx < oldFrames.count {
+        // A survivor whose old height was itself an estimate is not known: it stays estimated
+        // at its new index, or refineKnownFrames never corrects it (VelocityUI-zxa2).
+        for s in survivors where s.prevIdx < oldFrames.count && !estimatedIndices.contains(s.prevIdx) {
             knownHeight[s.nextIdx] = oldFrames[s.prevIdx].height
         }
         estimatedIndices.removeAll(keepingCapacity: true)
@@ -65,13 +67,19 @@ extension FeedScrollView {
     /// Processes indices in ascending order — `refineFrame` shifts later
     /// frames (rows, on a grid) by the delta, and a row's max includes earlier refined siblings,
     /// so lowest-index-first is required for correct propagation.
-    /// O(1) early-exit when `estimatedIndices` is empty (steady state).
+    /// O(1) early-exit when `estimatedIndices` is empty (steady state); otherwise O(ring capacity).
     func refineKnownFrames() {
         guard !estimatedIndices.isEmpty || !_pendingFragmentIndices.isEmpty else { return }
 
         _refineIndexBuffer.removeAll(keepingCapacity: true)
-        _refineIndexBuffer.append(contentsOf: estimatedIndices)
-        for i in _pendingFragmentIndices where !estimatedIndices.contains(i) {
+        // An estimated index can only refine from a WorkingRange entry, which exists only inside
+        // the ring's window: scan that window (<= capacity) instead of the whole feed's estimates.
+        let windowStart = workingRange.currentRangeStart
+        let window = windowStart..<max(windowStart, min(windowStart + workingRange.capacity, resolvedFrames.count))
+        for i in window where estimatedIndices.contains(i) {
+            _refineIndexBuffer.append(i)
+        }
+        for i in _pendingFragmentIndices where !(window.contains(i) && estimatedIndices.contains(i)) {
             _refineIndexBuffer.append(i)
         }
         _refineIndexBuffer.sort()

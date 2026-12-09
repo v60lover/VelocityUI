@@ -2345,6 +2345,36 @@ final class FeedScrollViewTests: XCTestCase {
         }
         XCTAssertEqual(feedDefault.contentSize, feedExplicit.contentSize)
     }
+
+    // MARK: - 32. Reorder keeps never-measured survivors estimated (VelocityUI-zxa2)
+
+    /// A survivor whose old height was only an estimate must stay in `estimatedIndices` at its new
+    /// index. Otherwise the placeholder height is promoted to "known", `refineKnownFrames` never
+    /// revisits it, and a shuffled grid shows rows padded with blank bands.
+    func testReorder_keepsUnmeasuredSurvivorsEstimated() {
+        let env = makeEnvironment()
+        let feed = FeedScrollView<TestItem>(
+            environment: env,
+            frame: CGRect(x: 0, y: 0, width: 375, height: 812),
+            layoutProvider: GridLayoutProvider(columns: 3, spacing: 2)
+        )
+        feed.cellBuilder = { item in AsyncImageNode(url: nil, aspectRatio: item.aspectRatio) }
+        let initial = items(count: 30, aspectRatio: 1.0)
+        feed.items = initial
+        feed.layoutSubviews()
+
+        // No await: the async pipeline has not committed anything, so every height is an estimate.
+        let before = feed.estimatedIndices
+        XCTAssertEqual(before, Set(0..<30), "Precondition: nothing is measured before the reorder")
+
+        feed.items = Array(initial.reversed())
+        feed.layoutSubviews()
+
+        let expected = Set(before.map { 29 - $0 })
+        XCTAssertTrue(expected.isSubset(of: feed.estimatedIndices),
+            "Reordered survivors with estimated heights must stay estimated; missing: "
+            + "\(expected.subtracting(feed.estimatedIndices).sorted())")
+    }
 }
 /// Serves a small JPEG for any request, but only once `open()` is called. Blocks the loader
 /// thread until then, so a test decides when image bytes may arrive.
