@@ -46,7 +46,7 @@ struct SpanGridPlacement: Sendable {
         frames.reserveCapacity(heights.count)
         for i in heights.indices {
             let s = clamped[i]
-            let width = CGFloat(s.columns) * colWidth + CGFloat(s.columns - 1) * spacing
+            let width = MeasureWidths.spanWidth(columns: s.columns, columnWidth: colWidth, spacing: spacing)
             let height = rowHeight.map { CGFloat(s.rows) * $0 + CGFloat(s.rows - 1) * spacing } ?? heights[i]
             let x = CGFloat(placer.col[i]) * (colWidth + spacing)
             frames.append(CGRect(x: x, y: rowTops[placer.row[i]], width: width, height: height))

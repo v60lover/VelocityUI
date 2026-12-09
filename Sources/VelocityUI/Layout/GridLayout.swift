@@ -14,6 +14,18 @@ public enum GridLayout: Sendable {
 }
 
 extension GridLayout {
+    /// Row-major grid that can hold tiles spanning several columns, and with `.fixed` row height
+    /// several rows (spans come from `AsyncFeed.gridSpan(_:)`). A tile that does not fit in the
+    /// current row waits while later tiles fill it, so holes appear only at the end.
+    public static func grid(columns: Int, spacing: CGFloat = 8, rowHeight: GridRowHeight) -> GridLayout {
+        switch rowHeight {
+        case .flexible:
+            return .custom(SpanGridLayoutProvider(columns: columns, spacing: spacing))
+        case .fixed(let height):
+            return .custom(SpanGridLayoutProvider(columns: columns, spacing: spacing, rowHeight: height))
+        }
+    }
+
     /// Returns the layout provider for this strategy. `.vertical`/`.grid` allocate a new struct each
     /// access — cache the result if calling in a tight loop.
     public var provider: any LayoutProvider {

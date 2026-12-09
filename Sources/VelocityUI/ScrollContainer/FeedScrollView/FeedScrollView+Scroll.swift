@@ -136,7 +136,7 @@ extension FeedScrollView {
                 spawnMediaFetches(for: cell, fragments: entering, itemID: table.itemID,
                                   syncMap: syncMap)
             } else if let entry = environment.layoutCache.cachedEntry(
-                for: CacheKey(layoutHash: table.layoutHash, width: measureWidth(for: lastLayoutWidth))
+                for: CacheKey(layoutHash: table.layoutHash, width: measureWidth(for: lastLayoutWidth, at: index))
             ) {
                 // WorkingRange miss, but LayoutCache already has the entry (prior pipeline pass,
                 // or AsyncFeed.warmUp()). Materialize inline so this cell gets real fragments
@@ -295,7 +295,7 @@ extension FeedScrollView {
         let capturedTables = tables
         // The measure width, not the raw container width, so RenderPipeline's CacheKey calls
         // key on the same width every read site uses.
-        let capturedWidth  = measureWidth(for: bounds.width)
+        let capturedWidths = measureWidths(for: bounds.width)
         let capturedScale  = max(1, traitCollection.displayScale)  // same guard as spawnMediaFetches
         let capturedDirection = scrollDirection
 
@@ -315,7 +315,7 @@ extension FeedScrollView {
                 leadingIndex: leading,
                 workingRange: self.workingRange,
                 tables: capturedTables,
-                availableWidth: capturedWidth,
+                widths: capturedWidths,
                 scale: capturedScale,
                 direction: capturedDirection,
                 invalidate: shouldInvalidate,

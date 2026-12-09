@@ -34,10 +34,15 @@ extension FeedScrollView {
     }
 
     /// Rebuilds `interactionOverlay.accessibilityElements` once, only if the mounted SET
-    /// changed this pass. Called at the end of `updateVisibleCells()`.
+    /// changed this pass. Called at the end of `updateVisibleCells()`. Ordered by screen
+    /// position (top, then left), not index: in a span grid a waiting tile sits below later ones.
     func flushAccessibilityElementsIfNeeded() {
         guard _accessibilityElementsDirty else { return }
-        interactionOverlay.accessibilityElements = Array(accessibilityElementsByIndex.values)
+        let ordered = accessibilityElementsByIndex.keys.sorted { a, b in
+            let fa = frameMap[a] ?? .zero, fb = frameMap[b] ?? .zero
+            return (fa.minY, fa.minX, a) < (fb.minY, fb.minX, b)
+        }
+        interactionOverlay.accessibilityElements = ordered.compactMap { accessibilityElementsByIndex[$0] }
         _accessibilityElementsDirty = false
     }
 

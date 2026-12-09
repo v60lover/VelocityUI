@@ -15,13 +15,17 @@ final class VelocityUIGridRuntimeViewController: UIViewController {
     private let harness: BenchmarkHarness
     private let environment: RenderEnvironment
     private let variableHeight: Bool
+    private let promos: Bool
     private var liveMetrics: LiveMetricsController?
 
     /// `variableHeight`: tiles use the item's real aspect ratio plus a 1-4 line caption, so rows
     /// differ in height and exercise row-aware frame refinement (VelocityUI-2uk3).
-    init(items: [BenchmarkItem], harness: BenchmarkHarness, variableHeight: Bool = false) {
+    /// `promos`: about 1 tile in 11 becomes a full-width 3x1 promo at a scattered position, laid
+    /// out by the span grid (`.gridSpan`); a promo that does not fit waits for its row to fill.
+    init(items: [BenchmarkItem], harness: BenchmarkHarness, variableHeight: Bool = false, promos: Bool = false) {
         self.benchmarkItems = items
         self.variableHeight = variableHeight
+        self.promos = promos
         self.harness = harness
         self.environment = RenderEnvironment(
             contentDeliveryObserver: { kind in
@@ -37,7 +41,7 @@ final class VelocityUIGridRuntimeViewController: UIViewController {
             }
         )
         super.init(nibName: nil, bundle: nil)
-        title = variableHeight ? "Grid — variable height" : "VelocityUI — Grid"
+        title = promos ? "Grid — promos" : variableHeight ? "Grid — variable height" : "VelocityUI — Grid"
     }
 
     @available(*, unavailable)
@@ -45,7 +49,8 @@ final class VelocityUIGridRuntimeViewController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        let feedView = VelocityUIGridFeedView(items: benchmarkItems, environment: environment, variableHeight: variableHeight)
+        let feedView = VelocityUIGridFeedView(
+            items: benchmarkItems, environment: environment, variableHeight: variableHeight, promos: promos)
         let hostVC = UIHostingController(rootView: feedView)
         addChild(hostVC)
         hostVC.view.frame = view.bounds
@@ -57,7 +62,7 @@ final class VelocityUIGridRuntimeViewController: UIViewController {
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         guard let scrollView = view.firstScrollView, liveMetrics == nil else { return }
-        let c = LiveMetricsController(scrollView: scrollView, harness: harness, imageMode: LaunchArguments().imageMode, runtimeLabel: variableHeight ? "VelocityUI-grid-varh" : "VelocityUI-grid")
+        let c = LiveMetricsController(scrollView: scrollView, harness: harness, imageMode: LaunchArguments().imageMode, runtimeLabel: promos ? "VelocityUI-grid-promo" : variableHeight ? "VelocityUI-grid-varh" : "VelocityUI-grid")
         c.start()
         liveMetrics = c
     }
@@ -69,12 +74,23 @@ private struct VelocityUIGridFeedView: View {
     let items: [BenchmarkItem]
     let environment: RenderEnvironment
     let variableHeight: Bool
+    let promos: Bool
 
     var body: some View {
-        AsyncFeed(items: items, environment: environment, layout: .grid(columns: 3, spacing: 6)) { item in
-            VelocityUIGridBenchmarkCell(item: item, variableHeight: variableHeight)
+        let feed = AsyncFeed(items: items, environment: environment, layout: .grid(columns: 3, spacing: 6)) { item in
+            VelocityUIGridBenchmarkCell(item: item, variableHeight: variableHeight, isPromo: promos && Self.isPromo(item))
         }
         .prefetchScreens(leading: 2, trailing: 1)
+        if promos {
+            feed.gridSpan { Self.isPromo($0) ? GridSpan(columns: 3) : .one }
+        } else {
+            feed
+        }
+    }
+
+    /// Deterministic but scattered, so promos land at every column offset.
+    static func isPromo(_ item: BenchmarkItem) -> Bool {
+        (item.id &* 2_654_435_761) % 11 == 0
     }
 }
 
@@ -86,10 +102,11 @@ private struct VelocityUIGridFeedView: View {
 private struct VelocityUIGridBenchmarkCell: RenderView {
     let item: BenchmarkItem
     let variableHeight: Bool
+    var isPromo = false
 
     var renderBody: VStackNode {
         VStackNode(alignment: .leading, spacing: 4) {
-            AsyncImageNode(url: item.imageURL, aspectRatio: variableHeight ? CGFloat(item.aspectRatio) : 1, contentMode: .fill)
+            AsyncImageNode(url: item.imageURL, aspectRatio: isPromo ? 3 : variableHeight ? CGFloat(item.aspectRatio) : 1, contentMode: .fill)
                 .cornerRadius(4)
                 .placeholder(thumbnail: item.thumbnailData)
                 .placeholder(blurHash: item.blurHash)

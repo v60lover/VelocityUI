@@ -176,7 +176,7 @@ extension FeedScrollView {
     private func evictChangedResidentRasters(previousTable: NodeTable, newTable: NodeTable, nextIdx: Int) {
         guard nextIdx < items.count else { return }
         let itemID = items[nextIdx].id
-        let width = measureWidth(for: containerWidth)
+        let width = measureWidth(for: containerWidth, at: nextIdx)
         guard let (prevBlocks, _) = flatBlocks(for: previousTable, itemID: itemID, width: width),
               let (newBlocks, _) = flatBlocks(for: newTable, itemID: itemID, width: width)
         else { return }

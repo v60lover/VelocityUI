@@ -63,7 +63,7 @@ final class RuntimePickerViewController: UITableViewController {
     override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
         switch section {
         case 0: return runtimes.count
-        default: return 8
+        default: return 9
         }
     }
 
@@ -88,6 +88,12 @@ final class RuntimePickerViewController: UITableViewController {
             content.secondaryText = "Scroll benchmark"
             content.image = UIImage(systemName: "square.stack.3d.up")
         default:
+            if indexPath.row == 8 {
+                content.text = "VelocityUI — Grid with promos"
+                content.secondaryText = "Full-width 3x1 promo tiles at scattered positions (span grid)"
+                content.image = UIImage(systemName: "rectangle.grid.1x2")
+                break
+            }
             if indexPath.row >= 6 {
                 let grid = indexPath.row == 6
                 content.text = grid ? "VelocityUI — GIF grid" : "VelocityUI — GIF feed"
@@ -139,6 +145,11 @@ final class RuntimePickerViewController: UITableViewController {
             let vc = makeRuntimeVC(runtime: runtime)
             navigationController?.pushViewController(vc, animated: true)
         default:
+            if indexPath.row == 8 {
+                navigationController?.pushViewController(
+                    VelocityUIGridRuntimeViewController(items: items, harness: harness, promos: true), animated: true)
+                return
+            }
             if indexPath.row >= 6 {
                 let mode: VelocityUIGIFRuntimeViewController.Mode = indexPath.row == 6 ? .grid : .feed
                 navigationController?.pushViewController(

@@ -37,7 +37,8 @@ extension FeedScrollView {
     /// reads `totalFrame.height` from its input.
     func rebuildFrames(oldFrames: [CGRect], survivors: [(prevIdx: Int, nextIdx: Int)]) {
         let w = containerWidth
-        let measureW = measureWidth(for: w)
+        let spans = currentItemSpans()
+        let widths = measureWidths(base: measureWidth(for: w), spans: spans)
         var knownHeight = [CGFloat?](repeating: nil, count: tables.count)
         // A survivor whose old height was itself an estimate is not known: it stays estimated
         // at its new index, or refineKnownFrames never corrects it (VelocityUI-zxa2).
@@ -51,7 +52,7 @@ extension FeedScrollView {
             let h: CGFloat
             if let known = knownHeight[i] {
                 h = known
-            } else if let intrinsic = intrinsicHeight(for: tables[i], width: measureW) {
+            } else if let intrinsic = intrinsicHeight(for: tables[i], width: widths.width(at: i)) {
                 h = intrinsic
                 estimatedIndices.insert(i)
             } else {
@@ -60,7 +61,7 @@ extension FeedScrollView {
             }
             layouts.append(ResolvedLayout(totalFrame: CGRect(x: 0, y: 0, width: 0, height: h)))
         }
-        resolvedFrames = placeFrames(layouts, availableWidth: w)
+        resolvedFrames = placeFrames(layouts, spans: spans, availableWidth: w)
     }
 
     /// Refines heights for indices where WorkingRange has committed real layouts.
@@ -96,7 +97,7 @@ extension FeedScrollView {
                 entry = wrEntry
             } else if _pendingFragmentIndices.contains(index), index < tables.count,
                       let cacheEntry = environment.layoutCache.cachedEntry(
-                          for: CacheKey(layoutHash: tables[index].layoutHash, width: measureWidth(for: lastLayoutWidth))
+                          for: CacheKey(layoutHash: tables[index].layoutHash, width: measureWidth(for: lastLayoutWidth, at: index))
                       ) {
                 // WorkingRange hasn't been populated by the pipeline yet, but LayoutCache
                 // already has the entry — materialize inline. Gated on _pendingFragmentIndices

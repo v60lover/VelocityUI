@@ -20,7 +20,8 @@ public struct AsyncFeed<
     /// `internal`, not `private`: `_testItemsDiffer(uiView:)` in AsyncFeed+TestHooks.swift reads this.
     let items: [Item]
     private let environment: RenderEnvironment
-    private let layout: GridLayout
+    /// `internal` so `AsyncFeed+GridSpan.swift` can read it.
+    let layout: GridLayout
     private let cellBuilder: @MainActor (Item) -> Cell
     private var warmWindow: WarmWindow = .screens(leading: 2, trailing: 1)
     private var reachEndThreshold: Int = 3
@@ -29,6 +30,8 @@ public struct AsyncFeed<
     private var onReachEnd: (@MainActor () async -> Void)? = nil
     private var tailFollowMode: TailFollowMode = .off
     private var pinTrigger: Int = 0
+    /// `internal` so `AsyncFeed+GridSpan.swift` can set and read it.
+    var gridSpan: (@MainActor (Item) -> GridSpan)? = nil
 
     // MARK: - Init
 
@@ -180,9 +183,10 @@ public struct AsyncFeed<
             environment: environment,
             warmWindow: warmWindow,
             reachEndThreshold: reachEndThreshold,
-            layoutProvider: layout.provider,
+            layoutProvider: resolvedLayoutProvider(),
             tailFollowMode: tailFollowMode
         )
+        view.spanForItem = gridSpan
 
         // Route through coordinator rather than capturing self (a value type) in view-stored
         // closures. Coordinator outlives each struct update, so a direct strong capture is safe.
@@ -209,6 +213,7 @@ public struct AsyncFeed<
         coordinator.onTap = onTap
         coordinator.onNodeTap = onNodeTap
         coordinator.onReachEnd = onReachEnd
+        uiView.spanForItem = gridSpan
 
         // Prefetch window is init-time only. Debug-assert values unchanged.
         #if DEBUG

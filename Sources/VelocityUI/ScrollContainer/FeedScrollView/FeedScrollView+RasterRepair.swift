@@ -36,6 +36,7 @@ extension FeedScrollView {
         }
         let capturedTables = tables
         let capturedWidth = measureWidth(for: bounds.width)
+        let capturedWidths = measureWidths(for: bounds.width)
         let capturedScale = max(1, traitCollection.displayScale)
         let pipeline = self.pipeline
         let workingRange = self.workingRange
@@ -61,6 +62,7 @@ extension FeedScrollView {
                 scale: capturedScale,
                 fragmentIDsByIndex: fragmentIDsByIndex,
                 tileDemandByIndex: tileDemandByIndex,
+                widths: capturedWidths,
                 isTableCurrent: { [weak self] index in
                     guard let self, index < self.tables.count else { return false }
                     return self.tables[index].layoutHash == expectedHashes[index]
