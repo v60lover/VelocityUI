@@ -63,7 +63,7 @@ final class RuntimePickerViewController: UITableViewController {
     override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
         switch section {
         case 0: return runtimes.count
-        default: return 10
+        default: return 11
         }
     }
 
@@ -88,6 +88,12 @@ final class RuntimePickerViewController: UITableViewController {
             content.secondaryText = "Scroll benchmark"
             content.image = UIImage(systemName: "square.stack.3d.up")
         default:
+            if indexPath.row == 10 {
+                content.text = "VelocityUI — Tags and LIVE badge"
+                content.secondaryText = "Wrapping tag chips (FlowStack) and a LIVE badge over videos (overlay)"
+                content.image = UIImage(systemName: "tag")
+                break
+            }
             if indexPath.row == 9 {
                 content.text = "VelocityUI — Grid with tall videos"
                 content.secondaryText = "1x3 vertical videos alternating left and right (fixed row height)"
@@ -151,6 +157,11 @@ final class RuntimePickerViewController: UITableViewController {
             let vc = makeRuntimeVC(runtime: runtime)
             navigationController?.pushViewController(vc, animated: true)
         default:
+            if indexPath.row == 10 {
+                navigationController?.pushViewController(
+                    VelocityUITagCardsRuntimeViewController(items: items, harness: harness), animated: true)
+                return
+            }
             if indexPath.row == 9 {
                 navigationController?.pushViewController(
                     VelocityUITallVideoGridRuntimeViewController(items: items, harness: harness), animated: true)

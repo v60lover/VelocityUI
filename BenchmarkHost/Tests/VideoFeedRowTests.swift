@@ -101,4 +101,16 @@ final class VideoFeedRowTests: XCTestCase {
         }
         XCTAssertEqual(photos, items.map(\.id))
     }
+
+    /// Every third card is live and tag rows vary in length, so the demo shows rows that wrap
+    /// zero, one and several times.
+    func testTagCardsMixLiveVideosAndVaryTagCounts() {
+        let cards = TagCard.make(items)
+        XCTAssertEqual(cards.map(\.id), items.map(\.id))
+        for (i, card) in cards.enumerated() {
+            if case .live = card.media { XCTAssertEqual(i % 3, 1, "card \(i)") } else { XCTAssertNotEqual(i % 3, 1, "card \(i)") }
+        }
+        let counts = Set(cards.map(\.tags.count))
+        XCTAssertEqual(counts, Set(1...9))
+    }
 }
