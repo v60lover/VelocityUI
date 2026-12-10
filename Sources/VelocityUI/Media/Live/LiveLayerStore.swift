@@ -15,11 +15,11 @@ final class LiveLayerStore {
         var lastUse: UInt64
     }
 
-    let capacity: Int
+    nonisolated let capacity: Int
     private var records: [BlockKey: Record] = [:]
     private var clock: UInt64 = 0
 
-    init(capacity: Int = 2000) {
+    nonisolated init(capacity: Int = 2000) {
         self.capacity = max(1, capacity)
     }
 

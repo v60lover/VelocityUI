@@ -23,6 +23,8 @@ public final class RenderEnvironment: Sendable {
     public let gifPlayback: GIFPlaybackDriver
     public let videoController: VideoController
     public let videoPreparation: VideoPreparationActor
+    /// Main-actor owner of this feed's live layers (`LiveLayerNode`), fed by `mediaVisibilitySink`.
+    public let liveLayers: LiveLayerController
 
     /// The working-range / LRU-bounded cache for inactive block bitmaps. A lock-guarded `final class`,
     /// not an actor — the MainActor bind/scroll path reads it synchronously, with zero `await`.
@@ -94,8 +96,10 @@ public final class RenderEnvironment: Sendable {
         mediaVisibilitySink: (any MediaVisibilitySink)? = nil,
         notificationCenter: NotificationCenter = .default,
         evictionObserver: (@Sendable (MediaEvictionTarget) -> Void)? = nil,
-        gifPlayback: GIFPlaybackDriver? = nil
+        gifPlayback: GIFPlaybackDriver? = nil,
+        liveLayers: LiveLayerController? = nil
     ) {
+        let liveLayers = liveLayers ?? LiveLayerController()
         let gifPlayback = gifPlayback ?? GIFPlaybackDriver(gifActor: gifActor, notificationCenter: notificationCenter)
         precondition(
             gifPlayback.gifActor === gifActor,
@@ -115,6 +119,7 @@ public final class RenderEnvironment: Sendable {
         self.imageActor = imageActor
         self.gifActor = gifActor
         self.gifPlayback = gifPlayback
+        self.liveLayers = liveLayers
         self.videoController = videoController
         self.videoPreparation = videoPreparation
         self.bitmapCache = bitmapCache
@@ -124,7 +129,7 @@ public final class RenderEnvironment: Sendable {
         self.pipelineTaskSpawnObserver = pipelineTaskSpawnObserver
         self.rasterDiagnosticsObserver = rasterDiagnosticsObserver
         bitmapCache.setRasterDiagnosticsObserver(rasterDiagnosticsObserver)
-        let sink = mediaVisibilitySink ?? MediaSinkFanOut([videoController, gifPlayback])
+        let sink = mediaVisibilitySink ?? MediaSinkFanOut([videoController, gifPlayback, liveLayers])
         self.mediaVisibilitySink = sink
         self.lifecycleObserver = MediaLifecycleObserver(
             center: notificationCenter, sink: sink, gifActor: gifActor, videoPreparation: videoPreparation,
