@@ -354,6 +354,8 @@ public final class RenderCell {
             #endif
         }
 
+        enforceFragmentZOrder(fragments)
+
         // If a re-layout added new image fragments without content, reopen the wait gate.
         // New unloaded fragments get per-sublayer gray tint (above); we intentionally do NOT
         // re-show the full placeholder gradient — hiding already-loaded content would be worse
@@ -726,7 +728,7 @@ public final class RenderCell {
 
     #endif
 
-    private func layerIdentity(for fragment: Fragment) -> LayerIdentity {
+    func layerIdentity(for fragment: Fragment) -> LayerIdentity {
         fragment.blockID.map { .block($0) } ?? .positional(fragment.id)
     }
 
