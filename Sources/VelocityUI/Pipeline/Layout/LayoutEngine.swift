@@ -60,6 +60,8 @@ private func measureContent(
         )
     case .decorated(let d):
         return await measureDecorated(table: table, nodeIndex: nodeIndex, descriptor: d, width: width, textPool: textPool)
+    case .flow(let d):
+        return await measureFlow(table: table, nodeIndex: nodeIndex, descriptor: d, width: width, textPool: textPool)
 
     case .zstack:
         let childIndices = table.children(of: nodeIndex)

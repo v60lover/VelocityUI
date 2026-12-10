@@ -225,6 +225,7 @@ private nonisolated func nodeLayoutEquals(_ a: NodeKind, _ b: NodeKind) -> Bool 
     case (.customLayer(let s1),.customLayer(let s2)):return s1 == s2
     case (.shelf(let d1),      .shelf(let d2)):      return d1.layoutHash == d2.layoutHash
     case (.decorated(let d1),  .decorated(let d2)):  return d1.layoutHash == d2.layoutHash
+    case (.flow(let d1),       .flow(let d2)):       return d1.layoutHash == d2.layoutHash
     default:                                          return false  // different node kinds
     }
 }

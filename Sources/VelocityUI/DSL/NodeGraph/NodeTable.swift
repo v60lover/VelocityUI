@@ -371,6 +371,7 @@ public enum NodeKind: Sendable {
     case customLayer(CGSize)
     case shelf(ShelfDescriptor)
     case decorated(DecorationDescriptor)
+    case flow(FlowStackDescriptor)
 }
 
 // MARK: - NodeTable

@@ -74,7 +74,7 @@ public func flatten<ID: Hashable & Sendable>(
             // Same ordinal `NodeTable.leafOrdinals()` assigns this node later: leaves before it.
             let ordinal = nodes.reduce(0) { count, kind in
                 switch kind {
-                case .vstack, .hstack, .zstack, .decorated: count
+                case .vstack, .hstack, .zstack, .decorated, .flow: count
                 default: count + 1
                 }
             }
@@ -111,6 +111,11 @@ public func flatten<ID: Hashable & Sendable>(
                 layoutHash: n.layoutHash, appearanceHash: n.appearanceHash)))
             visit(n.content, parent: myIndex)
             if let overlay = n.overlay { visit(overlay, parent: myIndex) }
+        case let n as FlowStackNode:
+            nodes.append(.flow(FlowStackDescriptor(
+                alignment: n.alignment, spacing: n.spacing, lineSpacing: n.lineSpacing,
+                layoutHash: n.layoutHash, appearanceHash: n.appearanceHash)))
+            for child in n.children { visit(child, parent: myIndex) }
         case let n as SpacerNode:
             nodes.append(.spacer(n.minLength ?? 0))
         case let n as TextNode:

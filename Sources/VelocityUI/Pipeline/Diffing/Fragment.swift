@@ -129,7 +129,7 @@ private nonisolated func collectFragments(
         appendLeaf(.gif(d))
     case .spacer, .hosting, .customLayer, .shelf:
         appendLeaf(.geometry)
-    case .vstack, .hstack, .zstack, .decorated:
+    case .vstack, .hstack, .zstack, .decorated, .flow:
         // The background covers the content child's box, not the row's frame: a `.padding()` or
         // `.frame()` written outside `.background()` folds into this row and must stay unpainted.
         if case .decorated(let d) = table.nodes[nodeIndex], let background = d.background,
