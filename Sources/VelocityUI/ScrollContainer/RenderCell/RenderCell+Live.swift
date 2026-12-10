@@ -20,8 +20,12 @@ extension RenderCell {
     /// Paints the resting poster and keeps the controller's registration in step with this cell's
     /// host. Called from the visibility pass with the exact `key` the tracker reports under.
     /// Never awaits: a missing poster is drawn off main and lands later.
-    func syncLiveRegistration(nodeIndex: Int, key: BlockKey, scale: CGFloat) {
+    ///
+    /// `descriptor` comes from the current `NodeTable`, not from the cell's fragments: fragments
+    /// can be a `LayoutCache` hit measured before a trigger change, and an old trigger replays.
+    func syncLiveRegistration(nodeIndex: Int, key: BlockKey, descriptor: LiveLayerDescriptor?, scale: CGFloat) {
         guard let controller = liveLayers, let host = liveHosts[nodeIndex] else { return }
+        if let descriptor { host.update(descriptor: descriptor, size: host.size) }
         let posterKey = LivePosterCache.key(for: host.descriptor, scale: scale)
         if posterKey != host.posterKey {
             host.expectPoster(posterKey)

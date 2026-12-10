@@ -34,7 +34,9 @@ extension FeedScrollView {
             case .gif:
                 visibleCells[ref.itemIndex]?.syncGIFRegistration(nodeIndex: ref.nodeIndex, key: ref.key, scale: scale)
             case .live:
-                visibleCells[ref.itemIndex]?.syncLiveRegistration(nodeIndex: ref.nodeIndex, key: ref.key, scale: scale)
+                visibleCells[ref.itemIndex]?.syncLiveRegistration(
+                    nodeIndex: ref.nodeIndex, key: ref.key,
+                    descriptor: tables[ref.itemIndex].liveDescriptor(at: ref.nodeIndex), scale: scale)
             }
             mediaTracker.report(
                 ref.key, kind: ref.kind, fraction: MediaVisibilityMath.fraction(of: frame, clippedTo: viewport))

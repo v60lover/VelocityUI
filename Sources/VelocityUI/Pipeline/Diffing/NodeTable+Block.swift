@@ -27,6 +27,12 @@ public extension NodeTable {
         }
     }
 
+    /// The live node at `index` as the current table describes it; nil for any other node.
+    func liveDescriptor(at index: Int) -> LiveLayerDescriptor? {
+        guard index >= 0, index < nodes.count, case .live(let d) = nodes[index] else { return nil }
+        return d
+    }
+
     func isBlockLeaf(at index: Int) -> Bool {
         guard index >= 0, index < nodes.count else { return false }
         switch nodes[index] {

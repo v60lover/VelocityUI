@@ -31,7 +31,7 @@ final class RenderCellLiveTests: XCTestCase {
     private func show(_ cell: RenderCell, _ controller: LiveLayerController) {
         controller.mediaDidMount(key, kind: .live)
         controller.mediaVisibilityDidChange(key, bucket: 10)
-        cell.syncLiveRegistration(nodeIndex: 3, key: key, scale: 2)
+        cell.syncLiveRegistration(nodeIndex: 3, key: key, descriptor: nil, scale: 2)
     }
 
     /// Waits for the poster draw the cell started; requests for one key are delivered in order.
@@ -66,7 +66,7 @@ final class RenderCellLiveTests: XCTestCase {
         XCTAssertFalse(host.showsLiveLayer, "first sight rests on the poster")
 
         cell.applyLayout([fragment(trigger: 1)])
-        cell.syncLiveRegistration(nodeIndex: 3, key: key, scale: 2)
+        cell.syncLiveRegistration(nodeIndex: 3, key: key, descriptor: nil, scale: 2)
         controller.commit()
         XCTAssertTrue(host.showsLiveLayer)
         XCTAssertTrue(host.posterLayer.isHidden)
@@ -92,6 +92,35 @@ final class RenderCellLiveTests: XCTestCase {
         XCTAssertFalse(host.showsLiveLayer, "the old item's animation must not show in the new item")
         XCTAssertFalse(host.hasPoster, "nor its poster")
         XCTAssertFalse(controller.isRegistered(key, host: host))
+    }
+
+    /// Device bug: like, scroll away, scroll back. The cell got a `LayoutCache` hit measured before
+    /// the like (trigger 0), registered it, and the store saw 1 -> 0 as a new tap and replayed.
+    func testStaleFragmentsFromLayoutCacheDoNotReplayAfterScrollBack() throws {
+        let controller = makeController()
+        let cell = makeCell(controller)
+        cell.applyLayout([fragment(trigger: 0)])
+        show(cell, controller)
+        controller.commit()
+        let liked = fragment(trigger: 1)
+        guard case .live(let current) = liked.content else { return XCTFail("expected a live fragment") }
+        cell.applyLayout([liked])
+        cell.syncLiveRegistration(nodeIndex: 3, key: key, descriptor: current, scale: 2)
+        controller.commit()
+        XCTAssertEqual(controller._mountCount, 1, "the like plays")
+
+        // Scrolled away: the cell goes back to the pool, the tracker unmounts the key.
+        cell.prepareForReuse(for: AnyHashable("other"))
+        controller.mediaDidUnmount(key)
+        // Scrolled back: stale fragments (trigger 0) from the layout cache, current table says 1.
+        cell.prepareForReuse(for: AnyHashable("post"))
+        cell.applyLayout([fragment(trigger: 0)])
+        controller.mediaDidMount(key, kind: .live)
+        controller.mediaVisibilityDidChange(key, bucket: 10)
+        cell.syncLiveRegistration(nodeIndex: 3, key: key, descriptor: current, scale: 2)
+        controller.commit()
+        XCTAssertEqual(controller._mountCount, 1, "returning to a liked post must not replay")
+        XCTAssertEqual(cell.liveHosts[3]?.descriptor.trigger, 1, "the slot shows the current state")
     }
 
     func testDroppingTheFragmentRemovesTheHost() {

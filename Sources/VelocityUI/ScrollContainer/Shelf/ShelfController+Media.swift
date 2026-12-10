@@ -56,7 +56,8 @@ extension ShelfController {
                     nodeIndex: ref.nodeIndex, key: ref.key, scale: displayScale)
             case .live:
                 visibleCells[ref.itemIndex]?.syncLiveRegistration(
-                    nodeIndex: ref.nodeIndex, key: ref.key, scale: displayScale)
+                    nodeIndex: ref.nodeIndex, key: ref.key,
+                    descriptor: tables[ref.itemIndex].liveDescriptor(at: ref.nodeIndex), scale: displayScale)
             }
             mediaTracker.report(
                 ref.key, kind: ref.kind,
