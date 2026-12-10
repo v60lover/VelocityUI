@@ -407,6 +407,8 @@ public struct NodeTable: Sendable {
     /// path: no allocation, and `frame(at:)` takes a single predicted `nil`-check branch. Populated
     /// by `flatten()` at the wrapped node's index.
     public let frames: [FrameSpec]?
+    /// Per-node `.padding()` insets, indexed like `nodes`; `nil` when nothing is padded.
+    public let paddings: [PaddingSpec]?
 
     // Precomputed in init — turns the old O(n) scan in children(of:) into O(k). childIndices is a
     // contiguous array of child node indices grouped by parent; childRanges[i] is its slice for node i.
@@ -425,7 +427,8 @@ public struct NodeTable: Sendable {
         appearanceHash: Int,
         frames: [FrameSpec]? = nil,
         blockIDs: [BlockID?]? = nil,
-        actionIDs: [ActionID?]? = nil
+        actionIDs: [ActionID?]? = nil,
+        paddings: [PaddingSpec]? = nil
     ) {
         self._itemID = AnyHashable(itemID)
         self.nodes = nodes
@@ -433,6 +436,7 @@ public struct NodeTable: Sendable {
         self.layoutHash = layoutHash
         self.appearanceHash = appearanceHash
         self.frames = frames
+        self.paddings = paddings
         self.blockIDs = NodeTable.sanitizedBlockIDs(blockIDs, nodeCount: nodes.count)
         self.actionIDs = NodeTable.sanitizedActionIDs(actionIDs, nodeCount: nodes.count)
         (childRanges, childIndices) = NodeTable.buildChildIndex(parentIndices: parentIndices)

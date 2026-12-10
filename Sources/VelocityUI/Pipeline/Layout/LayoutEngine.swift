@@ -17,11 +17,23 @@ public func measureNode(
         return .placeholder
     }
     let spec = table.frame(at: nodeIndex)
+    let padding = table.padding(at: nodeIndex)
     // A fixed width in the spec overrides the incoming width proposal — the node (and,
     // for containers, everything measured beneath it) is measured at the framed width
     // rather than whatever width the parent proposed. Unspecified stays a pure passthrough.
-    let content = await measureContent(table, nodeIndex: nodeIndex, width: spec.width ?? width, textPool: textPool)
-    return spec.isSpecified ? applyFrame(spec, to: content, table: table, nodeIndex: nodeIndex) : content
+    guard !padding.isZero else {
+        let content = await measureContent(table, nodeIndex: nodeIndex, width: spec.width ?? width, textPool: textPool)
+        return spec.isSpecified ? applyFrame(spec, to: content, table: table, nodeIndex: nodeIndex) : content
+    }
+    // Nesting, inside out: content, inner padding, the `.frame()` slot, outer padding.
+    let slotWidth = spec.width ?? max(0, width - padding.outer.horizontal)
+    let contentWidth = max(0, slotWidth - padding.inner.horizontal)
+    var layout = await measureContent(table, nodeIndex: nodeIndex, width: contentWidth, textPool: textPool)
+        .padded(by: padding.inner)
+    if spec.isSpecified {
+        layout = applyFrame(spec, to: layout, table: table, nodeIndex: nodeIndex, inner: padding.inner)
+    }
+    return layout.padded(by: padding.outer)
 }
 
 /// Per-`NodeKind` switch measuring each node's intrinsic size, oblivious to any
@@ -146,7 +158,8 @@ private func applyFrame(
     _ spec: FrameSpec,
     to content: ResolvedLayout,
     table: NodeTable,
-    nodeIndex: Int
+    nodeIndex: Int,
+    inner: VEdgeInsets = .zero
 ) -> ResolvedLayout {
     let intrinsic = content.totalFrame.size
     let framedW = spec.width ?? intrinsic.width
@@ -165,9 +178,14 @@ private func applyFrame(
     let (ox, oy) = alignOffset(slot: slot.size, content: CGSize(width: cw, height: ch), alignment: spec.alignment)
 
     if content.children.isEmpty {
+        // `inner` padding is part of the aligned box; the leaf draws inside it.
+        let box = CGRect(x: ox, y: oy, width: cw, height: ch)
+        let drawn = CGRect(
+            x: box.minX + inner.leading, y: box.minY + inner.top,
+            width: max(0, box.width - inner.horizontal), height: max(0, box.height - inner.vertical))
         return ResolvedLayout(
             totalFrame: slot,
-            contentFrame: CGRect(x: ox, y: oy, width: cw, height: ch),
+            contentFrame: drawn,
             children: [],
             nodeIndex: nodeIndex
         )
@@ -211,9 +229,11 @@ private func alignOffset(slot: CGSize, content: CGSize, alignment: VAlignment) -
 func intrinsicHeight(for table: NodeTable, width: CGFloat) -> CGFloat? {
     guard table.nodes.count == 1, case .image(let d) = table.nodes[0] else { return nil }
     let spec = table.frame(at: 0)
-    let effectiveWidth = spec.width ?? width
+    let padding = table.padding(at: 0)
+    let slotWidth = spec.width ?? max(0, width - padding.outer.horizontal)
+    let effectiveWidth = max(0, slotWidth - padding.inner.horizontal)
     let h = d.aspectRatio.map { effectiveWidth / $0 } ?? effectiveWidth
-    return spec.height ?? h
+    return (spec.height ?? h + padding.inner.vertical) + padding.outer.vertical
 }
 
 // MARK: - Private helpers

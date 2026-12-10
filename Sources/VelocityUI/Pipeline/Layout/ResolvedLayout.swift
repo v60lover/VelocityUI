@@ -51,4 +51,21 @@ public struct ResolvedLayout: Sendable {
     }
 
     public static let placeholder = ResolvedLayout(totalFrame: .zero)
+
+    /// Grows `totalFrame` by `insets` (keeping its origin) and moves the content in by
+    /// (leading, top): a leaf's draw box via `contentFrame`, a container's `children`.
+    func padded(by insets: VEdgeInsets) -> ResolvedLayout {
+        guard insets != .zero else { return self }
+        let total = CGRect(
+            x: totalFrame.minX, y: totalFrame.minY,
+            width: totalFrame.width + insets.horizontal, height: totalFrame.height + insets.vertical)
+        if children.isEmpty {
+            let content = (contentFrame ?? totalFrame).offsetBy(dx: insets.leading, dy: insets.top)
+            return ResolvedLayout(totalFrame: total, contentFrame: content, nodeIndex: nodeIndex)
+        }
+        return ResolvedLayout(
+            totalFrame: total,
+            children: children.map { $0.offsetBy(dx: insets.leading, dy: insets.top) },
+            nodeIndex: nodeIndex)
+    }
 }

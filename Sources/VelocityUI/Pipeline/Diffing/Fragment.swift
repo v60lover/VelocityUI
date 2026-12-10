@@ -105,7 +105,16 @@ private nonisolated func collectFragments(
         // it directly behind the text fragment. The background uses the outer `absoluteFrame`
         // (= totalFrame, the bubble box); the text leaf below uses `clippedFrame()` (= drawFrame,
         // the padding-inset contentFrame when backgroundChrome.padding is non-zero).
-        if let chrome = d.backgroundChrome, let frame = clipped(absoluteFrame) {
+        // With `.padding()` the box also holds the padding, so the bubble is rebuilt around the
+        // text instead; unpadded, the two are the same rect.
+        let bubble = table.padding(at: nodeIndex).isZero
+            ? absoluteFrame
+            : d.backgroundChrome.map { chrome in
+                CGRect(
+                    x: drawFrame.minX - chrome.padding.leading, y: drawFrame.minY - chrome.padding.top,
+                    width: drawFrame.width + chrome.padding.horizontal, height: drawFrame.height + chrome.padding.vertical)
+            } ?? absoluteFrame
+        if let chrome = d.backgroundChrome, let frame = clipped(bubble) {
             result.append(Fragment(
                 id: textBackgroundFragmentID(nodeIndex: nodeIndex),
                 blockID: textBackgroundBlockID(owner: table.blockID(at: nodeIndex), nodeIndex: nodeIndex),

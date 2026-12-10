@@ -28,6 +28,7 @@ public func flatten<ID: Hashable & Sendable>(
     var frameByIndex: [Int: FrameSpec] = [:]
     var blockIDByIndex: [Int: BlockID] = [:]
     var actionIDByIndex: [Int: ActionID] = [:]
+    var paddingByIndex: [Int: PaddingSpec] = [:]
     // Set the first time a TextNode is visited. Gates whether contentSizeCategory folds into the
     // top-level layoutHash — unconditional folding would misclassify category-blind, pure-image
     // trees as `.media` instead of `.none` on every Dynamic Type change.
@@ -44,10 +45,17 @@ public func flatten<ID: Hashable & Sendable>(
         var spec = FrameSpec.unspecified
         var blockID: BlockID?
         var actionID: ActionID?
+        // A padding met before any `.frame()` wraps the slot (outer); one met after sits inside it.
+        var padding = PaddingSpec.zero
+        var sawFrame = false
         while true {
             if let f = node as? FrameModifierNode {
                 spec = FrameSpec.merge(inner: f.spec, outer: spec)
+                sawFrame = true
                 node = f.content
+            } else if let p = node as? PaddingModifierNode {
+                if sawFrame { padding.inner = padding.inner + p.insets } else { padding.outer = padding.outer + p.insets }
+                node = p.content
             } else if let modifier = node as? RenderIDModifierNode {
                 blockID = blockID ?? modifier.blockID
                 node = modifier.content
@@ -60,8 +68,8 @@ public func flatten<ID: Hashable & Sendable>(
         }
 
         if let shelf = node as? ShelfNode {
-            assert(!spec.isSpecified && actionID == nil,
-                "ShelfNode does not support .frame()/.action() — size it with .shelfHeight()/.cardWidth()")
+            assert(!spec.isSpecified && actionID == nil && padding.isZero,
+                "ShelfNode does not support .frame()/.padding()/.action() — size it with .shelfHeight()/.cardWidth()")
             let myIndex = nodes.count
             // Same ordinal `NodeTable.leafOrdinals()` assigns this node later: leaves before it.
             let ordinal = nodes.reduce(0) { count, kind in
@@ -80,6 +88,7 @@ public func flatten<ID: Hashable & Sendable>(
         let myIndex = nodes.count
         parentIndices.append(parent)
         if spec.isSpecified { frameByIndex[myIndex] = spec }
+        if !padding.isZero { paddingByIndex[myIndex] = padding }
         switch node {
         case let n as VStackNode:
             nodes.append(.vstack(VStackDescriptor(
@@ -154,6 +163,9 @@ public func flatten<ID: Hashable & Sendable>(
         : (0..<nodes.count).map { frameByIndex[$0] ?? .unspecified }
     let blockIDs = (0..<nodes.count).map { blockIDByIndex[$0] }
     let actionIDs = (0..<nodes.count).map { actionIDByIndex[$0] }
+    let paddings: [PaddingSpec]? = paddingByIndex.isEmpty
+        ? nil
+        : (0..<nodes.count).map { paddingByIndex[$0] ?? .zero }
 
     // sawText gate: a category-blind tree must keep byte-identical layoutHash across categories, or
     // classify()'s tier-1 fast path misses on every Dynamic Type change and misclassifies as `.media`.
@@ -167,7 +179,8 @@ public func flatten<ID: Hashable & Sendable>(
         appearanceHash: root.appearanceHash,
         frames: frames,
         blockIDs: blockIDs,
-        actionIDs: actionIDs
+        actionIDs: actionIDs,
+        paddings: paddings
     )
 }
 
