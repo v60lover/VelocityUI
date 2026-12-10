@@ -73,10 +73,11 @@ final class ShelfEntryWarmTests: XCTestCase {
 
     private func enter(
         _ coordinator: ShelfHostCoordinator, _ table: NodeTable, itemTop: CGFloat = 400, viewportTop: CGFloat = 0,
-        width: CGFloat? = nil
+        width: CGFloat? = nil, cellWidth: CGFloat? = nil
     ) -> Bool {
         coordinator.updateResidency(
-            tables: [table], itemFrames: [CGRect(x: 0, y: itemTop, width: width ?? feedWidth, height: 140)],
+            tables: [table],
+            itemFrames: [CGRect(x: 0, y: itemTop, width: cellWidth ?? width ?? feedWidth, height: 140)],
             viewportTop: viewportTop, viewportBottom: viewportTop + 667, lookahead: 333,
             workingRange: WorkingRange(capacity: 8), feedWidth: width ?? feedWidth, displayScale: 2)
     }
@@ -119,6 +120,20 @@ final class ShelfEntryWarmTests: XCTestCase {
         let urls = await requested(env)
         XCTAssertEqual(urls.count, 6)
         XCTAssertEqual(Set(urls), Set((0..<6).map(url)))
+    }
+
+    func testShelfInNarrowGridCellWarmsAtCellWidth() async {
+        let env = makeEnvironment()
+        let coordinator = makeCoordinator(env)
+        let table = makeTable(ahead: 1)
+        let key = shelfKey(of: table)
+        await env.imageActor._testResetPrefetchedURLs()
+        _ = enter(coordinator, table, cellWidth: 180)
+        await settle(env, key: key)
+        // The cell's ring entry is not committed yet. A 180pt cell shows cards at x = 0, 148
+        // (2 cards); margin 1. At the 375pt feed width it would have warmed 4.
+        let urls = await requested(env)
+        XCTAssertEqual(Set(urls), Set((0..<3).map(url)))
     }
 
     func testWarmStartsFromSavedOffset() async {

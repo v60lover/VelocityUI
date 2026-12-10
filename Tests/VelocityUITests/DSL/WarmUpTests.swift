@@ -137,6 +137,38 @@ final class WarmUpTests: XCTestCase {
         }
     }
 
+    // MARK: - Span grid: a wide tile is warmed at its drawn width
+
+    /// With `gridSpan`, a tile covering two columns is cached at the full span width the mounted
+    /// feed measures it at; a one-column tile stays at the column width.
+    func testWarmUp_spanGrid_cachesWideTileAtSpanWidth() async {
+        let env = RenderEnvironment(session: makeSession())
+        let width: CGFloat = 375
+        let spacing: CGFloat = 8
+        let items = (0..<2).map {
+            TestItem(id: $0, imageURL: URL(string: "https://warmup-span.example/\($0).jpg")!)
+        }
+
+        await AsyncFeed<TestItem, TestCell>.warmUp(
+            items: items, width: width, scale: 2, environment: env,
+            layout: .grid(columns: 2, spacing: spacing),
+            gridSpan: { $0.id == 0 ? GridSpan(columns: 5) : .one },
+            cellBuilder: { TestCell(item: $0) }
+        ).value
+
+        let column = GridLayoutProvider.colWidth(availableWidth: width, columns: 2, spacing: spacing)
+        let full = MeasureWidths.spanWidth(columns: 2, columnWidth: column, spacing: spacing)
+        let wide = flatten(TestCell(item: items[0]).renderBody, itemID: items[0].id).layoutHash
+        let narrow = flatten(TestCell(item: items[1]).renderBody, itemID: items[1].id).layoutHash
+
+        let wideEntry = await env.layoutCache.get(CacheKey(layoutHash: wide, width: full))
+        XCTAssertEqual(wideEntry?.layout.totalFrame.width, full, "a 5-column span clamps to the 2-column grid")
+        let wideAtColumn = await env.layoutCache.get(CacheKey(layoutHash: wide, width: column))
+        XCTAssertNil(wideAtColumn, "the wide tile must not be warmed at the column width")
+        let narrowEntry = await env.layoutCache.get(CacheKey(layoutHash: narrow, width: column))
+        XCTAssertNotNil(narrowEntry, "a one-column tile is warmed at the column width")
+    }
+
     // MARK: - Test 2: AC#5 — empty items completes immediately
 
     func testWarmUp_emptyItems_completesImmediately() async {

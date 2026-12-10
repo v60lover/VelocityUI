@@ -24,10 +24,7 @@ extension FeedScrollView {
     func currentItemSpans() -> [GridSpan]? {
         guard let grid = layoutProvider as? SpanGridLayoutProvider else { return nil }
         guard let span = spanForItem else { return [] }
-        return items.map { item in
-            let s = span(item)
-            return GridSpan(columns: min(s.columns, grid.columns), rows: s.rows)
-        }
+        return items.map { grid.clamped(span($0)) }
     }
 
     /// Measure width per index for `spans` (from `currentItemSpans`) at column width `base`.
@@ -49,7 +46,7 @@ extension FeedScrollView {
         let base = measureWidth(for: containerWidth)
         guard let span = spanForItem, index >= 0, index < items.count,
               let grid = layoutProvider as? SpanGridLayoutProvider else { return base }
-        let columns = min(span(items[index]).columns, grid.columns)
+        let columns = grid.clamped(span(items[index])).columns
         return MeasureWidths.spanWidth(columns: columns, columnWidth: base, spacing: grid.spacing)
     }
 

@@ -17,9 +17,26 @@ extension AsyncFeed {
     /// `.grid(columns:spacing:)` switches to the span grid once spans are set, so the plain grid
     /// keeps its own code path for every feed that never asks for spans.
     func resolvedLayoutProvider() -> any LayoutProvider {
+        Self.resolvedLayoutProvider(layout: layout, hasSpans: gridSpan != nil)
+    }
+
+    static func resolvedLayoutProvider(layout: GridLayout, hasSpans: Bool) -> any LayoutProvider {
         let provider = layout.provider
-        guard gridSpan != nil, let grid = provider as? GridLayoutProvider else { return provider }
+        guard hasSpans, let grid = provider as? GridLayoutProvider else { return provider }
         return SpanGridLayoutProvider(columns: grid.columns, spacing: grid.spacing)
+    }
+
+    /// Per-item measure widths `warmUp` keys the layout cache with: the same widths the mounted
+    /// feed measures at, so a warmed spanning tile is a cache hit at mount.
+    @MainActor
+    static func warmUpMeasureWidths(
+        items: [Item], width: CGFloat, layout: GridLayout, gridSpan: (@MainActor (Item) -> GridSpan)?
+    ) -> MeasureWidths {
+        let provider = resolvedLayoutProvider(layout: layout, hasSpans: gridSpan != nil)
+        let base = provider.measureWidth(availableWidth: width)
+        guard let gridSpan, let grid = provider as? SpanGridLayoutProvider else { return .uniform(base) }
+        return MeasureWidths(
+            base: base, spacing: grid.spacing, columnSpans: items.map { grid.clamped(gridSpan($0)).columns })
     }
 }
 #endif

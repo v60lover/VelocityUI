@@ -63,10 +63,14 @@ extension ShelfHostCoordinator {
     }
 
     /// Width the shelf will be hosted at: its fragment in the outer ring entry when committed,
-    /// else the feed width (shelves are full-width in the parent cell).
+    /// else the full width of its cell, which in a grid is narrower than the feed.
     func warmViewportWidth(for ref: Ref, itemFrames: [CGRect], workingRange: WorkingRange, feedWidth: CGFloat) -> CGFloat {
-        guard let entry = workingRange.entry(at: ref.itemIndex) else { return feedWidth }
-        for fragment in entry.fragments where fragment.id == ref.nodeIndex { return fragment.frame.width }
+        if let entry = workingRange.entry(at: ref.itemIndex) {
+            for fragment in entry.fragments where fragment.id == ref.nodeIndex { return fragment.frame.width }
+        }
+        if ref.itemIndex < itemFrames.count, itemFrames[ref.itemIndex].width > 0 {
+            return itemFrames[ref.itemIndex].width
+        }
         return feedWidth
     }
 }

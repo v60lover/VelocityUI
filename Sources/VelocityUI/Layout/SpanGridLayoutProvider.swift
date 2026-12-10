@@ -18,6 +18,12 @@ struct SpanGridLayoutProvider: LayoutProvider, Sendable {
         self.rowHeight = rowHeight.map { max(0, $0) }
     }
 
+    /// Columns clamped to the grid. Every site that reads a span goes through this, so warm-up,
+    /// measurement and placement agree on a span wider than the grid.
+    func clamped(_ span: GridSpan) -> GridSpan {
+        GridSpan(columns: min(span.columns, columns), rows: span.rows)
+    }
+
     func placement(heights: [CGFloat], spans: [GridSpan], availableWidth: CGFloat) -> SpanGridPlacement {
         SpanGridPlacement.place(
             heights: heights, spans: spans, columns: columns, spacing: spacing,

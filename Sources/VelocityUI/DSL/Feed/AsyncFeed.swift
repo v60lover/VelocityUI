@@ -272,7 +272,7 @@ public struct AsyncFeed<
     /// Call before assigning `items`, typically inside a `Task` in the data-loading path; await the
     /// returned `Task` so both caches populate before `layoutSubviews` fires.
     ///
-    /// `width`/`scale`/`contentSizeCategory`/`layout` must match what `FeedScrollView` uses at mount —
+    /// `width`/`scale`/`contentSizeCategory`/`layout`/`gridSpan` must match what `FeedScrollView` uses at mount —
     /// a mismatch is a silent `CacheKey` miss (one gray frame, no crash). Pass a bounded head-set
     /// (first 10–20 items); there's no internal fan-out cap.
     ///
@@ -286,6 +286,7 @@ public struct AsyncFeed<
         environment: RenderEnvironment,
         layout: GridLayout = .vertical(),
         contentSizeCategory: VContentSizeCategory = .unspecified,
+        gridSpan: (@MainActor (Item) -> GridSpan)? = nil,
         cellBuilder: @escaping @MainActor (Item) -> Cell
     ) -> Task<Void, Never> {
         guard !items.isEmpty else { return Task {} }
@@ -299,15 +300,16 @@ public struct AsyncFeed<
         let cache = environment.layoutCache
         let pool = environment.textPool
         let actor = environment.imageActor
-        let capturedWidth = layout.provider.measureWidth(availableWidth: width)
+        let widths = warmUpMeasureWidths(items: items, width: width, layout: layout, gridSpan: gridSpan)
 
         return Task {
             var allFragments: [[Fragment]] = []
             allFragments.reserveCapacity(tables.count)
 
             await withTaskGroup(of: [Fragment].self) { group in
-                for table in tables {
-                    let key = CacheKey(layoutHash: table.layoutHash, width: capturedWidth)
+                for (index, table) in tables.enumerated() {
+                    let itemWidth = widths.width(at: index)
+                    let key = CacheKey(layoutHash: table.layoutHash, width: itemWidth)
                     group.addTask {
                         if let entry = await cache.get(key) {
                             return entry.fragments
@@ -315,7 +317,7 @@ public struct AsyncFeed<
                         guard !Task.isCancelled else { return [] }
                         let layout = await measureNode(
                             table, nodeIndex: 0,
-                            width: capturedWidth,
+                            width: itemWidth,
                             textPool: pool
                         )
                         let fragments = extractFragments(table: table, layout: layout)
