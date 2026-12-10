@@ -58,6 +58,9 @@ private func measureContent(
             width: width, textPool: textPool,
             spacing: d.spacing
         )
+    case .decorated(let d):
+        return await measureDecorated(table: table, nodeIndex: nodeIndex, descriptor: d, width: width, textPool: textPool)
+
     case .zstack:
         let childIndices = table.children(of: nodeIndex)
         var maxW: CGFloat = 0
@@ -199,9 +202,9 @@ private func applyFrame(
 }
 
 /// (x, y) offset of an aligned content box within a slot, per `VAlignment`'s nine
-/// SwiftUI-style positions. Callers must pre-clamp `content <= slot` on both axes — that's
-/// what makes an exact-match content/slot a no-op (0, 0) offset.
-private func alignOffset(slot: CGSize, content: CGSize, alignment: VAlignment) -> (CGFloat, CGFloat) {
+/// SwiftUI-style positions. An exact-match content/slot is a no-op (0, 0); content larger than the
+/// slot gets a negative offset (an overlay bigger than its host overhangs it evenly when centred).
+func alignOffset(slot: CGSize, content: CGSize, alignment: VAlignment) -> (CGFloat, CGFloat) {
     let dx = slot.width - content.width
     let dy = slot.height - content.height
 

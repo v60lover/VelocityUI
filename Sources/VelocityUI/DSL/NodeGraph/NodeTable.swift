@@ -370,6 +370,7 @@ public enum NodeKind: Sendable {
     case hosting(HostingDescriptor)
     case customLayer(CGSize)
     case shelf(ShelfDescriptor)
+    case decorated(DecorationDescriptor)
 }
 
 // MARK: - NodeTable

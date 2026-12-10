@@ -129,7 +129,16 @@ private nonisolated func collectFragments(
         appendLeaf(.gif(d))
     case .spacer, .hosting, .customLayer, .shelf:
         appendLeaf(.geometry)
-    case .vstack, .hstack, .zstack:
+    case .vstack, .hstack, .zstack, .decorated:
+        // The background covers the content child's box, not the row's frame: a `.padding()` or
+        // `.frame()` written outside `.background()` folds into this row and must stay unpainted.
+        if case .decorated(let d) = table.nodes[nodeIndex], let background = d.background,
+           let frame = clipped((layout.children.first?.totalFrame ?? layout.totalFrame)
+            .offsetBy(dx: absoluteFrame.minX, dy: absoluteFrame.minY)) {
+            result.append(Fragment(
+                id: nodeIndex, blockID: table.blockID(at: nodeIndex),
+                content: .roundedBackground(background), frame: frame))
+        }
         // A framed container narrows the clip to its own slot; an unframed one
         // passes the inherited clip through unchanged.
         var childClip = clip
