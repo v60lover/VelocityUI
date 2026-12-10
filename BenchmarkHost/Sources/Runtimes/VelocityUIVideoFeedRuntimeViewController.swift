@@ -111,7 +111,7 @@ enum VideoFeedRow: Identifiable, Sendable, Equatable {
         }
     }
 
-    private static let videoURLs: [URL] = [
+    static let videoURLs: [URL] = [
         "https://test-videos.co.uk/vids/bigbuckbunny/mp4/h264/360/Big_Buck_Bunny_360_10s_1MB.mp4",
         "https://test-videos.co.uk/vids/jellyfish/mp4/h264/360/Jellyfish_360_10s_1MB.mp4",
         "https://test-videos.co.uk/vids/sintel/mp4/h264/360/Sintel_360_10s_1MB.mp4",

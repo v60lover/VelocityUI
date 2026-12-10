@@ -85,4 +85,20 @@ final class VideoFeedRowTests: XCTestCase {
         }
         XCTAssertEqual(VideoFeedRow.shuffledNearby(tiles, round: 1).map(\.id), shuffled.map(\.id), "seeded")
     }
+
+    /// Tall videos sit first or third in their row, alternating, one every 13 tiles (5 rows), so
+    /// the span grid puts them in the left and right column in turn; every photo appears once.
+    func testTallVideosAlternateLeftAndRightAndKeepAllPhotos() {
+        let tiles = VideoFeedRow.tallVideoMix(items)
+        let videoSlots = tiles.indices.filter { if case .video = tiles[$0] { return true }; return false }
+        XCTAssertGreaterThan(videoSlots.count, 2)
+        for (n, index) in videoSlots.enumerated() {
+            XCTAssertEqual(index, n * 13 + (n.isMultiple(of: 2) ? 0 : 2), "video \(n)")
+        }
+        let photos = tiles.compactMap { tile -> Int? in
+            if case .image(let item) = tile { return item.id }
+            return nil
+        }
+        XCTAssertEqual(photos, items.map(\.id))
+    }
 }
