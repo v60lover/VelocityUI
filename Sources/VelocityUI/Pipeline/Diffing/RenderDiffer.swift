@@ -221,6 +221,7 @@ private nonisolated func nodeLayoutEquals(_ a: NodeKind, _ b: NodeKind) -> Bool 
     case (.image(let d1),      .image(let d2)):      return d1.layoutHash == d2.layoutHash
     case (.gif(let d1),        .gif(let d2)):        return d1.layoutHash == d2.layoutHash
     case (.video(let d1),      .video(let d2)):      return d1.layoutHash == d2.layoutHash
+    case (.live(let d1),       .live(let d2)):       return d1.layoutHash == d2.layoutHash
     case (.hosting(let d1),    .hosting(let d2)):    return d1.layoutHash == d2.layoutHash
     case (.customLayer(let s1),.customLayer(let s2)):return s1 == s2
     case (.shelf(let d1),      .shelf(let d2)):      return d1.layoutHash == d2.layoutHash

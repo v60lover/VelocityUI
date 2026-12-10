@@ -148,6 +148,8 @@ public func flatten<ID: Hashable & Sendable>(
                 posterURL: n.posterURL, aspectRatio: n.aspectRatio,
                 contentMode: n.contentMode.rawValue, cornerRadius: n.cornerRadius,
                 thumbnailData: n.thumbnailData, blurHash: n.blurHash)))
+        case let n as LiveLayerNode:
+            nodes.append(.live(n.descriptor))
         case let n as AsyncGIFNode:
             nodes.append(.gif(GIFDescriptor(
                 url: n.url, loopCount: n.loopCount, autoplay: n.autoplay,

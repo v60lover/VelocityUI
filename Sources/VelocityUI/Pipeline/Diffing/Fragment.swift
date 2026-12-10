@@ -15,6 +15,8 @@ public enum FragmentContent: Sendable {
     case video(VideoDescriptor)
     /// An animated GIF: the cell hosts a poster, then frames from `GIFPlaybackDriver`. See `GIFDescriptor`.
     case gif(GIFDescriptor)
+    /// A live layer: the cell hosts a poster, plus a live `CALayer` tree while it plays. See `LiveLayerDescriptor`.
+    case live(LiveLayerDescriptor)
     /// Spacer, hosting, customLayer — frame only, no renderable content.
     case geometry
 }
@@ -125,6 +127,8 @@ private nonisolated func collectFragments(
         appendLeaf(.text(d))
     case .video(let d):
         appendLeaf(.video(d))
+    case .live(let d):
+        appendLeaf(.live(d))
     case .gif(let d):
         appendLeaf(.gif(d))
     case .spacer, .hosting, .customLayer, .shelf:

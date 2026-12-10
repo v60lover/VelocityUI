@@ -7,6 +7,7 @@ import Foundation
 public enum MediaKind: Sendable {
     case gif
     case video
+    case live
 }
 
 /// Receives changes in what media is on screen. Called synchronously on the main actor from

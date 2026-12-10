@@ -12,7 +12,7 @@ struct MediaFragmentRef {
 }
 
 extension MediaFragmentRef {
-    /// Every `.gif` / `.video` leaf of `table`. Built off the scroll path, whenever tables change.
+    /// Every `.gif` / `.video` / `.live` leaf of `table`. Built off the scroll path, whenever tables change.
     static func refs(in table: NodeTable, itemIndex: Int) -> [MediaFragmentRef] {
         var result: [MediaFragmentRef] = []
         var ordinals: [Int: Int]?
@@ -21,6 +21,7 @@ extension MediaFragmentRef {
             switch table.nodes[nodeIndex] {
             case .gif: kind = .gif
             case .video: kind = .video
+            case .live: kind = .live
             default: continue
             }
             let map = ordinals ?? table.leafOrdinals()

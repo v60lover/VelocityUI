@@ -15,7 +15,7 @@ enum RasterArtifactCounter {
                 switch fragment.content {
                 case .text:
                     count += 1
-                case .image, .roundedBackground, .geometry, .video, .gif:
+                case .image, .roundedBackground, .geometry, .video, .gif, .live:
                     continue
                 }
             }
