@@ -88,7 +88,7 @@ final class ShelfController {
             displayScale: displayScale, environment: environment,
             cellPool: CellPool(
                 placeholderRenderer: environment.placeholderRenderer, videoController: environment.videoController,
-                gifPlayback: environment.gifPlayback),
+                gifPlayback: environment.gifPlayback, liveLayers: environment.liveLayers),
             mediaDispatcher: MediaDispatcher(
                 imageActor: environment.imageActor, visibleBlockStore: environment.visibleBlockStore,
                 bitmapCache: environment.bitmapCache,

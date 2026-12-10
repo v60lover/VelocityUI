@@ -82,6 +82,10 @@ public final class RenderCell {
     var gifHosts: [Int: GIFCellHost] = [:]
     /// Set by the pool on dequeue; hosts register with it from the visibility pass.
     weak var gifPlayback: GIFPlaybackDriver?
+    /// Live-layer hosts by fragment id; each lives inside its fragment's sublayer.
+    var liveHosts: [Int: LiveCellHost] = [:]
+    /// Set by the pool on dequeue; hosts register with it from the visibility pass.
+    weak var liveLayers: LiveLayerController?
     private var mediaHandles: [MediaHandle] = []
     private var mediaHandlesByFragmentID: [Int: [MediaHandle]] = [:]
     /// The image fetch (url + size) last started per fragment. Cleared with the fragment's handles.
@@ -155,6 +159,7 @@ public final class RenderCell {
         if !isSameItem {
             resetVideoHostsForNewItem()
             resetGIFHostsForNewItem()
+            resetLiveHostsForNewItem()
             CATransaction.begin()
             CATransaction.setDisableActions(true)
             for sub in sublayers.values {
@@ -237,6 +242,7 @@ public final class RenderCell {
                 for id in removedIDs {
                     dropVideoHost(id)
                     dropGIFHost(id)
+                    dropLiveHost(id)
                     layerIdentityByFragmentID.removeValue(forKey: id)
                     mediaFragmentIDs.remove(id)
                     placeholderPaintedFragmentIDs.remove(id)
@@ -247,6 +253,7 @@ public final class RenderCell {
             for id in inactiveIDs {
                 dropVideoHost(id)
                 dropGIFHost(id)
+                dropLiveHost(id)
                 layerIdentityByFragmentID.removeValue(forKey: id)
                 mediaFragmentIDs.remove(id)
                 placeholderPaintedFragmentIDs.remove(id)
@@ -260,6 +267,7 @@ public final class RenderCell {
             layerIdentityByFragmentID[fragment.id] = identity
             dropStaleVideoHost(for: fragment)
             dropStaleGIFHost(for: fragment)
+            dropStaleLiveHost(for: fragment)
             let sub: CALayer
             if let existing = sublayers[identity] {
                 sub = existing
@@ -344,6 +352,8 @@ public final class RenderCell {
                     applyVideoHost(for: fragment, descriptor: video, container: sub, poster: synchronousContent[fragment.id])
                 } else if case .gif(let gif) = fragment.content {
                     applyGIFHost(for: fragment, descriptor: gif, container: sub)
+                } else if case .live(let live) = fragment.content {
+                    applyLiveHost(for: fragment, descriptor: live, container: sub)
                 }
             }
 
@@ -378,7 +388,7 @@ public final class RenderCell {
         // A fully synchronous image mount also reveals immediately, without a fade.
         // Must run inside setDisableActions(true) so the opacity changes are instant.
         // A video or GIF host paints its own background and poster, so the cell reveals at once.
-        if hasPaintedText || allMediaReady || !videoHosts.isEmpty || !gifHosts.isEmpty {
+        if hasPaintedText || allMediaReady || !videoHosts.isEmpty || !gifHosts.isEmpty || !liveHosts.isEmpty {
             if allMediaReady {
                 allMediaLoaded = true
             }

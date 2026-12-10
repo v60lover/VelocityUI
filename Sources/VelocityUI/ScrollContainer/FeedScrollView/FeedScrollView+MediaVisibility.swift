@@ -6,7 +6,7 @@ import CoreGraphics
 
 extension FeedScrollView {
 
-    /// Synchronous scroll-path report of how much of each mounted `.gif` / `.video` fragment is
+    /// Synchronous scroll-path report of how much of each mounted `.gif` / `.video` / `.live` fragment is
     /// on screen. Does nothing when the feed has no such fragment and nothing is tracked.
     func reportMediaVisibility(keep: Range<Int>, viewportTop: CGFloat) {
         rebuildMediaRefsIfNeeded()
@@ -26,12 +26,15 @@ extension FeedScrollView {
             }
             let origin = resolvedFrames[ref.itemIndex].origin
             let frame = local.offsetBy(dx: origin.x, dy: origin.y)
-            if ref.kind == .video {
+            switch ref.kind {
+            case .video:
                 visibleCells[ref.itemIndex]?.syncVideoRegistration(
                     nodeIndex: ref.nodeIndex, key: ref.key, scale: scale,
                     distance: MediaVisibilityMath.distance(of: frame, to: viewport))
-            } else {
+            case .gif:
                 visibleCells[ref.itemIndex]?.syncGIFRegistration(nodeIndex: ref.nodeIndex, key: ref.key, scale: scale)
+            case .live:
+                visibleCells[ref.itemIndex]?.syncLiveRegistration(nodeIndex: ref.nodeIndex, key: ref.key, scale: scale)
             }
             mediaTracker.report(
                 ref.key, kind: ref.kind, fraction: MediaVisibilityMath.fraction(of: frame, clippedTo: viewport))

@@ -15,6 +15,8 @@ public final class LiveLayerController {
     public nonisolated let maxLive: Int
 
     nonisolated let store: LiveLayerStore
+    /// Resting-frame bitmaps shared by every cell of the feed.
+    nonisolated let posters = LivePosterCache()
     let now: @MainActor () -> TimeInterval
     var entries: [BlockKey: LiveEntry] = [:]
     /// Detached layers waiting to leave the tree, oldest first.
@@ -58,6 +60,11 @@ public final class LiveLayerController {
             entry.wantsPlay = true
         }
         setNeedsCommit()
+    }
+
+    /// Whether `host` is the slot currently registered for `key`.
+    func isRegistered(_ key: BlockKey, host: any LiveSurfaceHost) -> Bool {
+        entries[key]?.host === host
     }
 
     /// The cell let go of the slot (recycle or the node left the cell). The poster shows right away.
