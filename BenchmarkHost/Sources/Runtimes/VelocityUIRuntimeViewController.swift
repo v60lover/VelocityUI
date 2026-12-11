@@ -78,6 +78,7 @@ private struct VelocityUIFeedView: View {
         }
         .onTap { item, _ in toast("tap: row \(item.id)") }
         .onNodeTap { item, action, _ in toast("tap: row \(item.id) (action \(action.rawValue))") }
+        .onDoubleTap { item, _ in toast("double tap: row \(item.id)") }
         .prefetchWindow(ahead: 10, behind: 5)
     }
 }
