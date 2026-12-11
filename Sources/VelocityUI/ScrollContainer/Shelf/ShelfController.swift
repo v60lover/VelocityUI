@@ -277,13 +277,19 @@ final class ShelfController {
 
     /// Replaces the card list (append or update). Mounted cards whose item changed are recycled;
     /// same-item cards keep their contents until the new ones arrive. Ring entries of changed
-    /// or removed cards are dropped so repair re-resolves them.
+    /// or removed cards are dropped so repair re-resolves them; an appearance-only change keeps
+    /// the entry's layout and re-derives its fragments, so the card repaints in this pass.
     func setTables(_ newTables: [NodeTable]) {
         let oldTables = tables
         tables = newTables
-        for index in 0..<oldTables.count
-        where index >= newTables.count || oldTables[index].layoutHash != newTables[index].layoutHash {
-            slot.workingRange.invalidate(at: index)
+        for index in 0..<oldTables.count {
+            if index >= newTables.count || oldTables[index].layoutHash != newTables[index].layoutHash {
+                slot.workingRange.invalidate(at: index)
+            } else if oldTables[index].appearanceHash != newTables[index].appearanceHash,
+                      let entry = slot.workingRange.entry(at: index) {
+                slot.workingRange.commit(
+                    entry.layout, extractFragments(table: newTables[index], layout: entry.layout), at: index)
+            }
         }
         rebuildFrames()
         rebuildMediaRefs()
