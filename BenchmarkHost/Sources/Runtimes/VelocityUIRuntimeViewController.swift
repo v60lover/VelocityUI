@@ -68,9 +68,31 @@ final class VelocityUIRuntimeViewController: UIViewController {
 // MARK: - SwiftUI feed view
 
 private struct VelocityUIFeedView: View {
-    let items: [BenchmarkItem]
+    @State private var items: [BenchmarkItem]
+    @State private var refreshCount = 0
     let environment: RenderEnvironment
     let toast: @MainActor (String) -> Void
+
+    init(items: [BenchmarkItem], environment: RenderEnvironment, toast: @escaping @MainActor (String) -> Void) {
+        _items = State(initialValue: items)
+        self.environment = environment
+        self.toast = toast
+    }
+
+    /// Simulates a network reload: waits a second, then puts three "new" posts on top, reusing
+    /// existing images under fresh negative ids.
+    private func refresh() async {
+        try? await Task.sleep(for: .seconds(1))
+        refreshCount += 1
+        let base = -refreshCount * 10
+        let fresh = items.prefix(3).enumerated().map { offset, item in
+            BenchmarkItem(id: base - offset, imageURL: item.imageURL, aspectRatio: item.aspectRatio,
+                          cornerRadius: item.cornerRadius, caption: "New post \(refreshCount).\(offset + 1)",
+                          thumbnailData: item.thumbnailData, blurHash: item.blurHash)
+        }
+        items = fresh + items
+        toast("refresh: +3 posts on top")
+    }
 
     var body: some View {
         AsyncFeed(items: items, environment: environment) { item in
@@ -82,7 +104,11 @@ private struct VelocityUIFeedView: View {
         .onLongPress { item, target, frame in
             toast("long press: row \(item.id) \(target) at \(Int(frame.minX)),\(Int(frame.minY)) \(Int(frame.width))x\(Int(frame.height))")
         }
+        .onRefresh { await refresh() }
         .prefetchWindow(ahead: 10, behind: 5)
+        // Under a large-title nav bar the feed must sit beneath the bar, like List does, or the
+        // bar and the feed disagree about where the refresh spinner goes and it flickers.
+        .ignoresSafeArea()
     }
 }
 
