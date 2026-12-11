@@ -62,6 +62,8 @@ struct LiveCard: Identifiable, Sendable, Equatable {
     var liked: Bool
     /// Bumped on every like (not on unlike), so the burst plays only when liking.
     var likeTaps: Int
+    /// Bumped on every share tap; drives a plain `.animation` pulse, no live layer.
+    var shareTaps = 0
     let hasSpinner: Bool
 
     static func make(_ items: [BenchmarkItem]) -> [LiveCard] {
@@ -80,6 +82,7 @@ struct LiveCard: Identifiable, Sendable, Equatable {
 
     static func == (a: LiveCard, b: LiveCard) -> Bool {
         a.id == b.id && a.likes == b.likes && a.liked == b.liked && a.likeTaps == b.likeTaps
+            && a.shareTaps == b.shareTaps
     }
 }
 
@@ -99,8 +102,9 @@ private struct LiveCardFeedView: View {
             LiveCardCell(card: card)
         }
         .onNodeTap { card, action, _ in
-            guard action == ActionID("like"), let index = cards.firstIndex(where: { $0.id == card.id }) else { return }
-            cards[index].toggleLike()
+            guard let index = cards.firstIndex(where: { $0.id == card.id }) else { return }
+            if action == ActionID("like") { cards[index].toggleLike() }
+            if action == ActionID("share") { cards[index].shareTaps += 1 }
         }
     }
 }
@@ -124,6 +128,11 @@ private struct LiveCardCell: RenderView {
                     .action("like")
                 TextNode("\(card.likes) likes", font: Self.countFont)
                 SpacerNode()
+                TextNode("Share", font: Self.countFont, color: VColorDescriptor(red: 0.1, green: 0.45, blue: 0.95, alpha: 1))
+                    .padding(6)
+                    .animation(.pulse(scale: 1.35, duration: 0.35), trigger: card.shareTaps)
+                    .renderID("share")
+                    .action("share")
                 if card.hasSpinner {
                     LiveLayerNode(Spinner(), size: CGSize(width: 24, height: 24), playback: .loop)
                         .renderID("spinner")

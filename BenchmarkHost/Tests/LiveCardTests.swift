@@ -26,4 +26,11 @@ final class LiveCardTests: XCTestCase {
         card.toggleLike()
         XCTAssertEqual(card.likeTaps, 2)
     }
+
+    func testShareTapsTakePartInEquality() {
+        let card = LiveCard.make(items)[0]
+        var shared = card
+        shared.shareTaps += 1
+        XCTAssertNotEqual(card, shared, "a share tap must reach the feed as a changed item")
+    }
 }
