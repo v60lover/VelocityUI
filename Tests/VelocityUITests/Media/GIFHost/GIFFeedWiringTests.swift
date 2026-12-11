@@ -275,10 +275,8 @@ final class GIFFeedWiringTests: XCTestCase {
         let generation = driver._testGeneration(key)
 
         feed.items = [Row(id: 0, variant: 1)] + (1..<4).map { Row(id: $0) }
-        feed.layoutSubviews()
-        await driver._testSettle()
-        XCTExpectFailure("VelocityUI-6c9f: appearance-only changes do not reach mounted cells yet") {
-            XCTAssertEqual(host(feed, row: 0)?.descriptor.loopCount, 5, "the appearance change reached the cell")
+        await settle(feed, driver, "the appearance change reached the cell") {
+            host(feed, row: 0)?.descriptor.loopCount == 5
         }
         XCTAssertEqual(driver._testGeneration(key), generation, "same URL keeps the running player")
         XCTAssertTrue(host(feed, row: 0)?.showsFrame == true, "no flash back to the placeholder")
@@ -311,7 +309,6 @@ final class GIFFeedWiringTests: XCTestCase {
         XCTAssertFalse(driver._testWantsTicks())
     }
 
-    /// Cell level, so it does not depend on the feed delivering appearance-only changes (6c9f).
     func testSameURLDescriptorChangeOnTheCellKeepsThePlayerAndAppliesTheNewLoopCount() async throws {
         let url = try patternGIF()
         let driver = makeDriver(GIFActor(budget: .standard))

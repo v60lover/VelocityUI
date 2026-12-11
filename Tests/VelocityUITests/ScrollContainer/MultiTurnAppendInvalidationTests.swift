@@ -216,10 +216,8 @@ final class MultiTurnAppendInvalidationTests: XCTestCase {
             return XCTFail("Appearance-change fixture must remain text")
         }
         XCTAssertEqual(before.content, after.content)
-        XCTExpectFailure("VelocityUI-6c9f: appearance-only changes keep the old text descriptor and pixels") {
-            XCTAssertNotEqual(before.color, after.color,
-                "An appearance change combined with append must commit the new raster descriptor")
-        }
+        XCTAssertNotEqual(before.color, after.color,
+            "An appearance change combined with append must commit the new raster descriptor")
         XCTAssertEqual(beforeAppearance.map(\.frame), afterAppearance.map(\.frame),
             "The fallback must preserve the unchanged geometry while refreshing appearance")
         XCTAssertEqual(feed._debugResolvedFrame(at: 0), beforeAppearanceFrame)

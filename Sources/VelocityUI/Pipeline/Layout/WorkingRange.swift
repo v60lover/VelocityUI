@@ -17,15 +17,35 @@ public struct CellEntry: Sendable {
     /// means the pixels are stale — the reader must re-rasterize rather than reuse, even though
     /// the layout/fragments are still valid (geometry doesn't depend on scale).
     let rasterScale: CGFloat
+    /// `NodeTable.appearanceHash` of the table `fragments` and `artifacts` were built from.
+    /// `LayoutCache` keys on layout only, so a hit for a table with another appearance (a color
+    /// change, or two items sharing a layout) must not reuse these fragments or pixels.
+    let appearanceHash: Int?
 
     init(
         layout: ResolvedLayout, fragments: [Fragment], artifacts: [TextBitmapArtifact] = [],
-        rasterScale: CGFloat = 0
+        rasterScale: CGFloat = 0, appearanceHash: Int? = nil
     ) {
         self.layout = layout
         self.fragments = fragments
         self.artifacts = artifacts
         self.rasterScale = rasterScale
+        self.appearanceHash = appearanceHash
+    }
+
+    func hasAppearance(of table: NodeTable) -> Bool {
+        appearanceHash == table.appearanceHash
+    }
+
+    /// This `LayoutCache` entry fit for `table`'s slot, or `nil` when it was built for another
+    /// appearance. Fragments are re-derived from `table`, since blockIDs differ per item.
+    func materialized(for table: NodeTable) -> CellEntry? {
+        guard hasAppearance(of: table) else { return nil }
+        return CellEntry(
+            layout: layout,
+            fragments: textRasterFrames(extractFragments(table: table, layout: layout), artifacts: artifacts),
+            artifacts: artifacts, rasterScale: rasterScale, appearanceHash: appearanceHash
+        )
     }
 }
 

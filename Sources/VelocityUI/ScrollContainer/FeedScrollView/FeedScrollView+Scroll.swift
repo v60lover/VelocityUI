@@ -135,9 +135,7 @@ extension FeedScrollView {
                 reportMissingRasterLayers(in: cell, fragments: entry.fragments, table: table, ordinals: ordinals)
                 spawnMediaFetches(for: cell, fragments: entering, itemID: table.itemID,
                                   syncMap: syncMap)
-            } else if let entry = environment.layoutCache.cachedEntry(
-                for: CacheKey(layoutHash: table.layoutHash, width: measureWidth(for: lastLayoutWidth, at: index))
-            ) {
+            } else if let entry = inlineCacheEntry(at: index) {
                 // WorkingRange miss, but LayoutCache already has the entry (prior pipeline pass,
                 // or AsyncFeed.warmUp()). Materialize inline so this cell gets real fragments
                 // this pass instead of a placeholder frame.

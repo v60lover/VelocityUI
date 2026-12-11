@@ -321,7 +321,9 @@ public struct AsyncFeed<
                             textPool: pool
                         )
                         let fragments = extractFragments(table: table, layout: layout)
-                        await cache.set(CellEntry(layout: layout, fragments: fragments), for: key)
+                        await cache.set(
+                            CellEntry(layout: layout, fragments: fragments, appearanceHash: table.appearanceHash), for: key
+                        )
                         return fragments
                     }
                 }

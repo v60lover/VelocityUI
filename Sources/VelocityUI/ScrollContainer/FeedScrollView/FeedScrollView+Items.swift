@@ -192,6 +192,21 @@ extension FeedScrollView {
         if !stale.isEmpty { environment.visibleBlockStore.evict(stale) }
     }
 
+    /// Drops the resident pixels of every text block in `fragments`. Any `BitmapCache` hit
+    /// promotes into the resident tier, whatever the item's shape, and the block key does not
+    /// change with the color, so the old pixels would otherwise be served again.
+    private func evictResidentTextRasters(of fragments: [Fragment], table: NodeTable) {
+        let ordinals = table.leafOrdinals()
+        var keys: Set<BlockKey> = []
+        for fragment in fragments {
+            guard case .text = fragment.content else { continue }
+            keys.insert(canonicalBlockKey(
+                boxedItemID: table.itemID, fragment: fragment, logicalOrdinal: ordinals[fragment.id] ?? fragment.id
+            ))
+        }
+        if !keys.isEmpty { environment.visibleBlockStore.evict(keys) }
+    }
+
     private func commitSnapshot(
         _ nextSnapshot: LayoutSnapshot,
         nextTables: [NodeTable],
@@ -217,11 +232,21 @@ extension FeedScrollView {
 
     private func refreshAppearanceAndMediaChanged(changeSet: ChangeSet) {
         for e in changeSet.appearanceChanged {
-            guard let cell = visibleCells[e.nextIdx],
-                  let wrEntry = workingRange.entry(at: e.nextIdx) else { continue }
-            let freshFragments = extractFragments(table: e.next, layout: wrEntry.layout)
-            cell.cancelPendingMedia()
-            spawnMediaFetches(for: cell, fragments: freshFragments, itemID: e.next.itemID)
+            let wrEntry = workingRange.entry(at: e.nextIdx)
+            if let cell = visibleCells[e.nextIdx] {
+                if let wrEntry {
+                    let freshFragments = extractFragments(table: e.next, layout: wrEntry.layout)
+                    cell.cancelPendingMedia()
+                    spawnMediaFetches(for: cell, fragments: freshFragments, itemID: e.next.itemID)
+                }
+                // Keeps its old pixels until `refineKnownFrames` delivers the new ones.
+                _pendingFragmentIndices.insert(e.nextIdx)
+            }
+            // The slot's fragments and the resident pixels carry the old appearance: drop them so
+            // the pipeline re-rasters from the cached layout.
+            if let wrEntry { evictResidentTextRasters(of: wrEntry.fragments, table: e.prev) }
+            workingRange.invalidate(at: e.nextIdx)
+            _pendingPipelineInvalidation = true
         }
         for e in changeSet.mediaChanged {
             guard let cell = visibleCells[e.nextIdx],

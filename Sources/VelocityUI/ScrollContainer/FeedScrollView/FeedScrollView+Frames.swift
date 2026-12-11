@@ -95,10 +95,7 @@ extension FeedScrollView {
             let entry: CellEntry
             if let wrEntry = workingRange.entry(at: index) {
                 entry = wrEntry
-            } else if _pendingFragmentIndices.contains(index), index < tables.count,
-                      let cacheEntry = environment.layoutCache.cachedEntry(
-                          for: CacheKey(layoutHash: tables[index].layoutHash, width: measureWidth(for: lastLayoutWidth, at: index))
-                      ) {
+            } else if _pendingFragmentIndices.contains(index), let cacheEntry = inlineCacheEntry(at: index) {
                 // WorkingRange hasn't been populated by the pipeline yet, but LayoutCache
                 // already has the entry — materialize inline. Gated on _pendingFragmentIndices
                 // (small, mount-bounded), not estimatedIndices, which spans the whole feed and
@@ -142,6 +139,16 @@ extension FeedScrollView {
             guard !pendingRepositioned.contains(i) else { continue }
             cell.layer.frame = resolvedFrames[i]
         }
+    }
+
+    /// The `LayoutCache` entry to materialize inline at `index`, or `nil` to wait for the
+    /// pipeline (see `CellEntry.materialized(for:)`).
+    func inlineCacheEntry(at index: Int) -> CellEntry? {
+        guard index < tables.count else { return nil }
+        let table = tables[index]
+        return environment.layoutCache.cachedEntry(
+            for: CacheKey(layoutHash: table.layoutHash, width: measureWidth(for: lastLayoutWidth, at: index))
+        )?.materialized(for: table)
     }
 
     /// True while the scroll sits in an edge rubber-band — over-pulled past the top (`< 0`) or

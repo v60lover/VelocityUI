@@ -238,7 +238,7 @@ final class ShelfController {
     func committedEntry(for table: NodeTable, at index: Int) -> CellEntry? {
         if let entry = slot.workingRange.entry(at: index) { return entry }
         guard let entry = environment.layoutCache.cachedEntry(
-            for: CacheKey(layoutHash: table.layoutHash, width: measureWidth)) else { return nil }
+            for: CacheKey(layoutHash: table.layoutHash, width: measureWidth))?.materialized(for: table) else { return nil }
         slot.workingRange.commit(entry.layout, entry.fragments, at: index)
         return entry
     }

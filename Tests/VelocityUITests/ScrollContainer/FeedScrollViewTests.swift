@@ -1520,7 +1520,9 @@ final class FeedScrollViewTests: XCTestCase {
             let key = CacheKey(layoutHash: table.layoutHash, width: width)
             let layout = await measureNode(table, nodeIndex: 0, width: width, textPool: environment.textPool)
             let fragments = extractFragments(table: table, layout: layout)
-            await environment.layoutCache.set(CellEntry(layout: layout, fragments: fragments), for: key)
+            await environment.layoutCache.set(
+                CellEntry(layout: layout, fragments: fragments, appearanceHash: table.appearanceHash), for: key
+            )
         }
     }
 

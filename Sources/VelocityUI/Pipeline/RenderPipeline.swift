@@ -267,7 +267,8 @@ public actor RenderPipeline {
                             // populator's (actionID never enters this path at all -- it lives
                             // only on NodeTable, resolved lazily at tap time).
                             let fragments = extractFragments(table: table, layout: entry.layout)
-                            if entry.rasterScale == capturedScale {
+                            let sameAppearance = entry.hasAppearance(of: table)
+                            if entry.rasterScale == capturedScale, sameAppearance {
                                 // Common case: the previously-rasterized pixels are still valid
                                 // (same scale) -- re-key each cached artifact to this item's
                                 // own BlockKey (itemID/blockID differ per item) instead of calling
@@ -290,22 +291,24 @@ public actor RenderPipeline {
                                 // Shape mismatch shouldn't happen for a genuine layoutHash match --
                                 // fall through to a full re-raster below for safety.
                             }
-                            // Scale changed since this entry was rasterized, or the cheap re-key
-                            // above couldn't line up 1:1 -- full re-raster from the cached layout
-                            // (geometry is scale/identity independent) using this item's own
-                            // freshly-derived fragments.
+                            // Scale or appearance changed since this entry was rasterized, or the
+                            // cheap re-key above couldn't line up 1:1 -- full re-raster from the
+                            // cached layout (geometry is scale/identity/color independent) using
+                            // this item's own freshly-derived fragments. Stored tiles are keyed
+                            // by block, not color, so they are reusable only for the same appearance.
                             let artifacts = rasterizeTextArtifacts(
                                 table: table,
                                 fragments: fragments,
                                 layoutWidth: availableWidth,
                                 scale: capturedScale,
-                                reusableFrom: bitmapStore
+                                reusableFrom: sameAppearance ? bitmapStore : nil
                             )
                             guard !Task.isCancelled else { return (index, .placeholder, [], [], false) }
                             await cache.set(
                                 CellEntry(
                                     layout: entry.layout, fragments: textRasterFrames(fragments, artifacts: artifacts),
-                                    artifacts: artifacts, rasterScale: capturedScale
+                                    artifacts: artifacts, rasterScale: capturedScale,
+                                    appearanceHash: table.appearanceHash
                                 ),
                                 for: key
                             )
@@ -333,7 +336,7 @@ public actor RenderPipeline {
                         await cache.set(
                             CellEntry(
                                 layout: layout, fragments: textRasterFrames(fragments, artifacts: artifacts), artifacts: artifacts,
-                                rasterScale: capturedScale
+                                rasterScale: capturedScale, appearanceHash: table.appearanceHash
                             ),
                             for: key
                         )
