@@ -165,6 +165,7 @@ public final class RenderCell {
             for sub in sublayers.values {
                 sub.contents = nil
                 sub.backgroundColor = nil
+                sub.removeAnimation(forKey: Self.nodeAnimationKey)
             }
             for layers in tileChunkSublayers.values { layers.forEach { $0.contents = nil } }
             mediaFragmentIDs.removeAll(keepingCapacity: true)

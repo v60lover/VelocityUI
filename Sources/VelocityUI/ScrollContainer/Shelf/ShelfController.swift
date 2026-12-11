@@ -219,12 +219,14 @@ final class ShelfController {
             if !tableContainsMedia(table) { cell.suppressPlaceholderForEmptyMount() }
             slot.repair.enqueue(index)
         }
+        environment.nodeAnimations.sync(cell: cell, table: table)
         contentLayer.addSublayer(cell.layer)
         visibleCells[index] = cell
     }
 
     private func refreshCard(_ cell: RenderCell, at index: Int) {
         guard index < tables.count else { return }
+        defer { environment.nodeAnimations.sync(cell: cell, table: tables[index]) }
         guard let entry = committedEntry(for: tables[index], at: index) else {
             slot.repair.enqueue(index)
             return

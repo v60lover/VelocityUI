@@ -190,6 +190,7 @@ extension FeedScrollView {
                 repairScheduler.enqueue(index)
             }
 
+            syncNodeAnimations(in: cell, at: index)
             layer.addSublayer(cell.layer)
             visibleCells[index] = cell
             if index < items.count {

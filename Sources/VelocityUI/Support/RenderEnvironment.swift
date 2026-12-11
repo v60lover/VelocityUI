@@ -25,6 +25,8 @@ public final class RenderEnvironment: Sendable {
     public let videoPreparation: VideoPreparationActor
     /// Main-actor owner of this feed's live layers (`LiveLayerNode`), fed by `mediaVisibilitySink`.
     public let liveLayers: LiveLayerController
+    /// Plays `.animation(_:trigger:)` on node layers; remembers triggers across recycle.
+    public let nodeAnimations: NodeAnimationPlayer
 
     /// The working-range / LRU-bounded cache for inactive block bitmaps. A lock-guarded `final class`,
     /// not an actor — the MainActor bind/scroll path reads it synchronously, with zero `await`.
@@ -97,9 +99,11 @@ public final class RenderEnvironment: Sendable {
         notificationCenter: NotificationCenter = .default,
         evictionObserver: (@Sendable (MediaEvictionTarget) -> Void)? = nil,
         gifPlayback: GIFPlaybackDriver? = nil,
-        liveLayers: LiveLayerController? = nil
+        liveLayers: LiveLayerController? = nil,
+        nodeAnimations: NodeAnimationPlayer? = nil
     ) {
         let liveLayers = liveLayers ?? LiveLayerController()
+        self.nodeAnimations = nodeAnimations ?? NodeAnimationPlayer()
         let gifPlayback = gifPlayback ?? GIFPlaybackDriver(gifActor: gifActor, notificationCenter: notificationCenter)
         precondition(
             gifPlayback.gifActor === gifActor,

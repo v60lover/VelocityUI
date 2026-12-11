@@ -14,6 +14,8 @@ extension FeedScrollView {
         _pendingItemsDiffBase = nil
         defer { forceTableRebuild = false }
         guard let builder = cellBuilder else { return }
+        // Runs on every exit: a trigger-only change takes the "no hash changed" early return.
+        defer { syncVisibleNodeAnimations() }
 
         let nextTables = buildNextTables(using: builder, oldItems: oldItems)
         let nextSnapshot = LayoutSnapshot(tables: nextTables)
