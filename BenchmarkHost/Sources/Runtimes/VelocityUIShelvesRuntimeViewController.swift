@@ -5,7 +5,8 @@ import UIKit
 import VelocityUI
 
 /// Live-only demo for shelves (VelocityUI-t9dy): a vertical feed of normal rows with a
-/// horizontally scrolling shelf every few rows. Not part of the headless runtime matrix.
+/// horizontally scrolling shelf every few rows. Each card has a bookmark icon whose toggle is
+/// an appearance-only change. Not part of the headless runtime matrix.
 @MainActor
 final class VelocityUIShelvesRuntimeViewController: UIViewController {
     private let rows: [ShelvesFeedRow]
@@ -60,12 +61,12 @@ final class VelocityUIShelvesRuntimeViewController: UIViewController {
 /// A normal row, or a shelf of cards. Ids are disjoint: rows use the item id, shelves 1_000_000+.
 enum ShelvesFeedRow: Identifiable, Sendable, Equatable {
     case row(BenchmarkItem)
-    case shelf(id: Int, title: String, cards: [BenchmarkItem])
+    case shelf(id: Int, title: String, cards: [BenchmarkItem], saved: Set<Int> = [])
 
     var id: Int {
         switch self {
         case .row(let item): return item.id
-        case .shelf(let id, _, _): return id
+        case .shelf(let id, _, _, _): return id
         }
     }
 
@@ -73,15 +74,15 @@ enum ShelvesFeedRow: Identifiable, Sendable, Equatable {
     var tapLabel: String {
         switch self {
         case .row(let item): return "row \(item.id)"
-        case .shelf(_, let title, _): return title
+        case .shelf(_, let title, _, _): return title
         }
     }
 
     static let shelfEvery = 4
     static let cardWidth: CGFloat = 140
 
-    /// Square card image (`.fill` crops any ratio) plus room for the two-line caption.
-    static let shelfHeight: CGFloat = cardWidth + 44
+    /// Square card image (`.fill` crops any ratio) plus room for the two-line caption and the bookmark.
+    static let shelfHeight: CGFloat = cardWidth + 76
     static let cardsPerShelf = 20
 
     /// Cycles snap modes by shelf index so they can be compared on device.
@@ -108,9 +109,15 @@ enum ShelvesFeedRow: Identifiable, Sendable, Equatable {
 // MARK: - SwiftUI feed view
 
 private struct VelocityUIShelvesFeedView: View {
-    let rows: [ShelvesFeedRow]
+    @State private var rows: [ShelvesFeedRow]
     let environment: RenderEnvironment
     let toast: @MainActor (String) -> Void
+
+    init(rows: [ShelvesFeedRow], environment: RenderEnvironment, toast: @escaping @MainActor (String) -> Void) {
+        _rows = State(initialValue: rows)
+        self.environment = environment
+        self.toast = toast
+    }
 
     var body: some View {
         AsyncFeed(items: rows, environment: environment) { row in
@@ -118,9 +125,20 @@ private struct VelocityUIShelvesFeedView: View {
         }
         .onTap { row, _ in toast("tap: \(row.tapLabel)") }
         .onNodeTap { row, action, _ in
+            if let cardID = ShelvesBenchmarkCell.savedCardID(action) {
+                toggleSaved(cardID, in: row.id)
+                return
+            }
             toast("tap: card \(action.rawValue) in \(row.tapLabel) (action \(action.rawValue))")
         }
         .prefetchWindow(ahead: 10, behind: 5)
+    }
+
+    private func toggleSaved(_ cardID: Int, in rowID: Int) {
+        guard let index = rows.firstIndex(where: { $0.id == rowID }),
+              case .shelf(let id, let title, let cards, var saved) = rows[index] else { return }
+        if saved.remove(cardID) == nil { saved.insert(cardID) }
+        rows[index] = .shelf(id: id, title: title, cards: cards, saved: saved)
     }
 }
 
@@ -128,6 +146,17 @@ private struct VelocityUIShelvesFeedView: View {
 
 private struct ShelvesBenchmarkCell: RenderView {
     let row: ShelvesFeedRow
+
+    private static let savedColor = VColorDescriptor(red: 0.95, green: 0.55, blue: 0.1, alpha: 1)
+    private static let unsavedColor = VColorDescriptor(red: 0.6, green: 0.6, blue: 0.6, alpha: 1)
+
+    static func saveAction(_ cardID: Int) -> String { "save-\(cardID)" }
+
+    /// The card id of a bookmark tap, or `nil` for any other action.
+    static func savedCardID(_ action: ActionID) -> Int? {
+        guard let raw = action.rawValue.base as? String, raw.hasPrefix("save-") else { return nil }
+        return Int(raw.dropFirst(5))
+    }
 
     var renderBody: VStackNode {
         VStackNode(alignment: .leading, spacing: 8) {
@@ -138,7 +167,7 @@ private struct ShelvesBenchmarkCell: RenderView {
                     .placeholder(blurHash: item.blurHash)
                 TextNode("random string \n random string", font: .body).lineLimit(2)
             }
-            if case .shelf(let id, let title, let cards) = row {
+            if case .shelf(let id, let title, let cards, let saved) = row {
                 TextNode(title, font: VFontDescriptor(size: 20, weight: VFontDescriptor.boldWeight))
                 ShelfNode(items: cards, id: \.id) { card in
                     AsyncImageNode(url: card.imageURL, aspectRatio: 1, contentMode: .fill)
@@ -149,6 +178,10 @@ private struct ShelvesBenchmarkCell: RenderView {
                     TextNode(card.caption, font: VFontDescriptor(size: 12, weight: VFontDescriptor.regularWeight))
                         .lineLimit(2)
                         .action(card.id)
+                    IconNode(systemName: saved.contains(card.id) ? "bookmark.fill" : "bookmark", size: 20,
+                             weight: .semibold, tint: saved.contains(card.id) ? Self.savedColor : Self.unsavedColor)
+                        .padding(4)
+                        .action(Self.saveAction(card.id))
                 }
                 .shelfHeight(ShelvesFeedRow.shelfHeight)
                 .cardWidth(ShelvesFeedRow.cardWidth)
