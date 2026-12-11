@@ -169,26 +169,33 @@ extension FeedScrollView {
             for: CacheKey(layoutHash: tables[index].layoutHash, width: measureWidth(for: lastLayoutWidth, at: index)))
     }
 
-    /// True while the scroll sits in an edge rubber-band — over-pulled past the top (`< 0`) or
-    /// bottom (`> maxOffset`) end. Mutating `contentSize.height` here moves the in-flight bounce
-    /// animation's target, so UIScrollView re-solves and the viewport visibly jumps. Height
+    /// True while the scroll sits in an edge rubber-band — over-pulled past the top or bottom edge,
+    /// both measured with the adjusted content insets. Mutating `contentSize.height` here moves the
+    /// in-flight bounce animation's target, so UIScrollView re-solves and the viewport visibly jumps. Height
     /// writes are deferred until this is false again. False for all normal mid-content scrolling
     /// and inertia, so those paths are unchanged.
     private var isInBounceRegion: Bool {
         if let override = _testHooks.bounceRegionOverride { return override }
-        let maxOffset = max(0, contentSize.height - bounds.height)
-        return contentOffset.y < 0 || contentOffset.y > maxOffset
+        return contentOffset.y < topEdgeOffset || contentOffset.y > bottomEdgeOffset
     }
 
-    /// True only while over-pulled past the TOP (`contentOffset.y < 0`). This is the one edge where
-    /// a height growth must defer its `contentSize.height` write: the top rubber-band settles toward
+    /// Resting offset at the very top. Under a nav bar or safe area it is negative, so "< 0" alone
+    /// would read the resting feed as a permanent bounce and never write its real height.
+    private var topEdgeOffset: CGFloat { -adjustedContentInset.top }
+
+    private var bottomEdgeOffset: CGFloat {
+        max(topEdgeOffset, contentSize.height - bounds.height + adjustedContentInset.bottom)
+    }
+
+    /// True only while over-pulled past the TOP edge (`contentOffset.y < topEdgeOffset`). This is the
+    /// one edge where a height growth must defer its `contentSize.height` write: the top rubber-band settles toward
     /// a fixed target and a mid-bounce height write jumps the viewport. The BOTTOM over-pull is the
     /// opposite case (see `applyContentHeightDelta`) — there we WANT the height to grow into the
     /// over-scrolled gap so the pulled-open "void" fills with the growing tail instead of
     /// rubber-banding back up.
     private var isInTopBounceRegion: Bool {
         if let override = _testHooks.topBounceRegionOverride { return override }
-        return contentOffset.y < 0
+        return contentOffset.y < topEdgeOffset
     }
 
     /// Applies an incremental content-height change from a refined/grown frame. Writes immediately
