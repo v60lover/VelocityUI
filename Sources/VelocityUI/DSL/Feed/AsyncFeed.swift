@@ -27,6 +27,8 @@ public struct AsyncFeed<
     private var reachEndThreshold: Int = 3
     private var onTap: (@MainActor (Item, CGRect) -> Void)? = nil
     private var onNodeTap: (@MainActor (Item, ActionID, CGRect) -> Void)? = nil
+    /// `internal` so `AsyncFeed+DoubleTap.swift` can set and read it.
+    var onDoubleTap: (@MainActor (Item, CGRect) -> Void)? = nil
     private var onReachEnd: (@MainActor () async -> Void)? = nil
     private var tailFollowMode: TailFollowMode = .off
     private var pinTrigger: Int = 0
@@ -136,6 +138,7 @@ public struct AsyncFeed<
         var cellBuilder: (@MainActor (Item) -> Cell)?
         var onTap: (@MainActor (Item, CGRect) -> Void)?
         var onNodeTap: (@MainActor (Item, ActionID, CGRect) -> Void)?
+        var onDoubleTap: (@MainActor (Item, CGRect) -> Void)?
         var onReachEnd: (@MainActor () async -> Void)?
 
         /// Last `pinTrigger` value seen from the parent's `.tailFollow(_:pinTrigger:)` modifier.
@@ -145,6 +148,7 @@ public struct AsyncFeed<
 
         func handleTap(_ item: Item, _ frame: CGRect) { onTap?(item, frame) }
         func handleNodeTap(_ item: Item, _ actionID: ActionID, _ frame: CGRect) { onNodeTap?(item, actionID, frame) }
+        func handleDoubleTap(_ item: Item, _ frame: CGRect) { onDoubleTap?(item, frame) }
         func handleReachEnd() async { await onReachEnd?() }
         func build(_ item: Item) -> any RenderNode {
             cellBuilder!(item).renderBody
@@ -176,6 +180,7 @@ public struct AsyncFeed<
         coordinator.cellBuilder = cellBuilder
         coordinator.onTap = onTap
         coordinator.onNodeTap = onNodeTap
+        coordinator.onDoubleTap = onDoubleTap
         coordinator.onReachEnd = onReachEnd
         coordinator.lastPinTrigger = pinTrigger
 
@@ -195,6 +200,7 @@ public struct AsyncFeed<
         view.onTap = { item, frame in coordinator.handleTap(item, frame) }
         view.onNodeTap = { item, actionID, frame in coordinator.handleNodeTap(item, actionID, frame) }
         view.onReachEnd = { await coordinator.handleReachEnd() }
+        syncDoubleTap(on: view, coordinator: coordinator)
 
         return view
     }
@@ -212,8 +218,10 @@ public struct AsyncFeed<
         coordinator.cellBuilder = cellBuilder
         coordinator.onTap = onTap
         coordinator.onNodeTap = onNodeTap
+        coordinator.onDoubleTap = onDoubleTap
         coordinator.onReachEnd = onReachEnd
         uiView.spanForItem = gridSpan
+        syncDoubleTap(on: uiView, coordinator: coordinator)
 
         // Prefetch window is init-time only. Debug-assert values unchanged.
         #if DEBUG
@@ -252,6 +260,7 @@ public struct AsyncFeed<
         coordinator.cellBuilder = nil
         coordinator.onTap = nil
         coordinator.onNodeTap = nil
+        coordinator.onDoubleTap = nil
         coordinator.onReachEnd = nil
     }
 

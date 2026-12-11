@@ -52,6 +52,19 @@ public final class FeedScrollView<Item: Identifiable & Sendable>: UIScrollView, 
     /// via `.action(_:)` sees no behavior change from `onTap`.
     public var onNodeTap: (@MainActor (Item, ActionID, CGRect) -> Void)?
 
+    /// Called on a double tap over untagged space of a cell, with the item and its frame in window
+    /// coordinates. Setting it installs a double-tap recognizer, so single taps on untagged space
+    /// then wait ~0.3s for a possible second tap. Taps on `.action` nodes stay instant and never
+    /// count toward a double tap.
+    public var onDoubleTap: (@MainActor (Item, CGRect) -> Void)? {
+        didSet { syncDoubleTapRecognizer() }
+    }
+
+    var singleTapRecognizer: UITapGestureRecognizer?
+    /// Present only while `onDoubleTap` is set.
+    var doubleTapRecognizer: UITapGestureRecognizer?
+    let doubleTapGate = DoubleTapGate()
+
     /// Long-press that lands on nothing selectable. Internal placeholder; `ye8a.4` makes it public.
     var onNodeLongPress: (@MainActor (Item, ActionID?, CGRect) -> Void)?
 
@@ -339,8 +352,7 @@ public final class FeedScrollView<Item: Identifiable & Sendable>: UIScrollView, 
         // below). VelocityUI otherwise makes no use of the scroll delegate.
         delegate = self
         addSubview(interactionOverlay)
-        let tap = UITapGestureRecognizer(target: self, action: #selector(handleTapGesture(_:)))
-        interactionOverlay.addGestureRecognizer(tap)
+        installSingleTapRecognizer()
         shelves.onTap = { [weak self] point in self?.handleTap(at: point) }
 
         installTextSelection()
@@ -478,7 +490,7 @@ public final class FeedScrollView<Item: Identifiable & Sendable>: UIScrollView, 
 
     // MARK: - Tap handling
 
-    @objc private func handleTapGesture(_ gesture: UITapGestureRecognizer) {
+    @objc func handleTapGesture(_ gesture: UITapGestureRecognizer) {
         // UIScrollView: bounds.origin = contentOffset, so gesture.location(in:) is already content-space.
         handleTap(at: gesture.location(in: self))
     }
