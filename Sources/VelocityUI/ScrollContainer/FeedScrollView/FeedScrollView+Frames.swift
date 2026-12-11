@@ -157,6 +157,12 @@ extension FeedScrollView {
         workingRange.entry(at: index)?.layout ?? cachedLayoutEntry(at: index)?.layout
     }
 
+    /// The item's fragments, with the same fallback as `currentLayout(at:)`. Frames are exact;
+    /// appearance may be the previous one, so use them for geometry only.
+    func currentFragments(at index: Int) -> [Fragment]? {
+        workingRange.entry(at: index)?.fragments ?? cachedLayoutEntry(at: index)?.fragments
+    }
+
     private func cachedLayoutEntry(at index: Int) -> CellEntry? {
         guard index < tables.count else { return nil }
         return environment.layoutCache.cachedEntry(

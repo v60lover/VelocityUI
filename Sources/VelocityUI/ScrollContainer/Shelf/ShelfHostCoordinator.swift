@@ -87,10 +87,11 @@ final class ShelfHostCoordinator {
     // MARK: - Scroll path
 
     /// Hosts, positions and releases shelves for the current viewport. Synchronous; allocates only
-    /// when a shelf is first mounted.
+    /// when a shelf is first mounted. `fragments` gives an item's laid-out fragments, including
+    /// while an appearance-only change waits for re-commit, so the shelf is not torn down then.
     func sync(
         in view: UIView, below anchor: UIView, tables: [NodeTable], itemFrames: [CGRect],
-        cells: [Int: RenderCell], workingRange: WorkingRange, keep: Range<Int>,
+        cells: [Int: RenderCell], fragments: (Int) -> [Fragment]?, keep: Range<Int>,
         viewportTop: CGFloat, viewportBottom: CGFloat, displayScale: CGFloat
     ) {
         rebuildRefsIfNeeded(tables)
@@ -103,8 +104,8 @@ final class ShelfHostCoordinator {
             let key = ref.descriptor.shelfKey
             guard cells[ref.itemIndex] != nil, ref.itemIndex < itemFrames.count,
                   environment.shelfPool.slot(for: key) != nil,
-                  let entry = workingRange.entry(at: ref.itemIndex),
-                  let local = localFrame(ofNode: ref.nodeIndex, in: entry.fragments) else { continue }
+                  let itemFragments = fragments(ref.itemIndex),
+                  let local = localFrame(ofNode: ref.nodeIndex, in: itemFragments) else { continue }
             let origin = itemFrames[ref.itemIndex].origin
             let frame = local.offsetBy(dx: origin.x, dy: origin.y)
             guard let host = host(for: ref, frame: frame, displayScale: displayScale) else { continue }

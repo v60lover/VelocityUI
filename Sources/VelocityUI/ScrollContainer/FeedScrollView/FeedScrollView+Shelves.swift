@@ -11,7 +11,7 @@ extension FeedScrollView {
         let top = contentOffset.y
         shelves.sync(
             in: self, below: interactionOverlay, tables: tables, itemFrames: resolvedFrames,
-            cells: visibleCells, workingRange: workingRange, keep: keep,
+            cells: visibleCells, fragments: { currentFragments(at: $0) }, keep: keep,
             viewportTop: top, viewportBottom: top + bounds.height,
             displayScale: max(1, traitCollection.displayScale))
     }
