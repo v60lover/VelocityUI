@@ -27,7 +27,7 @@ extension FeedScrollView {
         }
     }
 
-    /// Selectable text starts a selection; anything else goes to `onNodeLongPress`.
+    /// Selectable text starts a selection; anything else goes to `onLongPress`.
     func beginLongPress(at point: CGPoint) {
         textSelection.clear()
         guard let index = resolveTappedIndex(at: point), index < items.count, index < tables.count,
@@ -44,8 +44,8 @@ extension FeedScrollView {
                 cellOrigin: cellFrame.origin, width: containerWidth, at: point
             ) { return }
         }
-        let action = resolveTappedAction(at: point, in: index)
-        onNodeLongPress?(items[index], action?.actionID, convert(action?.rect ?? cellFrame, to: nil))
+        guard let (target, rect) = resolveLongPressTarget(at: point, in: index) else { return }
+        onLongPress?(items[index], target, convert(rect, to: nil))
     }
 
     /// Runs every layout pass (a nil check when idle). Drops the selection if its block was

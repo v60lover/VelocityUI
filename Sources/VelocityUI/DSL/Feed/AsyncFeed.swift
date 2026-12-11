@@ -29,6 +29,8 @@ public struct AsyncFeed<
     private var onNodeTap: (@MainActor (Item, ActionID, CGRect) -> Void)? = nil
     /// `internal` so `AsyncFeed+DoubleTap.swift` can set and read it.
     var onDoubleTap: (@MainActor (Item, CGRect) -> Void)? = nil
+    /// `internal` so `AsyncFeed+LongPress.swift` can set it.
+    var onLongPress: (@MainActor (Item, LongPressTarget, CGRect) -> Void)? = nil
     private var onReachEnd: (@MainActor () async -> Void)? = nil
     private var tailFollowMode: TailFollowMode = .off
     private var pinTrigger: Int = 0
@@ -139,6 +141,7 @@ public struct AsyncFeed<
         var onTap: (@MainActor (Item, CGRect) -> Void)?
         var onNodeTap: (@MainActor (Item, ActionID, CGRect) -> Void)?
         var onDoubleTap: (@MainActor (Item, CGRect) -> Void)?
+        var onLongPress: (@MainActor (Item, LongPressTarget, CGRect) -> Void)?
         var onReachEnd: (@MainActor () async -> Void)?
 
         /// Last `pinTrigger` value seen from the parent's `.tailFollow(_:pinTrigger:)` modifier.
@@ -149,6 +152,9 @@ public struct AsyncFeed<
         func handleTap(_ item: Item, _ frame: CGRect) { onTap?(item, frame) }
         func handleNodeTap(_ item: Item, _ actionID: ActionID, _ frame: CGRect) { onNodeTap?(item, actionID, frame) }
         func handleDoubleTap(_ item: Item, _ frame: CGRect) { onDoubleTap?(item, frame) }
+        func handleLongPress(_ item: Item, _ target: LongPressTarget, _ frame: CGRect) {
+            onLongPress?(item, target, frame)
+        }
         func handleReachEnd() async { await onReachEnd?() }
         func build(_ item: Item) -> any RenderNode {
             cellBuilder!(item).renderBody
@@ -181,6 +187,7 @@ public struct AsyncFeed<
         coordinator.onTap = onTap
         coordinator.onNodeTap = onNodeTap
         coordinator.onDoubleTap = onDoubleTap
+        coordinator.onLongPress = onLongPress
         coordinator.onReachEnd = onReachEnd
         coordinator.lastPinTrigger = pinTrigger
 
@@ -199,6 +206,7 @@ public struct AsyncFeed<
         view.itemEquals = { $0 == $1 }
         view.onTap = { item, frame in coordinator.handleTap(item, frame) }
         view.onNodeTap = { item, actionID, frame in coordinator.handleNodeTap(item, actionID, frame) }
+        view.onLongPress = { item, target, frame in coordinator.handleLongPress(item, target, frame) }
         view.onReachEnd = { await coordinator.handleReachEnd() }
         syncDoubleTap(on: view, coordinator: coordinator)
 
@@ -219,6 +227,7 @@ public struct AsyncFeed<
         coordinator.onTap = onTap
         coordinator.onNodeTap = onNodeTap
         coordinator.onDoubleTap = onDoubleTap
+        coordinator.onLongPress = onLongPress
         coordinator.onReachEnd = onReachEnd
         uiView.spanForItem = gridSpan
         syncDoubleTap(on: uiView, coordinator: coordinator)
@@ -261,6 +270,7 @@ public struct AsyncFeed<
         coordinator.onTap = nil
         coordinator.onNodeTap = nil
         coordinator.onDoubleTap = nil
+        coordinator.onLongPress = nil
         coordinator.onReachEnd = nil
     }
 

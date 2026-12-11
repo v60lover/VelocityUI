@@ -65,8 +65,10 @@ public final class FeedScrollView<Item: Identifiable & Sendable>: UIScrollView, 
     var doubleTapRecognizer: UITapGestureRecognizer?
     let doubleTapGate = DoubleTapGate()
 
-    /// Long-press that lands on nothing selectable. Internal placeholder; `ye8a.4` makes it public.
-    var onNodeLongPress: (@MainActor (Item, ActionID?, CGRect) -> Void)?
+    /// Called when a long press begins outside selectable text (a press on text starts a text
+    /// selection instead). Receives the item, what was pressed, and that target's frame in window
+    /// coordinates. A press that moves becomes a scroll and never fires this.
+    public var onLongPress: (@MainActor (Item, LongPressTarget, CGRect) -> Void)?
 
     /// The active text selection (highlights, Copy menu). Idle unless the user long-presses text.
     let textSelection = TextSelectionController()

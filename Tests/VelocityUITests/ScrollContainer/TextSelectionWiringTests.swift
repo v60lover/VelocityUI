@@ -58,10 +58,10 @@ final class TextSelectionWiringTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(feed.textSelection.highlightLayer.sublayers?.count ?? 0, 1)
     }
 
-    func testLongPressOnImageGoesToNodeLongPress() async throws {
+    func testLongPressOnImageGoesToOnLongPress() async throws {
         let (feed, _, image) = try await committedFeed()
         var fired = 0
-        feed.onNodeLongPress = { _, _, _ in fired += 1 }
+        feed.onLongPress = { _, _, _ in fired += 1 }
         feed.beginLongPress(at: image)
         XCTAssertFalse(feed.textSelection.isActive)
         XCTAssertEqual(fired, 1)
