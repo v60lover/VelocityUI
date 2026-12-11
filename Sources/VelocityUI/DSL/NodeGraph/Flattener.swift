@@ -121,6 +121,8 @@ public func flatten<ID: Hashable & Sendable>(
                 alignment: n.alignment, spacing: n.spacing, lineSpacing: n.lineSpacing,
                 layoutHash: n.layoutHash, appearanceHash: n.appearanceHash)))
             for child in n.children { visit(child, parent: myIndex) }
+        case let n as IconNode:
+            nodes.append(.icon(n.descriptor))
         case let n as SpacerNode:
             nodes.append(.spacer(n.minLength ?? 0))
         case let n as TextNode:

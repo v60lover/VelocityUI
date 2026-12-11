@@ -27,6 +27,8 @@ public final class RenderEnvironment: Sendable {
     public let liveLayers: LiveLayerController
     /// Plays `.animation(_:trigger:)` on node layers; remembers triggers across recycle.
     public let nodeAnimations: NodeAnimationPlayer
+    /// Rasters for `IconNode`s, drawn synchronously by cells on mount and on a glyph toggle.
+    public let iconRasters: IconRasterCache
 
     /// The working-range / LRU-bounded cache for inactive block bitmaps. A lock-guarded `final class`,
     /// not an actor — the MainActor bind/scroll path reads it synchronously, with zero `await`.
@@ -100,10 +102,12 @@ public final class RenderEnvironment: Sendable {
         evictionObserver: (@Sendable (MediaEvictionTarget) -> Void)? = nil,
         gifPlayback: GIFPlaybackDriver? = nil,
         liveLayers: LiveLayerController? = nil,
-        nodeAnimations: NodeAnimationPlayer? = nil
+        nodeAnimations: NodeAnimationPlayer? = nil,
+        iconRasters: IconRasterCache? = nil
     ) {
         let liveLayers = liveLayers ?? LiveLayerController()
         self.nodeAnimations = nodeAnimations ?? NodeAnimationPlayer()
+        self.iconRasters = iconRasters ?? IconRasterCache()
         let gifPlayback = gifPlayback ?? GIFPlaybackDriver(gifActor: gifActor, notificationCenter: notificationCenter)
         precondition(
             gifPlayback.gifActor === gifActor,

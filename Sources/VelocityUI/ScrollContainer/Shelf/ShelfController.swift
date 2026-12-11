@@ -88,7 +88,8 @@ final class ShelfController {
             displayScale: displayScale, environment: environment,
             cellPool: CellPool(
                 placeholderRenderer: environment.placeholderRenderer, videoController: environment.videoController,
-                gifPlayback: environment.gifPlayback, liveLayers: environment.liveLayers),
+                gifPlayback: environment.gifPlayback, liveLayers: environment.liveLayers,
+                iconRasters: environment.iconRasters),
             mediaDispatcher: MediaDispatcher(
                 imageActor: environment.imageActor, visibleBlockStore: environment.visibleBlockStore,
                 bitmapCache: environment.bitmapCache,
@@ -207,6 +208,7 @@ final class ShelfController {
         guard index < tables.count else { return }
         let table = tables[index]
         let cell = cellPool.dequeue(kind: .standard)
+        cell.displayScale = displayScale
         scratchKeys.removeAll(keepingCapacity: true)
         collectFlatBlockKeys(for: table, boxedItemID: table.itemID, into: &scratchKeys)
         if !scratchKeys.isEmpty { environment.visibleBlockStore.promote(scratchKeys, from: environment.bitmapCache) }

@@ -32,6 +32,11 @@ extension RenderCell {
     /// arrived before a pending image. Tests must not infer this from async-delivery counters.
     var _debugIsContentRevealed: Bool { contentLayer.opacity == 1 }
 
+    /// Every media fetch the cell holds; a cancel-and-respawn replaces them with new handles.
+    var _debugMediaHandles: [MediaHandle] {
+        mediaHandles + mediaHandlesByFragmentID.values.flatMap { $0 }
+    }
+
     /// Every fragment id currently painting a `CGImage`, mapped to that exact instance. For a code
     /// body (whose pixels live in `tileChunkSublayers`, not `sublayers`), reports the widest
     /// mounted chunk, since a chunked body has no single bitmap. Test-only — lets tests assert

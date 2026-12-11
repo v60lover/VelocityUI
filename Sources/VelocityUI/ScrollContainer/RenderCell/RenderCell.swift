@@ -86,8 +86,14 @@ public final class RenderCell {
     var liveHosts: [Int: LiveCellHost] = [:]
     /// Set by the pool on dequeue; hosts register with it from the visibility pass.
     weak var liveLayers: LiveLayerController?
-    private var mediaHandles: [MediaHandle] = []
-    private var mediaHandlesByFragmentID: [Int: [MediaHandle]] = [:]
+    /// Set by the pool on dequeue; nil draws icons uncached.
+    weak var iconRasters: IconRasterCache?
+    /// Pixel density for icon rasters; set by the container on dequeue.
+    var displayScale: CGFloat = 1
+    /// The icon each layer currently shows, so an unchanged icon is not redrawn.
+    var iconByIdentity: [LayerIdentity: IconDescriptor] = [:]
+    private(set) var mediaHandles: [MediaHandle] = []
+    private(set) var mediaHandlesByFragmentID: [Int: [MediaHandle]] = [:]
     /// The image fetch (url + size) last started per fragment. Cleared with the fragment's handles.
     private var imageFetchKeys: [Int: AnyHashable] = [:]
     /// Fragments whose image fetch has not returned yet.
@@ -175,6 +181,7 @@ public final class RenderCell {
             blockFragmentRanges.removeAll(keepingCapacity: true)
             activeBlockFragmentIDs.removeAll(keepingCapacity: true)
             backgroundByIdentity.removeAll(keepingCapacity: true)
+            iconByIdentity.removeAll(keepingCapacity: true)
             tiledContentByFragmentID.removeAll(keepingCapacity: true)
             appliedRasterIdentityByFragmentID.removeAll(keepingCapacity: true)
             placeholderLayer.opacity = 1
@@ -239,6 +246,7 @@ public final class RenderCell {
                 sublayers.removeValue(forKey: identity)
                 tileChunkSublayers.removeValue(forKey: identity)?.forEach { $0.removeFromSuperlayer() }
                 backgroundByIdentity.removeValue(forKey: identity)
+                iconByIdentity.removeValue(forKey: identity)
                 let removedIDs = layerIdentityByFragmentID.keys.filter { layerIdentityByFragmentID[$0] == identity }
                 for id in removedIDs {
                     dropVideoHost(id)
@@ -306,6 +314,13 @@ public final class RenderCell {
                     }
                 }
                 mediaFragmentIDs.insert(fragment.id)
+            } else if case .icon(let descriptor) = fragment.content {
+                tileChunkSublayers.removeValue(forKey: identity)?.forEach { $0.removeFromSuperlayer() }
+                tiledContentByFragmentID.removeValue(forKey: fragment.id)
+                appliedRasterIdentityByFragmentID.removeValue(forKey: fragment.id)
+                paintIcon(descriptor, identity: identity, into: sub)
+                mediaFragmentIDs.remove(fragment.id)
+                placeholderPaintedFragmentIDs.remove(fragment.id)
             } else if case .roundedBackground(let descriptor) = fragment.content {
                 tileChunkSublayers.removeValue(forKey: identity)?.forEach { $0.removeFromSuperlayer() }
                 tiledContentByFragmentID.removeValue(forKey: fragment.id)
@@ -378,10 +393,11 @@ public final class RenderCell {
         // Reveal any already-paintable text immediately. The full-cell gradient must not cover
         // it while an unrelated image is still loading; that image keeps its own gray tint.
         let hasPaintedText = fragments.contains { fragment in
-            if case .text = fragment.content {
-                return synchronousContent[fragment.id] != nil || tiledContent[fragment.id] != nil
+            switch fragment.content {
+            case .text: synchronousContent[fragment.id] != nil || tiledContent[fragment.id] != nil
+            case .icon: true
+            default: false
             }
-            return false
         }
         let allMediaReady = !mediaFragmentIDs.isEmpty
             && mediaFragmentIDs.allSatisfy({ layer(for: $0)?.contents != nil })

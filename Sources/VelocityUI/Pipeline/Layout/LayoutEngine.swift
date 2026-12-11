@@ -150,6 +150,9 @@ private func measureContent(
     case .live(let d):
         return ResolvedLayout(totalFrame: CGRect(origin: .zero, size: d.size), nodeIndex: nodeIndex)
 
+    case .icon(let d):
+        return ResolvedLayout(totalFrame: CGRect(x: 0, y: 0, width: d.size, height: d.size), nodeIndex: nodeIndex)
+
     case .customLayer:
         return ResolvedLayout(totalFrame: CGRect(x: 0, y: 0, width: width, height: 44), nodeIndex: nodeIndex)
     }

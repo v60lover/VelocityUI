@@ -365,6 +365,7 @@ public enum NodeKind: Sendable {
     case spacer(CGFloat)
     case text(TextDescriptor)
     case image(ImageDescriptor)
+    case icon(IconDescriptor)
     case gif(GIFDescriptor)
     case video(VideoDescriptor)
     case live(LiveLayerDescriptor)

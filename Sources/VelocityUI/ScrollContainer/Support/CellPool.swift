@@ -12,6 +12,7 @@ final class CellPool {
     private weak var videoController: VideoController?
     private weak var gifPlayback: GIFPlaybackDriver?
     private weak var liveLayers: LiveLayerController?
+    private weak var iconRasters: IconRasterCache?
     private var pools: [CellKind: [RenderCell]] = [:]
 
     /// Counts `dequeue(kind:)` calls that fell through to `RenderCell(kind:)` (a pool miss, the
@@ -32,12 +33,14 @@ final class CellPool {
     init(
         placeholderRenderer: any PlaceholderRenderer, videoController: VideoController? = nil,
         gifPlayback: GIFPlaybackDriver? = nil,
-        liveLayers: LiveLayerController? = nil
+        liveLayers: LiveLayerController? = nil,
+        iconRasters: IconRasterCache? = nil
     ) {
         self.placeholderRenderer = placeholderRenderer
         self.videoController = videoController
         self.gifPlayback = gifPlayback
         self.liveLayers = liveLayers
+        self.iconRasters = iconRasters
     }
 
     /// Returns a cell from the pool, or allocates a new one.
@@ -56,6 +59,7 @@ final class CellPool {
         cell.videoController = videoController
         cell.gifPlayback = gifPlayback
         cell.liveLayers = liveLayers
+        cell.iconRasters = iconRasters
         return cell
     }
 

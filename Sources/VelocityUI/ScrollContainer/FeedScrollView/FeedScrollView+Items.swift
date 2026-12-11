@@ -236,8 +236,13 @@ extension FeedScrollView {
             if let cell = visibleCells[e.nextIdx] {
                 if let wrEntry {
                     let freshFragments = extractFragments(table: e.next, layout: wrEntry.layout)
-                    cell.cancelPendingMedia()
-                    spawnMediaFetches(for: cell, fragments: freshFragments, itemID: e.next.itemID)
+                    cell.refreshIcons(freshFragments)
+                    // Only a repainted image (e.g. a new cornerRadius) needs a fetch; an icon or
+                    // text toggle must not restart the cell's other media.
+                    if imageAppearanceChanged(from: wrEntry.fragments, to: freshFragments) {
+                        cell.cancelPendingMedia()
+                        spawnMediaFetches(for: cell, fragments: freshFragments, itemID: e.next.itemID)
+                    }
                 }
                 // Keeps its old pixels until `refineKnownFrames` delivers the new ones.
                 _pendingFragmentIndices.insert(e.nextIdx)

@@ -145,10 +145,19 @@ extension FeedScrollView {
     /// pipeline (see `CellEntry.materialized(for:)`).
     func inlineCacheEntry(at index: Int) -> CellEntry? {
         guard index < tables.count else { return nil }
-        let table = tables[index]
+        return cachedLayoutEntry(at: index)?.materialized(for: tables[index])
+    }
+
+    /// The item's layout: the committed slot's, or the cached one while an appearance-only change
+    /// waits for the pipeline. Layout never depends on appearance, so the cached one is exact.
+    func currentLayout(at index: Int) -> ResolvedLayout? {
+        workingRange.entry(at: index)?.layout ?? cachedLayoutEntry(at: index)?.layout
+    }
+
+    private func cachedLayoutEntry(at index: Int) -> CellEntry? {
+        guard index < tables.count else { return nil }
         return environment.layoutCache.cachedEntry(
-            for: CacheKey(layoutHash: table.layoutHash, width: measureWidth(for: lastLayoutWidth, at: index))
-        )?.materialized(for: table)
+            for: CacheKey(layoutHash: tables[index].layoutHash, width: measureWidth(for: lastLayoutWidth, at: index)))
     }
 
     /// True while the scroll sits in an edge rubber-band — over-pulled past the top (`< 0`) or

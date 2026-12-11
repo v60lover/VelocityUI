@@ -11,6 +11,7 @@ public extension NodeTable {
         case .image(let d):
             let generation = Block.hash(d.layoutHash, d.appearanceHash)
             return BlockRenderContract(key: key, geometry: d.aspectRatio.map(BlockGeometryPolicy.aspectRatio) ?? .measured, presentation: .image(d), geometryHash: d.layoutHash, appearanceHash: d.appearanceHash, contentRequest: d.url.map { _ in BlockContentRequest(key: key, generation: generation, kind: .image(d)) })
+        case .icon(let d): return BlockRenderContract(key: key, geometry: .fixed(CGSize(width: d.size, height: d.size)), presentation: .icon(d), geometryHash: d.layoutHash, appearanceHash: d.appearanceHash)
         case .spacer(let length): return BlockRenderContract(key: key, geometry: .spacer(length), presentation: .geometry, geometryHash: Block.hash(length), appearanceHash: 0)
         case .hosting(let d): return BlockRenderContract(key: key, geometry: .fixed(d.size), presentation: .geometry, geometryHash: d.layoutHash, appearanceHash: d.appearanceHash)
         case .gif(let d):
@@ -36,7 +37,7 @@ public extension NodeTable {
     func isBlockLeaf(at index: Int) -> Bool {
         guard index >= 0, index < nodes.count else { return false }
         switch nodes[index] {
-        case .text, .image, .spacer, .hosting, .gif, .video, .live, .customLayer, .shelf: return true
+        case .text, .image, .icon, .spacer, .hosting, .gif, .video, .live, .customLayer, .shelf: return true
         case .vstack, .hstack, .zstack, .decorated, .flow: return false
         }
     }

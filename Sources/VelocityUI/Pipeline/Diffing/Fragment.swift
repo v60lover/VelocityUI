@@ -8,6 +8,8 @@ import CoreGraphics
 public enum FragmentContent: Sendable {
     case image(ImageDescriptor)
     case text(TextDescriptor)
+    /// A local icon, rasterized synchronously by the cell. See `IconNode`.
+    case icon(IconDescriptor)
     /// A pre-rounded background behind a text row — synthesized by `extractFragments` from
     /// `.roundedBackground(cornerRadius:color:)` (e.g. a chat bubble), not present in `NodeTable`.
     case roundedBackground(RoundedBackgroundDescriptor)
@@ -52,6 +54,17 @@ public nonisolated func extractFragments(table: NodeTable, layout: ResolvedLayou
     // is unchanged from before clipping was added.
     collectFragments(table: table, layout: layout, parentOrigin: .zero, clip: nil, into: &result)
     return result
+}
+
+/// True when some image in `new` is missing from `old` or paints differently (e.g. a new
+/// `cornerRadius`), i.e. when an appearance change needs an image fetch at all.
+nonisolated func imageAppearanceChanged(from old: [Fragment], to new: [Fragment]) -> Bool {
+    var oldImages: [Int: Int] = [:]
+    for fragment in old { if case .image(let d) = fragment.content { oldImages[fragment.id] = d.appearanceHash } }
+    return new.contains { fragment in
+        guard case .image(let d) = fragment.content else { return false }
+        return oldImages[fragment.id] != d.appearanceHash
+    }
 }
 
 // MARK: - Private
@@ -102,6 +115,8 @@ private nonisolated func collectFragments(
     switch table.nodes[nodeIndex] {
     case .image(let d):
         appendLeaf(.image(d))
+    case .icon(let d):
+        appendLeaf(.icon(d))
     case .text(let d):
         // A row can carry its own pre-rounded backing layer (e.g. a chat bubble) -- synthesize
         // it directly behind the text fragment. The background uses the outer `absoluteFrame`

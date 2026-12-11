@@ -146,6 +146,11 @@ extension FeedScrollView {
         visibleCells[index]?._debugIsContentRevealed ?? false
     }
 
+    /// See `RenderCell._debugMediaHandles`. Empty if the index has no mounted cell.
+    func _debugMediaHandles(at index: Int) -> [MediaHandle] {
+        visibleCells[index]?._debugMediaHandles ?? []
+    }
+
     /// See `RenderCell._debugPaintedBitmaps`'s doc. Empty dict if the index has no mounted cell.
     func _debugPaintedBitmaps(at index: Int) -> [Int: CGImage] {
         visibleCells[index]?._debugPaintedBitmaps ?? [:]

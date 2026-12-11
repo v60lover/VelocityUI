@@ -47,7 +47,7 @@ extension FeedScrollView {
         at contentPoint: CGPoint, in index: Int, match: (NodeTable, Int) -> T?
     ) -> (value: T, rect: CGRect, drawRect: CGRect)? {
         guard index < tables.count, let cellFrame = frameMap[index],
-              let layout = workingRange.entry(at: index)?.layout else { return nil }
+              let layout = currentLayout(at: index) else { return nil }
         return NodeHitTest.deepest(
             in: layout, table: tables[index], origin: cellFrame.origin, at: contentPoint, match: match)
     }

@@ -64,7 +64,7 @@ struct LiveCard: Identifiable, Sendable, Equatable {
     var likeTaps: Int
     /// Bumped on every share tap; drives a plain `.animation` pulse, no live layer.
     var shareTaps = 0
-    /// Toggled by the "Save" label; only its color changes, so it is an appearance-only edit.
+    /// Toggled by the bookmark icon; only its glyph and tint change, so it is an appearance-only edit.
     var saved = false
     let hasSpinner: Bool
 
@@ -133,7 +133,8 @@ private struct LiveCardCell: RenderView {
                     .action("like")
                 TextNode("\(card.likes) likes", font: Self.countFont)
                 SpacerNode()
-                TextNode("Save", font: Self.countFont, color: card.saved ? Self.savedColor : Self.unsavedColor)
+                IconNode(systemName: card.saved ? "bookmark.fill" : "bookmark", size: 22, weight: .semibold,
+                         tint: card.saved ? Self.savedColor : Self.unsavedColor)
                     .padding(6)
                     .renderID("save")
                     .action("save")

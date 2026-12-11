@@ -182,6 +182,7 @@ nonisolated func resolveLeafGeometry(
 public enum BlockPresentationPolicy: Sendable {
     case text(TextDescriptor)
     case image(ImageDescriptor)
+    case icon(IconDescriptor)
     case roundedBackground(RoundedBackgroundDescriptor)
     case geometry
 
@@ -189,6 +190,7 @@ public enum BlockPresentationPolicy: Sendable {
         switch self {
         case .text(let descriptor): .text(descriptor)
         case .image(let descriptor): .image(descriptor)
+        case .icon(let descriptor): .icon(descriptor)
         case .roundedBackground(let descriptor): .roundedBackground(descriptor)
         case .geometry: .geometry
         }
@@ -281,6 +283,8 @@ public struct Block: Sendable {
             self.contentHash = Block.combineHash(descriptor.layoutHash, descriptor.appearanceHash)
         case .image(let descriptor):
             self.contentHash = Block.combineHash(descriptor.layoutHash, descriptor.appearanceHash)
+        case .icon(let descriptor):
+            self.contentHash = Block.combineHash(descriptor.layoutHash, descriptor.appearanceHash)
         case .roundedBackground, .geometry, .video, .gif, .live:
             self.contentHash = 0
         }
@@ -316,6 +320,7 @@ public struct Block: Sendable {
         switch content {
         case .text(let descriptor): .text(descriptor)
         case .image(let descriptor): .image(descriptor)
+        case .icon(let descriptor): .icon(descriptor)
         case .roundedBackground(let descriptor): .roundedBackground(descriptor)
         case .geometry, .video, .gif, .live: .geometry
         }

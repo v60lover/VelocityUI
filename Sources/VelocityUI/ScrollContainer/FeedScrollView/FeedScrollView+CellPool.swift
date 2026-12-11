@@ -10,7 +10,9 @@ extension FeedScrollView {
 
     /// Forwards to the owned `cellPool` — see `CellPool.dequeue(kind:)`.
     func dequeue(kind: CellKind) -> RenderCell {
-        cellPool.dequeue(kind: kind)
+        let cell = cellPool.dequeue(kind: kind)
+        cell.displayScale = max(1, traitCollection.displayScale)
+        return cell
     }
 
     /// Forwards to the owned `cellPool` — see `CellPool.returnToPool(_:)`.
