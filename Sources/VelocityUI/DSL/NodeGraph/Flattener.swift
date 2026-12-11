@@ -29,6 +29,7 @@ public func flatten<ID: Hashable & Sendable>(
     var blockIDByIndex: [Int: BlockID] = [:]
     var actionIDByIndex: [Int: ActionID] = [:]
     var paddingByIndex: [Int: PaddingSpec] = [:]
+    var animationByIndex: [Int: NodeAnimationBinding] = [:]
     // Set the first time a TextNode is visited. Gates whether contentSizeCategory folds into the
     // top-level layoutHash — unconditional folding would misclassify category-blind, pure-image
     // trees as `.media` instead of `.none` on every Dynamic Type change.
@@ -45,6 +46,7 @@ public func flatten<ID: Hashable & Sendable>(
         var spec = FrameSpec.unspecified
         var blockID: BlockID?
         var actionID: ActionID?
+        var animation: NodeAnimationBinding?
         // A padding met before any `.frame()` wraps the slot (outer); one met after sits inside it.
         var padding = PaddingSpec.zero
         var sawFrame = false
@@ -62,14 +64,17 @@ public func flatten<ID: Hashable & Sendable>(
             } else if let modifier = node as? ActionModifierNode {
                 actionID = actionID ?? modifier.actionID
                 node = modifier.content
+            } else if let modifier = node as? AnimationModifierNode {
+                animation = animation ?? modifier.binding
+                node = modifier.content
             } else {
                 break
             }
         }
 
         if let shelf = node as? ShelfNode {
-            assert(!spec.isSpecified && actionID == nil && padding.isZero,
-                "ShelfNode does not support .frame()/.padding()/.action() — size it with .shelfHeight()/.cardWidth()")
+            assert(!spec.isSpecified && actionID == nil && animation == nil && padding.isZero,
+                "ShelfNode does not support .frame()/.padding()/.action()/.animation() — size it with .shelfHeight()/.cardWidth()")
             let myIndex = nodes.count
             // Same ordinal `NodeTable.leafOrdinals()` assigns this node later: leaves before it.
             let ordinal = nodes.reduce(0) { count, kind in
@@ -165,6 +170,7 @@ public func flatten<ID: Hashable & Sendable>(
         }
         if let blockID { blockIDByIndex[myIndex] = blockID }
         if let actionID { actionIDByIndex[myIndex] = actionID }
+        if let animation { animationByIndex[myIndex] = animation }
     }
 
     visit(root, parent: -1)
@@ -176,6 +182,9 @@ public func flatten<ID: Hashable & Sendable>(
         : (0..<nodes.count).map { frameByIndex[$0] ?? .unspecified }
     let blockIDs = (0..<nodes.count).map { blockIDByIndex[$0] }
     let actionIDs = (0..<nodes.count).map { actionIDByIndex[$0] }
+    let animations: [NodeAnimationBinding?]? = animationByIndex.isEmpty
+        ? nil
+        : (0..<nodes.count).map { animationByIndex[$0] }
     let paddings: [PaddingSpec]? = paddingByIndex.isEmpty
         ? nil
         : (0..<nodes.count).map { paddingByIndex[$0] ?? .zero }
@@ -193,7 +202,8 @@ public func flatten<ID: Hashable & Sendable>(
         frames: frames,
         blockIDs: blockIDs,
         actionIDs: actionIDs,
-        paddings: paddings
+        paddings: paddings,
+        animations: animations
     )
 }
 

@@ -412,6 +412,9 @@ public struct NodeTable: Sendable {
     public let frames: [FrameSpec]?
     /// Per-node `.padding()` insets, indexed like `nodes`; `nil` when nothing is padded.
     public let paddings: [PaddingSpec]?
+    /// Per-node `.animation(_:trigger:)` bindings, indexed like `nodes`; `nil` when nothing is
+    /// animated. Like `actionIDs`, read from the live table only, never from cached fragments.
+    public let animations: [NodeAnimationBinding?]?
 
     // Precomputed in init — turns the old O(n) scan in children(of:) into O(k). childIndices is a
     // contiguous array of child node indices grouped by parent; childRanges[i] is its slice for node i.
@@ -431,7 +434,8 @@ public struct NodeTable: Sendable {
         frames: [FrameSpec]? = nil,
         blockIDs: [BlockID?]? = nil,
         actionIDs: [ActionID?]? = nil,
-        paddings: [PaddingSpec]? = nil
+        paddings: [PaddingSpec]? = nil,
+        animations: [NodeAnimationBinding?]? = nil
     ) {
         self._itemID = AnyHashable(itemID)
         self.nodes = nodes
@@ -440,6 +444,7 @@ public struct NodeTable: Sendable {
         self.appearanceHash = appearanceHash
         self.frames = frames
         self.paddings = paddings
+        self.animations = animations?.count == nodes.count ? animations : nil
         self.blockIDs = NodeTable.sanitizedBlockIDs(blockIDs, nodeCount: nodes.count)
         self.actionIDs = NodeTable.sanitizedActionIDs(actionIDs, nodeCount: nodes.count)
         (childRanges, childIndices) = NodeTable.buildChildIndex(parentIndices: parentIndices)
@@ -463,6 +468,11 @@ public struct NodeTable: Sendable {
     public func blockID(at i: Int) -> BlockID? {
         guard i >= 0, i < blockIDs.count else { return nil }
         return blockIDs[i]
+    }
+
+    public func animation(at i: Int) -> NodeAnimationBinding? {
+        guard let animations, i >= 0, i < animations.count else { return nil }
+        return animations[i]
     }
 
     public func actionID(at i: Int) -> ActionID? {
