@@ -131,6 +131,7 @@ private struct VelocityUIShelvesFeedView: View {
             }
             toast("tap: card \(action.rawValue) in \(row.tapLabel) (action \(action.rawValue))")
         }
+        .onLongPress { row, target, _ in toast("long press: \(row.tapLabel) \(target)") }
         .prefetchWindow(ahead: 10, behind: 5)
     }
 
