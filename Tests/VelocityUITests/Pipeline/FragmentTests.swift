@@ -317,11 +317,12 @@ final class FragmentTests: XCTestCase {
 
     // MARK: - Test: HStack Spacer claims its own size, not the container width (VelocityUI-g5x)
 
-    func testHStackSpacerClaimsOwnSizeNotContainerWidth() async throws {
+    func testHStackSpacerTakesTheLeftoverNotTheContainerWidth() async throws {
         // HStack (0, spacing: 8)
         //   Spacer(20) (1)
         //   Hosting(50×50) (2)
-        // Expected: Hosting starts at 20 (spacer width) + 8 (spacing) = 28.
+        // The spacer takes what the hosting and spacing leave (320 - 50 - 8 = 262), not the full
+        // 320 the shared `.spacer` case would give it, so the hosting ends at the trailing edge.
         let table = NodeTable(
             itemID: "hstack-spacer",
             nodes: [
@@ -338,8 +339,8 @@ final class FragmentTests: XCTestCase {
         let fragments = extractFragments(table: table, layout: layout)
 
         let hostF = try XCTUnwrap(fragments.first { $0.id == 2 })
-        XCTAssertEqual(hostF.frame.origin.x, 28, accuracy: 0.5)
-        XCTAssertEqual(layout.totalFrame.width, 78, accuracy: 0.5)
+        XCTAssertEqual(hostF.frame.origin.x, 270, accuracy: 0.5)
+        XCTAssertEqual(layout.totalFrame.width, 320, accuracy: 0.5)
     }
 
     // MARK: - Test 7: Spacer produces a geometry fragment at correct position

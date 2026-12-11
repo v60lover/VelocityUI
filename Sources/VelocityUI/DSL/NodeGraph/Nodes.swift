@@ -183,8 +183,9 @@ public struct ZStackNode: RenderNode {
 // MARK: - SpacerNode
 
 public struct SpacerNode: RenderNode {
-    /// Minimum length in the stack's primary axis. flatten() maps nil → 0.0. A nil spacer fills
-    /// remaining space in SwiftUI semantics; here it collapses to zero until flexible spacers land.
+    /// Minimum length in the stack's primary axis; flatten() maps nil → 0.0. In an `HStackNode`
+    /// spacers share the width left free and never go below this; in a `VStackNode` the row has
+    /// no fixed height to fill, so a spacer is exactly this tall.
     public let minLength: CGFloat?
 
     public init(minLength: CGFloat? = nil) {

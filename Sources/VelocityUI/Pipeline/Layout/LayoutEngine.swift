@@ -56,7 +56,7 @@ private func measureContent(
         return await measureHStack(
             table: table, nodeIndex: nodeIndex,
             width: width, textPool: textPool,
-            spacing: d.spacing
+            spacing: d.spacing, alignment: VVerticalAlignment(rawValue: d.alignment) ?? .center
         )
     case .decorated(let d):
         return await measureDecorated(table: table, nodeIndex: nodeIndex, descriptor: d, width: width, textPool: textPool)
@@ -291,10 +291,13 @@ private func measureVStack(
 /// width evenly across flexible (unframed `.text`) children. `.spacer` is measured inline
 /// here, not via `measureNode`, because the shared `.spacer` case assumes the along-axis is
 /// height — correct for VStack, wrong for HStack.
+///
+/// Spacers then share what is still free, so a row with a spacer fills `width`; a row without
+/// one hugs its children. Children are placed on the cross axis by `alignment`.
 private func measureHStack(
     table: NodeTable, nodeIndex: Int,
     width: CGFloat, textPool: TextMeasurementPool,
-    spacing: CGFloat
+    spacing: CGFloat, alignment: VVerticalAlignment
 ) async -> ResolvedLayout {
     let childIndices = table.children(of: nodeIndex)
     guard !childIndices.isEmpty else {
@@ -316,7 +319,7 @@ private func measureHStack(
         // measureNode call below (not the inline .spacer fast path) applies its frame's
         // width via the same `spec.width ?? width` override every other framed node uses.
         let layout: ResolvedLayout
-        if case .spacer(let size) = table.nodes[ci] {
+        if case .spacer(let size) = table.nodes[ci], table.frame(at: ci).width == nil {
             layout = ResolvedLayout(totalFrame: CGRect(x: 0, y: 0, width: size, height: 0), nodeIndex: ci)
         } else {
             layout = await measureNode(table, nodeIndex: ci, width: remainingWidth, textPool: textPool)
@@ -338,19 +341,51 @@ private func measureHStack(
         }
     }
 
+    growSpacers(&results, table: table, childIndices: childIndices, freeWidth: width - totalSpacing)
+
+    let crossMax = results.reduce(CGFloat(0)) { max($0, $1?.totalFrame.height ?? 0) }
     var cursor: CGFloat = 0
     var children: [ResolvedLayout] = []
-    var crossMax: CGFloat = 0
 
     for (idx, layout) in results.enumerated() {
         guard let layout else { continue }
-        children.append(layout.offsetBy(dx: cursor, dy: 0))
+        let slack = crossMax - layout.totalFrame.height
+        let dy: CGFloat
+        switch alignment {
+        case .center: dy = slack / 2
+        case .bottom: dy = slack
+        case .top, .firstTextBaseline, .lastTextBaseline: dy = 0
+        }
+        children.append(layout.offsetBy(dx: cursor, dy: dy))
         cursor += layout.totalFrame.width
         if idx < results.count - 1 { cursor += spacing }
-        crossMax = max(crossMax, layout.totalFrame.height)
     }
 
     let frame = CGRect(x: 0, y: 0, width: cursor, height: crossMax)
     return ResolvedLayout(totalFrame: frame, children: children, nodeIndex: nodeIndex)
+}
+
+/// Splits the width the children left free evenly across the row's spacers, each keeping at
+/// least its `minLength`. No-op for a row without spacers or without free width.
+private func growSpacers(
+    _ results: inout [ResolvedLayout?], table: NodeTable, childIndices: ArraySlice<Int>, freeWidth: CGFloat
+) {
+    var spacerSlots: [Int] = []
+    var used: CGFloat = 0
+    for (slot, ci) in childIndices.enumerated() {
+        // A spacer with a `.frame(width:)` keeps that width, like any other fixed child.
+        if case .spacer = table.nodes[ci], table.frame(at: ci).width == nil {
+            spacerSlots.append(slot)
+        } else {
+            used += results[slot]?.totalFrame.width ?? 0
+        }
+    }
+    guard !spacerSlots.isEmpty else { return }
+    let share = max(0, freeWidth - used) / CGFloat(spacerSlots.count)
+    for slot in spacerSlots {
+        guard let spacer = results[slot], share > spacer.totalFrame.width else { continue }
+        results[slot] = ResolvedLayout(
+            totalFrame: CGRect(x: 0, y: 0, width: share, height: 0), nodeIndex: spacer.nodeIndex)
+    }
 }
 #endif
