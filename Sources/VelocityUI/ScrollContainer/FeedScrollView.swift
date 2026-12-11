@@ -83,6 +83,14 @@ public final class FeedScrollView<Item: Identifiable & Sendable>: UIScrollView, 
     /// Fired at most once per page; resets when `items.count` grows.
     public var onReachEnd: (@MainActor () async -> Void)?
 
+    /// Pull-to-refresh. Setting it installs a `UIRefreshControl`; the spinner shows while the
+    /// closure runs and hides when it returns. One pull runs it once. Clearing it cancels a
+    /// running refresh and removes the control.
+    public var onRefresh: (@MainActor () async -> Void)? {
+        didSet { syncRefreshControl() }
+    }
+    let refreshDriver = FeedRefreshDriver()
+
     /// Opt-in: return a value whose change should invalidate the cached NodeTable for that ID.
     /// `nil` (default) rebuilds every NodeTable on `itemsDidChange`; non-nil skips
     /// `cellBuilder`+`flatten` for items whose signature is unchanged. Caller's contract: if
@@ -391,6 +399,7 @@ public final class FeedScrollView<Item: Identifiable & Sendable>: UIScrollView, 
                 notificationCenter.removeObserver(contentSizeCategoryObserver)
             }
             _tailFollowDisplayLink?.cancel()
+            refreshDriver.cancel()
         }
     }
 

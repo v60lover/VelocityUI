@@ -32,6 +32,8 @@ public struct AsyncFeed<
     /// `internal` so `AsyncFeed+LongPress.swift` can set it.
     var onLongPress: (@MainActor (Item, LongPressTarget, CGRect) -> Void)? = nil
     private var onReachEnd: (@MainActor () async -> Void)? = nil
+    /// `internal` so `AsyncFeed+Refresh.swift` can set and read it.
+    var onRefresh: (@MainActor () async -> Void)? = nil
     private var tailFollowMode: TailFollowMode = .off
     private var pinTrigger: Int = 0
     /// `internal` so `AsyncFeed+GridSpan.swift` can set and read it.
@@ -143,6 +145,7 @@ public struct AsyncFeed<
         var onDoubleTap: (@MainActor (Item, CGRect) -> Void)?
         var onLongPress: (@MainActor (Item, LongPressTarget, CGRect) -> Void)?
         var onReachEnd: (@MainActor () async -> Void)?
+        var onRefresh: (@MainActor () async -> Void)?
 
         /// Last `pinTrigger` value seen from the parent's `.tailFollow(_:pinTrigger:)` modifier.
         /// Seeded from the value present at mount time; `updateUIView` calls `pinTailSpacer()`
@@ -156,6 +159,7 @@ public struct AsyncFeed<
             onLongPress?(item, target, frame)
         }
         func handleReachEnd() async { await onReachEnd?() }
+        func handleRefresh() async { await onRefresh?() }
         func build(_ item: Item) -> any RenderNode {
             cellBuilder!(item).renderBody
         }
@@ -189,6 +193,7 @@ public struct AsyncFeed<
         coordinator.onDoubleTap = onDoubleTap
         coordinator.onLongPress = onLongPress
         coordinator.onReachEnd = onReachEnd
+        coordinator.onRefresh = onRefresh
         coordinator.lastPinTrigger = pinTrigger
 
         let view = FeedScrollView<Item>(
@@ -209,6 +214,7 @@ public struct AsyncFeed<
         view.onLongPress = { item, target, frame in coordinator.handleLongPress(item, target, frame) }
         view.onReachEnd = { await coordinator.handleReachEnd() }
         syncDoubleTap(on: view, coordinator: coordinator)
+        syncRefresh(on: view, coordinator: coordinator)
 
         return view
     }
@@ -229,8 +235,10 @@ public struct AsyncFeed<
         coordinator.onDoubleTap = onDoubleTap
         coordinator.onLongPress = onLongPress
         coordinator.onReachEnd = onReachEnd
+        coordinator.onRefresh = onRefresh
         uiView.spanForItem = gridSpan
         syncDoubleTap(on: uiView, coordinator: coordinator)
+        syncRefresh(on: uiView, coordinator: coordinator)
 
         // Prefetch window is init-time only. Debug-assert values unchanged.
         #if DEBUG
@@ -272,6 +280,8 @@ public struct AsyncFeed<
         coordinator.onDoubleTap = nil
         coordinator.onLongPress = nil
         coordinator.onReachEnd = nil
+        coordinator.onRefresh = nil
+        uiView.onRefresh = nil
     }
 
     public func sizeThatFits(
@@ -283,94 +293,6 @@ public struct AsyncFeed<
             width: proposal.width ?? UIView.layoutFittingExpandedSize.width,
             height: proposal.height ?? UIView.layoutFittingExpandedSize.height
         )
-    }
-
-    // MARK: - warmUp
-
-    /// Warms `environment.layoutCache` and `environment.imageActor`'s image cache before first mount.
-    /// Call before assigning `items`, typically inside a `Task` in the data-loading path; await the
-    /// returned `Task` so both caches populate before `layoutSubviews` fires.
-    ///
-    /// `width`/`scale`/`contentSizeCategory`/`layout`/`gridSpan` must match what `FeedScrollView` uses at mount —
-    /// a mismatch is a silent `CacheKey` miss (one gray frame, no crash). Pass a bounded head-set
-    /// (first 10–20 items); there's no internal fan-out cap.
-    ///
-    /// Cancelling the returned `Task` stops new prefetches; in-flight decodes finish naturally.
-    /// Idempotent for the same items/width/scale/layout.
-    @MainActor
-    public static func warmUp(
-        items: [Item],
-        width: CGFloat,
-        scale: CGFloat,
-        environment: RenderEnvironment,
-        layout: GridLayout = .vertical(),
-        contentSizeCategory: VContentSizeCategory = .unspecified,
-        gridSpan: (@MainActor (Item) -> GridSpan)? = nil,
-        cellBuilder: @escaping @MainActor (Item) -> Cell
-    ) -> Task<Void, Never> {
-        guard !items.isEmpty else { return Task {} }
-
-        // Mirror the scale floor in FeedScrollView.spawnMediaFetches — a sub-1 or zero scale would
-        // produce a different ImageCacheKey than mount-time uses, so the warmUp hit never lands.
-        let capturedScale = max(1, scale)
-        let tables = items.map { item in
-            flatten(cellBuilder(item).renderBody, itemID: item.id, contentSizeCategory: contentSizeCategory)
-        }
-        let cache = environment.layoutCache
-        let pool = environment.textPool
-        let actor = environment.imageActor
-        let widths = warmUpMeasureWidths(items: items, width: width, layout: layout, gridSpan: gridSpan)
-
-        return Task {
-            var allFragments: [[Fragment]] = []
-            allFragments.reserveCapacity(tables.count)
-
-            await withTaskGroup(of: [Fragment].self) { group in
-                for (index, table) in tables.enumerated() {
-                    let itemWidth = widths.width(at: index)
-                    let key = CacheKey(layoutHash: table.layoutHash, width: itemWidth)
-                    group.addTask {
-                        if let entry = await cache.get(key) {
-                            return entry.fragments
-                        }
-                        guard !Task.isCancelled else { return [] }
-                        let layout = await measureNode(
-                            table, nodeIndex: 0,
-                            width: itemWidth,
-                            textPool: pool
-                        )
-                        let fragments = extractFragments(table: table, layout: layout)
-                        await cache.set(
-                            CellEntry(layout: layout, fragments: fragments, appearanceHash: table.appearanceHash), for: key
-                        )
-                        return fragments
-                    }
-                }
-                for await fragments in group {
-                    allFragments.append(fragments)
-                }
-            }
-
-            guard !Task.isCancelled else { return }
-
-            await withTaskGroup(of: Void.self) { group in
-                for fragments in allFragments {
-                    for fragment in fragments {
-                        guard case .image(let d) = fragment.content, let url = d.url else { continue }
-                        guard !Task.isCancelled else { return }
-                        let u = url
-                        let s = fragment.frame.size
-                        let r = d.cornerRadius
-                        let m = VContentMode(rawValue: d.contentMode) ?? .fit
-                        group.addTask {
-                            // Pre-mount warm-up: nothing has scrolled yet, so these items are
-                            // "coming into view next" rather than "already scrolled past".
-                            await actor.prefetch(for: u, targetSize: s, contentMode: m, cornerRadius: r, scale: capturedScale, priority: .ahead)
-                        }
-                    }
-                }
-            }
-        }
     }
 
     // MARK: - Private helpers
