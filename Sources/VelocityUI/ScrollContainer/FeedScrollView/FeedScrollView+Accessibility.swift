@@ -74,9 +74,9 @@ extension FeedScrollView {
 
     // MARK: - Tap resolution
 
-    /// Hit-tests `contentPoint` against `frameMap` — the geometry snapshotted at mount time,
-    /// not live `resolvedFrames`, so a tap resolves against what's actually on screen even if
-    /// a frame shifts between paint and tap delivery. `nil` for a tap on spacing/gaps.
+    /// Hit-tests `contentPoint` against `frameMap` — the frames the mounted cells' layers
+    /// sit at, updated whenever a layer moves (mount, reattach, height refinement), so a tap
+    /// resolves against what's actually on screen. `nil` for a tap on spacing/gaps.
     func resolveTappedIndex(at contentPoint: CGPoint) -> Int? {
         for (index, frame) in frameMap where frame.contains(contentPoint) {
             return index

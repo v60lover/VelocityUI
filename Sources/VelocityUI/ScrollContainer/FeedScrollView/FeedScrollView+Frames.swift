@@ -116,6 +116,7 @@ extension FeedScrollView {
             // Check visibleCells first so the set is not mutated when no cell is present.
             if let cell = visibleCells[index], _pendingFragmentIndices.remove(index) != nil {
                 cell.layer.frame = resolvedFrames[index]
+                frameMap[index] = resolvedFrames[index]
                 let ordinals = tables[index].leafOrdinals()
                 let syncMap = buildSyncMap(for: entry.fragments, table: tables[index], ordinals: ordinals, index: index)
                 let tileMap = buildTiledContentMap(for: entry.fragments, table: tables[index], ordinals: ordinals, index: index)
@@ -138,6 +139,8 @@ extension FeedScrollView {
             guard i < resolvedFrames.count else { continue }
             guard !pendingRepositioned.contains(i) else { continue }
             cell.layer.frame = resolvedFrames[i]
+            // Tap and accessibility geometry must follow the cell to where it is drawn.
+            frameMap[i] = resolvedFrames[i]
         }
     }
 
