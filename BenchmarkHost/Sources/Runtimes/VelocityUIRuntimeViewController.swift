@@ -83,6 +83,11 @@ private struct VelocityUIFeedView: View {
     /// existing images under fresh negative ids.
     private func refresh() async {
         try? await Task.sleep(for: .seconds(1))
+        prependThree()
+        toast("refresh: +3 posts on top")
+    }
+
+    private func prependThree() {
         refreshCount += 1
         let base = -refreshCount * 10
         let fresh = items.prefix(3).enumerated().map { offset, item in
@@ -91,7 +96,6 @@ private struct VelocityUIFeedView: View {
                           thumbnailData: item.thumbnailData, blurHash: item.blurHash)
         }
         items = fresh + items
-        toast("refresh: +3 posts on top")
     }
 
     var body: some View {
@@ -115,6 +119,12 @@ private struct VelocityUIFeedView: View {
         // Under a large-title nav bar the feed must sit beneath the bar, like List does, or the
         // bar and the feed disagree about where the refresh spinner goes and it flickers.
         .ignoresSafeArea()
+        // Inserts above whatever is on screen, to check the visible posts stay put.
+        .overlay(alignment: .bottomTrailing) {
+            Button("+3 on top") { prependThree() }
+                .buttonStyle(.borderedProminent)
+                .padding(24)
+        }
     }
 }
 
