@@ -70,6 +70,7 @@ final class VelocityUIRuntimeViewController: UIViewController {
 private struct VelocityUIFeedView: View {
     @State private var items: [BenchmarkItem]
     @State private var refreshCount = 0
+    @State private var tapDeletes = false
     let environment: RenderEnvironment
     let toast: @MainActor (String) -> Void
 
@@ -102,7 +103,13 @@ private struct VelocityUIFeedView: View {
         AsyncFeed(items: items, environment: environment) { item in
             VelocityUIBenchmarkCell(item: item)
         }
-        .onTap { item, _ in toast("tap: row \(item.id)") }
+        .onTap { item, _ in
+            if tapDeletes {
+                items.removeAll { $0.id == item.id }
+            } else {
+                toast("tap: row \(item.id)")
+            }
+        }
         .onNodeTap { item, action, _ in
             if action == ActionID("expand"), let i = items.firstIndex(where: { $0.id == item.id }) {
                 items[i].isExpanded = true
@@ -121,9 +128,12 @@ private struct VelocityUIFeedView: View {
         .ignoresSafeArea()
         // Inserts above whatever is on screen, to check the visible posts stay put.
         .overlay(alignment: .bottomTrailing) {
-            Button("+3 on top") { prependThree() }
-                .buttonStyle(.borderedProminent)
-                .padding(24)
+            VStack(alignment: .trailing, spacing: 12) {
+                Button(tapDeletes ? "Tap deletes: on" : "Tap deletes: off") { tapDeletes.toggle() }
+                Button("+3 on top") { prependThree() }
+            }
+            .buttonStyle(.borderedProminent)
+            .padding(24)
         }
     }
 }
