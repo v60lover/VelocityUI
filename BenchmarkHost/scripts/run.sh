@@ -137,6 +137,11 @@ fi
 mkdir -p "$OUTPUT"
 echo "results → $OUTPUT"
 
+# Post runs play bundled clips; fetch them before the build so no run streams video.
+if [[ "$CELL" == "post" ]]; then
+  "$SCRIPTS_DIR/PostVideos/fetch.sh" >/dev/null
+fi
+
 # Build directory shared across invocations so --skip-build works.
 BUILD_DIR="$HOST_DIR/build"
 DERIVED_DATA="$BUILD_DIR/DerivedData"

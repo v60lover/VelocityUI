@@ -57,9 +57,9 @@ screen needs for `ASVideoNode`. Re-apply it when regenerating `Vendor/Texture`.
 | Cell | What one row is |
 |------|-----------------|
 | `light` | One photo. The original feed, kept so older results stay comparable. Note: the VelocityUI screen also shows a caption, a read-more token and a video every fourth row, which the other runtimes do not. |
-| `post` | A social-feed post, the same in all five runtimes: 36pt round avatar, name and time, 1-10 lines of text with mentions, hashtags, links and emoji, 0-4 photos (one photo keeps its shape, 2-4 share a 16:9 grid), an actions row with counts, a hairline. Data comes from `PostDataset` (fixed seed). In `run.sh`, `--cell post` writes to `results/<stamp>-post`. |
+| `post` | A social-feed post, the same in all five runtimes: 36pt round avatar, name and time, 1-10 lines of text with mentions, hashtags, links and emoji, 0-4 photos (one photo keeps its shape, 2-4 share a 16:9 grid), an actions row with counts, a hairline. Every third post shows a muted looping 16:9 video instead of photos, with a poster until playback starts; it plays only while on screen. Clips are local files (`scripts/PostVideos/fetch.sh` downloads them once into the gitignored `Resources/PostVideos`; `run.sh --cell post` runs it), so no video streams during a run. Data comes from `PostDataset` (fixed seed). In `run.sh`, `--cell post` writes to `results/<stamp>-post`. |
 
-Each runtime builds the post cell its own usual way: SwiftUI stacks with `Text(AttributedString)` and `LazyImage`; a self-sizing Auto Layout `UICollectionViewCell` with `UILabel` and Nuke; a Texture `ASCellNode` with layout specs, `ASTextNode` and `ASNetworkImageNode`; the VelocityUI DSL.
+Each runtime builds the post cell its own usual way: SwiftUI stacks with `Text(AttributedString)` and `LazyImage`; a self-sizing Auto Layout `UICollectionViewCell` with `UILabel` and Nuke; a Texture `ASCellNode` with layout specs, `ASTextNode` and `ASNetworkImageNode`; the VelocityUI DSL. Video: SwiftUI and UIKit use `AVQueuePlayer` + `AVPlayerLooper` in an `AVPlayerLayer`, started in `onAppear` / `willDisplay` and torn down in `onDisappear` / `didEndDisplaying`; Texture uses `ASVideoNode`; VelocityUI uses `AsyncVideoNode` with `.onVisible` autoplay.
 
 ## Known Asymmetries
 
@@ -72,4 +72,5 @@ The following asymmetries cannot be removed by the harness and must be accounted
 - Simulator numbers are diagnostic only — not reportable.
 - **Post cell, VelocityUI photo grid:** `HStackNode` gives each non-text child all the width still free, so photos side by side get explicit frames computed from the screen width once. The other runtimes split the width with their own layout systems on every layout pass.
 - **Post cell, rounding:** SwiftUI uses `clipShape`, UIKit uses `layer.cornerRadius` (offscreen pass), Texture and VelocityUI round at decode time. Each is the runtime's usual way.
+- **Post cell, video players:** SwiftUI, UIKit and Texture create a player per on-screen video (Texture's `ASVideoNode` per cell node); VelocityUI reuses players from a per-feed pool of at most 3. Video is rounded by clipping the player layer in every runtime, since a video cannot be rounded at decode time.
 - **Post cell, GIF:** not included yet. An idiomatic GIF in SwiftUI needs a third-party library, which is a separate fairness choice.

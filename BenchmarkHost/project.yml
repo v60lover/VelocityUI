@@ -40,6 +40,11 @@ targets:
     platform: iOS
     sources:
       - path: Sources
+      # Video clips for the post feed; scripts/PostVideos/fetch.sh fills this folder.
+      - path: Resources/PostVideos
+        type: folder
+        buildPhase: resources
+        optional: true
     dependencies:
       - package: Nuke
         product: Nuke

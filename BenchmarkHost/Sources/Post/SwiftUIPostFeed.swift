@@ -4,6 +4,7 @@
 // stacks, Text(AttributedString), LazyImage (Nuke) or raw bytes, clipShape for rounding.
 
 import NukeUI
+import AVFoundation
 import SwiftUI
 import UIKit
 
@@ -102,6 +103,9 @@ struct SwiftUIPostRow: View {
                     if !post.media.isEmpty {
                         SwiftUIPostMedia(media: post.media, imageSource: imageSource)
                     }
+                    if let video = post.video {
+                        SwiftUIPostVideo(video: video, imageSource: imageSource)
+                    }
                     actions
                 }
             }
@@ -185,6 +189,41 @@ private struct SwiftUIPostMedia: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .overlay { SwiftUIPostImage(url: media[i].url, imageSource: imageSource) }
             .clipShape(RoundedRectangle(cornerRadius: PostStyle.mediaCorner))
+    }
+}
+
+/// Poster under an AVPlayerLayer that plays while the row is on screen (onAppear/onDisappear),
+/// the common SwiftUI recipe: VideoPlayer has no autoplay, mute or loop of its own.
+private struct SwiftUIPostVideo: View {
+    let video: PostItem.Video
+    let imageSource: any ImageSource
+    @State private var player: PostLoopingPlayer?
+
+    var body: some View {
+        Color.clear
+            .aspectRatio(video.aspectRatio, contentMode: .fit)
+            .overlay { SwiftUIPostImage(url: video.posterURL, imageSource: imageSource) }
+            .overlay { if let player { SwiftUIPlayerLayer(player: player.player) } }
+            .clipShape(RoundedRectangle(cornerRadius: PostStyle.mediaCorner))
+            .onAppear { player = PostLoopingPlayer(url: video.url) }
+            .onDisappear {
+                player?.stop()
+                player = nil
+            }
+    }
+}
+
+private struct SwiftUIPlayerLayer: UIViewRepresentable {
+    let player: AVPlayer
+
+    func makeUIView(context: Context) -> PostPlayerLayerView {
+        let view = PostPlayerLayerView()
+        view.playerLayer.player = player
+        return view
+    }
+
+    func updateUIView(_ view: PostPlayerLayerView, context: Context) {
+        view.playerLayer.player = player
     }
 }
 

@@ -41,6 +41,7 @@ BenchmarkHost/results/
 BenchmarkHost/BenchmarkHost.xcodeproj/
 Examples/MastodonClient/MastodonClient.xcodeproj/
 BenchmarkHost/Vendor/Texture/
+BenchmarkHost/Resources/PostVideos/
 notes.txt
 PIPELINE_MAP.md
 VelocityVault/

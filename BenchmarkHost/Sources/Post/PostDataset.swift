@@ -25,6 +25,9 @@ enum PostDataset {
                 aspectRatio: ratio
             )
         }
+        // Every third post shows a video, as in a typical Mastodon timeline. Its photos are still
+        // drawn from the generator so every other post keeps the same text and counts.
+        let video = id % 3 == 2 ? PostVideoLibrary.video(at: id / 3) : nil
         return PostItem(
             id: id,
             authorName: name,
@@ -32,7 +35,8 @@ enum PostDataset {
             timeLabel: "\(1 + rng.below(23))h",
             body: body,
             spans: spans,
-            media: media,
+            media: video == nil ? media : [],
+            video: video,
             replies: rng.below(80),
             boosts: rng.below(300),
             likes: rng.below(2_400)

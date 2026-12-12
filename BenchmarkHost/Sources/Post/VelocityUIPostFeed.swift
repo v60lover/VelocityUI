@@ -95,6 +95,7 @@ struct VelocityUIPostCell: RenderView {
             }
             TextNode(post.body, font: VPostStyle.body, color: VPostStyle.text, runs: bodyRuns)
             if !post.media.isEmpty { media }
+            if let video = post.video { videoNode(video) }
             actions
         }
     }
@@ -126,6 +127,16 @@ struct VelocityUIPostCell: RenderView {
         AsyncImageNode(url: m.url, aspectRatio: frame.width / frame.height, contentMode: .fill)
             .cornerRadius(PostStyle.mediaCorner)
             .frame(width: frame.width, height: frame.height)
+    }
+
+    /// Plays from the first visible pixel, like the other runtimes' appear/display callbacks.
+    private func videoNode(_ v: PostItem.Video) -> any RenderNode {
+        AsyncVideoNode(url: v.url, posterURL: v.posterURL, aspectRatio: v.aspectRatio, contentMode: .fill)
+            .cornerRadius(PostStyle.mediaCorner)
+            .autoplay(.onVisible(threshold: 0.01))
+            .muted(true)
+            .loop(true)
+            .frame(width: columnWidth, height: (columnWidth / v.aspectRatio).rounded())
     }
 
     private var media: any RenderNode {

@@ -39,6 +39,7 @@ final class UICollectionViewPostFeedViewController: UIViewController {
         collectionView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         collectionView.backgroundColor = .systemBackground
         collectionView.prefetchDataSource = self
+        collectionView.delegate = self
         view.addSubview(collectionView)
 
         let posts = self.posts
@@ -68,7 +69,7 @@ final class UICollectionViewPostFeedViewController: UIViewController {
     private func urls(_ indexPaths: [IndexPath]) -> [URL] {
         indexPaths.filter { $0.item < posts.count }.flatMap { ip -> [URL] in
             let post = posts[ip.item]
-            return [post.avatarURL] + post.media.map(\.url)
+            return [post.avatarURL] + post.media.map(\.url) + (post.video.map { [$0.posterURL] } ?? [])
         }
     }
 }
@@ -85,6 +86,17 @@ extension UICollectionViewPostFeedViewController: UICollectionViewDataSourcePref
     }
 }
 
+/// Players run only while a cell is on screen: created in willDisplay, torn down in didEndDisplaying.
+extension UICollectionViewPostFeedViewController: UICollectionViewDelegate {
+    func collectionView(_ collectionView: UICollectionView, willDisplay cell: UICollectionViewCell, forItemAt indexPath: IndexPath) {
+        (cell as? PostCollectionCell)?.startVideo()
+    }
+
+    func collectionView(_ collectionView: UICollectionView, didEndDisplaying cell: UICollectionViewCell, forItemAt indexPath: IndexPath) {
+        (cell as? PostCollectionCell)?.stopVideo()
+    }
+}
+
 // MARK: - Cell
 
 private final class PostCollectionCell: UICollectionViewCell {
@@ -93,6 +105,8 @@ private final class PostCollectionCell: UICollectionViewCell {
     private let bodyLabel = UILabel()
     private let mediaView = PostMediaGridView()
     private var mediaAspect: NSLayoutConstraint?
+    private let videoView = PostVideoView()
+    private var video: PostItem.Video?
     private var countLabels: [UILabel] = []
     private var loads: [Task<Void, Never>] = []
     private var postID = -1
@@ -134,7 +148,7 @@ private final class PostCollectionCell: UICollectionViewCell {
         actions.spacing = PostStyle.actionSpacing
         actions.alignment = .center
 
-        let column = UIStackView(arrangedSubviews: [headerRow, bodyLabel, mediaView, actions])
+        let column = UIStackView(arrangedSubviews: [headerRow, bodyLabel, mediaView, videoView, actions])
         column.axis = .vertical
         column.spacing = PostStyle.columnSpacing
         column.alignment = .fill
@@ -162,6 +176,8 @@ private final class PostCollectionCell: UICollectionViewCell {
             hairline.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
             hairline.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
             hairline.heightAnchor.constraint(equalToConstant: PostStyle.hairlineHeight),
+            videoView.heightAnchor.constraint(equalTo: videoView.widthAnchor,
+                                              multiplier: 1 / PostVideoLibrary.aspectRatio).withPriority(.required - 1),
         ])
     }
 
@@ -174,6 +190,18 @@ private final class PostCollectionCell: UICollectionViewCell {
         loads.removeAll()
         avatar.image = nil
         mediaView.clearImages()
+        videoView.poster.image = nil
+        stopVideo()
+    }
+
+    func startVideo() {
+        guard let video, videoView.player == nil else { return }
+        videoView.player = PostLoopingPlayer(url: video.url)
+    }
+
+    func stopVideo() {
+        videoView.player?.stop()
+        videoView.player = nil
     }
 
     func configure(post: PostItem, imageSource: any ImageSource) {
@@ -194,6 +222,10 @@ private final class PostCollectionCell: UICollectionViewCell {
             mediaAspect?.priority = .required - 1
             mediaAspect?.isActive = true
         }
+
+        video = post.video
+        videoView.isHidden = post.video == nil
+        if let video = post.video { load(video.posterURL, into: videoView.poster, imageSource: imageSource) }
 
         load(post.avatarURL, into: avatar, imageSource: imageSource)
         for (i, m) in post.media.enumerated() {
@@ -251,5 +283,37 @@ private final class PostMediaGridView: UIView {
         for (v, f) in zip(imageViews, PostMediaGrid.frames(count: count, width: bounds.width, aspect: aspect)) {
             v.frame = f
         }
+    }
+}
+
+/// Poster image with an AVPlayerLayer on top, rounded like the photos.
+private final class PostVideoView: UIView {
+    let poster = UIImageView()
+    private let playerView = PostPlayerLayerView()
+    var player: PostLoopingPlayer? {
+        didSet { playerView.playerLayer.player = player?.player }
+    }
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        clipsToBounds = true
+        layer.cornerRadius = PostStyle.mediaCorner
+        backgroundColor = UIColor(white: 0.92, alpha: 1)
+        poster.contentMode = .scaleAspectFill
+        for v in [poster, playerView] as [UIView] {
+            v.frame = bounds
+            v.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            addSubview(v)
+        }
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+}
+
+private extension NSLayoutConstraint {
+    func withPriority(_ p: UILayoutPriority) -> NSLayoutConstraint {
+        priority = p
+        return self
     }
 }

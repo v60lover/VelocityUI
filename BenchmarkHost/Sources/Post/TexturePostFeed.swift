@@ -2,9 +2,11 @@
 //
 // Texture's own recipe: ASCellNode with automaticallyManagesSubnodes, layout specs built from
 // stacks and a ratio spec, ASTextNode for attributed text, ASNetworkImageNode (PINRemoteImage)
-// rounded at decode time with imageModificationBlock. Measurement and text layout run off main.
+// rounded at decode time with imageModificationBlock, ASVideoNode for video (autoplay, repeat,
+// muted). Measurement and text layout run off main.
 
 @preconcurrency import AsyncDisplayKit
+import AVFoundation
 import UIKit
 
 final class TexturePostFeedViewController: ASDKViewController<ASCollectionNode> {
@@ -78,6 +80,7 @@ private final class TexturePostCellNode: ASCellNode, @unchecked Sendable {
     private let ellipsis = ASImageNode()
     private let body = ASTextNode()
     private let tiles: [ASNetworkImageNode]
+    private let videoNode: ASVideoNode?
     private let actionIcons: [ASImageNode]
     private let actionCounts: [ASTextNode?]
     private let hairline = ASDisplayNode()
@@ -89,6 +92,18 @@ private final class TexturePostCellNode: ASCellNode, @unchecked Sendable {
         self.imageSource = imageSource
         self.isIdiomatic = imageSource is IdiomaticImageSource
         self.tiles = post.media.map { _ in ASNetworkImageNode() }
+        self.videoNode = post.video.map { video in
+            let node = ASVideoNode()
+            node.gravity = AVLayerVideoGravity.resizeAspectFill.rawValue
+            node.shouldAutoplay = true
+            node.shouldAutorepeat = true
+            node.muted = true
+            // Video cannot be rounded at decode time; every runtime clips the player layer.
+            node.cornerRadius = PostStyle.mediaCorner
+            node.clipsToBounds = true
+            node.url = video.posterURL
+            return node
+        }
         self.actionIcons = PostStyle.actionSymbols.map { symbol in
             let n = ASImageNode()
             n.image = UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: PostStyle.iconSize))?
@@ -145,6 +160,12 @@ private final class TexturePostCellNode: ASCellNode, @unchecked Sendable {
 
     override func didEnterPreloadState() {
         super.didEnterPreloadState()
+        MainActor.assumeIsolated {
+            // ASVideoNode.setAsset asserts main thread, and cell nodes are built off main.
+            if let videoNode, let video = post.video, videoNode.asset == nil {
+                videoNode.asset = AVURLAsset(url: video.url)
+            }
+        }
         guard !isIdiomatic else { return }
         MainActor.assumeIsolated {
             loadTask?.cancel()
@@ -178,6 +199,9 @@ private final class TexturePostCellNode: ASCellNode, @unchecked Sendable {
         var columnChildren: [ASLayoutElement] = [headerRow, body]
         if !tiles.isEmpty {
             columnChildren.append(ASRatioLayoutSpec(ratio: 1 / PostMediaGrid.boxAspect(post.media), child: mediaGrid()))
+        }
+        if let videoNode, let video = post.video {
+            columnChildren.append(ASRatioLayoutSpec(ratio: 1 / CGFloat(video.aspectRatio), child: videoNode))
         }
         columnChildren.append(actionsRow())
         let column = ASStackLayoutSpec(direction: .vertical, spacing: PostStyle.columnSpacing,

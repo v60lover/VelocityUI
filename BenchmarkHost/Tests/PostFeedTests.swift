@@ -39,6 +39,25 @@ final class PostFeedTests: XCTestCase {
         XCTAssertTrue(posts.contains { !$0.spans.isEmpty })
     }
 
+    func testEveryThirdPostCarriesALocalVideoAndNoPhotos() {
+        let posts = PostDataset.generate(count: 30)
+        for post in posts {
+            if post.id % 3 == 2 {
+                let video = try! XCTUnwrap(post.video)
+                XCTAssertTrue(post.media.isEmpty)
+                XCTAssertTrue(video.url.isFileURL, "videos must never stream during a run")
+                XCTAssertTrue(video.posterURL.isFileURL)
+            } else {
+                XCTAssertNil(post.video)
+            }
+        }
+        XCTAssertEqual(Set(posts.compactMap(\.video?.url)).count, PostVideoLibrary.clipCount)
+    }
+
+    func testVideoClipsAreBundled() {
+        XCTAssertTrue(PostVideoLibrary.isInstalled, "run scripts/PostVideos/fetch.sh before building")
+    }
+
     func testGridTilesFillTheBoxWithoutOverlap() {
         let width: CGFloat = 300
         let aspect: CGFloat = 16.0 / 9.0

@@ -19,6 +19,14 @@ struct PostItem: Sendable, Identifiable, Equatable {
         let aspectRatio: Double
     }
 
+    /// A muted looping clip played from a local file, shown instead of photos.
+    struct Video: Sendable, Equatable {
+        let url: URL
+        let posterURL: URL
+        /// Width / height of the video box.
+        let aspectRatio: Double
+    }
+
     let id: Int
     let authorName: String
     let avatarURL: URL
@@ -26,6 +34,8 @@ struct PostItem: Sendable, Identifiable, Equatable {
     let body: String
     let spans: [Span]
     let media: [Media]
+    /// When set, `media` is empty.
+    let video: Video?
     let replies: Int
     let boosts: Int
     let likes: Int
