@@ -1,7 +1,7 @@
 // CacheHorizonMetricsTests.swift
 
 import XCTest
-import VelocityUI
+@_spi(Diagnostics) import VelocityUI
 @testable import BenchmarkHost
 
 final class CacheHorizonMetricsTests: XCTestCase {
