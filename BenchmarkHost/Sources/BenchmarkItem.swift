@@ -14,6 +14,8 @@ struct BenchmarkItem: Sendable, Identifiable, Equatable {
     let thumbnailData: Data?
     /// Compact BlurHash string for a decode-guaranteed first paint (VelocityUI-1su.3).
     let blurHash: String?
+    /// Set by the VelocityUI feed demo when "… more" is tapped; other runtimes ignore it.
+    var isExpanded = false
 
     static let thumbWidth: CGFloat = 80
     var thumbHeight: CGFloat { BenchmarkItem.thumbWidth / CGFloat(aspectRatio) }

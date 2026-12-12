@@ -99,7 +99,12 @@ private struct VelocityUIFeedView: View {
             VelocityUIBenchmarkCell(item: item)
         }
         .onTap { item, _ in toast("tap: row \(item.id)") }
-        .onNodeTap { item, action, _ in toast("tap: row \(item.id) (action \(action.rawValue))") }
+        .onNodeTap { item, action, _ in
+            if action == ActionID("expand"), let i = items.firstIndex(where: { $0.id == item.id }) {
+                items[i].isExpanded = true
+            }
+            toast("tap: row \(item.id) (action \(action.rawValue))")
+        }
         .onDoubleTap { item, _ in toast("double tap: row \(item.id)") }
         .onLinkTap { item, url, _ in toast("link: row \(item.id) \(url.absoluteString)") }
         .onLongPress { item, target, frame in
@@ -125,7 +130,9 @@ private struct VelocityUIBenchmarkCell: RenderView {
         (" ", nil, nil),
         ("#swift", ActionID("tag:swift"), nil),
         (" \n ", nil, nil),
-        ("read the story", nil, URL(string: "https://example.com/story"))
+        ("read the story", nil, URL(string: "https://example.com/story")),
+        (" and a longer note that keeps going for a while, so the caption has more lines than the "
+            + "collapsed limit and ends with a tappable token that expands the whole post in place.", nil, nil)
     ]
     private static let caption = captionPieces.map(\.0).joined()
     private static let captionRuns = captionPieces.map { text, action, url in
@@ -141,7 +148,9 @@ private struct VelocityUIBenchmarkCell: RenderView {
                 .cornerRadius(CGFloat(item.cornerRadius))
                 .placeholder(thumbnail: item.thumbnailData)
                 .placeholder(blurHash: item.blurHash)
-            TextNode(Self.caption, font: .body, runs: Self.captionRuns).lineLimit(2)
+            TextNode(Self.caption, font: .body, runs: Self.captionRuns)
+                .lineLimit(item.isExpanded ? nil : 3)
+                .readMore("more", action: "expand")
             HStackNode(spacing: 4) {
                 TextNode("jhon doe")
                 SpacerNode()
