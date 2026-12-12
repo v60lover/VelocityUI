@@ -11,7 +11,7 @@
 //   (Texture's native image pipeline). Raw mode: imageNode.image = UIImage(data:)
 //   bypasses PINRemoteImage entirely — verify via zero "pinremoteimage-fetch"
 //   spans in Instruments during raw-mode runs.
-// - imageModificationBlock bakes corner rounding at decode time (UIGraphicsImageRenderer),
+// - imageModificationBlock bakes corner rounding at decode time (TextureImageRounding),
 //   matching VelocityUI's CGContext clip approach — zero extra compositor pass.
 // - Texture's last meaningful release was ~2020. iOS 17 may affect safe area inset
 //   handling on the underlying UICollectionView; document any observed quirks.
@@ -115,13 +115,8 @@ private final class TextureBenchmarkCellNode: ASCellNode, @unchecked Sendable {
 
         let cornerRadius = CGFloat(item.cornerRadius)
         if cornerRadius > 0 {
-            imageNode.imageModificationBlock = { [cornerRadius] image, _ in
-                let renderer = UIGraphicsImageRenderer(size: image.size)
-                return renderer.image { ctx in
-                    let rect = CGRect(origin: .zero, size: image.size)
-                    UIBezierPath(roundedRect: rect, cornerRadius: cornerRadius).addClip()
-                    image.draw(in: rect)
-                }
+            imageNode.imageModificationBlock = { [cornerRadius, weak imageNode] image, _ in
+                TextureImageRounding.roundedCrop(image, to: imageNode?.calculatedSize ?? .zero, cornerRadius: cornerRadius)
             }
         }
 

@@ -124,7 +124,7 @@ private final class TexturePostCellNode: ASCellNode, @unchecked Sendable {
             tile.backgroundColor = placeholder
             // Rounds at decode time, like the light Texture screen.
             tile.imageModificationBlock = { [weak tile] image, _ in
-                Self.roundedCrop(image, to: tile?.calculatedSize ?? .zero, cornerRadius: corner)
+                TextureImageRounding.roundedCrop(image, to: tile?.calculatedSize ?? .zero, cornerRadius: corner)
             }
             tile.style.flexGrow = 1
             tile.style.flexBasis = ASDimensionMake(0)
@@ -137,21 +137,6 @@ private final class TexturePostCellNode: ASCellNode, @unchecked Sendable {
             // ASNetworkImageNode downloads once the cell enters the preload range.
             avatar.url = post.avatarURL
             for (tile, m) in zip(tiles, post.media) { tile.url = m.url }
-        }
-    }
-
-    /// Crops `image` to the tile's shape (aspect fill, centred) and rounds the corners of that
-    /// visible part. Rounding the whole photo would put the corners outside the tile.
-    private static func roundedCrop(_ image: UIImage, to shown: CGSize, cornerRadius: CGFloat) -> UIImage {
-        guard shown.width > 0, shown.height > 0 else { return image }
-        let fill = min(image.size.width / shown.width, image.size.height / shown.height)
-        let crop = CGSize(width: shown.width * fill, height: shown.height * fill)
-        // Keep the source scale: the default renderer format would multiply the pixels by the screen scale.
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = image.scale
-        return UIGraphicsImageRenderer(size: crop, format: format).image { _ in
-            UIBezierPath(roundedRect: CGRect(origin: .zero, size: crop), cornerRadius: cornerRadius * fill).addClip()
-            image.draw(at: CGPoint(x: (crop.width - image.size.width) / 2, y: (crop.height - image.size.height) / 2))
         }
     }
 
