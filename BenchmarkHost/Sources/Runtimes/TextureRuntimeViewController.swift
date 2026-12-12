@@ -93,6 +93,7 @@ private final class TextureBenchmarkCellNode: ASCellNode, @unchecked Sendable {
     private let imageSource: any ImageSource
     private let isIdiomatic: Bool
     private let imageNode = ASNetworkImageNode()
+    private let placeholder: UIColor
     private var loadTask: Task<Void, Never>?
     private var mountState: OSSignpostIntervalState?
     private weak var harness: BenchmarkHarness?
@@ -102,6 +103,7 @@ private final class TextureBenchmarkCellNode: ASCellNode, @unchecked Sendable {
         self.imageSource = imageSource
         self.isIdiomatic = isIdiomatic
         self.harness = harness
+        self.placeholder = UIColor(hue: item.placeholderHue, saturation: 0.5, brightness: 0.8, alpha: 1)
         super.init()
 
         // Required: layoutSpecThatFits below determines subnode presence purely by
@@ -121,7 +123,9 @@ private final class TextureBenchmarkCellNode: ASCellNode, @unchecked Sendable {
         }
 
         imageNode.contentMode = .scaleAspectFill
-        imageNode.backgroundColor = UIColor(hue: item.placeholderHue, saturation: 0.5, brightness: 0.8, alpha: 1)
+        // The fill shows only while there is no image: the rounded image's corners are
+        // transparent, so a fill behind them would make the corners look square.
+        imageNode.backgroundColor = placeholder
     }
 
     override func didEnterPreloadState() {
@@ -152,6 +156,7 @@ private final class TextureBenchmarkCellNode: ASCellNode, @unchecked Sendable {
                         return
                     }
                     self.imageNode.image = image
+                    self.imageNode.backgroundColor = nil
                     if let s = self.mountState {
                         self.harness?.endCellMount(s)
                         self.mountState = nil
@@ -166,6 +171,7 @@ private final class TextureBenchmarkCellNode: ASCellNode, @unchecked Sendable {
         MainActor.assumeIsolated {
             loadTask?.cancel()
             loadTask = nil
+            imageNode.backgroundColor = placeholder
             if !isIdiomatic {
                 imageNode.image = nil
             } else {
@@ -205,6 +211,7 @@ extension TextureRuntimeViewController: @preconcurrency ASCollectionDelegateFlow
 extension TextureBenchmarkCellNode: ASNetworkImageNodeDelegate {
     @objc func imageNode(_ imageNode: ASNetworkImageNode, didLoad image: UIImage, info: ASNetworkImageLoadInfo) {
         MainActor.assumeIsolated {
+            imageNode.backgroundColor = nil
             if let s = mountState {
                 harness?.endCellMount(s)
                 mountState = nil

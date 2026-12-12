@@ -82,6 +82,7 @@ private final class TexturePostCellNode: ASCellNode, @unchecked Sendable {
     private let actionCounts: [ASTextNode?]
     private let hairline = ASDisplayNode()
     private var loadTask: Task<Void, Never>?
+    private let placeholder = UIColor(white: 0.92, alpha: 1)
 
     init(post: PostItem, imageSource: any ImageSource) {
         self.post = post
@@ -103,7 +104,6 @@ private final class TexturePostCellNode: ASCellNode, @unchecked Sendable {
         super.init()
         automaticallyManagesSubnodes = true
 
-        let placeholder = UIColor(white: 0.92, alpha: 1)
         avatar.style.preferredSize = CGSize(width: PostStyle.avatarSize, height: PostStyle.avatarSize)
         // No placeholder fill: the round crop happens on the image, so a fill would show as a square.
         avatar.imageModificationBlock = ASImageNodeRoundBorderModificationBlock(0, nil)
@@ -121,7 +121,10 @@ private final class TexturePostCellNode: ASCellNode, @unchecked Sendable {
         let corner = PostStyle.mediaCorner
         for tile in tiles {
             tile.contentMode = .scaleAspectFill
+            // Shown only until the image arrives: a fill behind the transparent rounded corners
+            // would make them look square.
             tile.backgroundColor = placeholder
+            tile.delegate = self
             // Rounds at decode time, like the light Texture screen.
             tile.imageModificationBlock = { [weak tile] image, _ in
                 TextureImageRounding.roundedCrop(image, to: tile?.calculatedSize ?? .zero, cornerRadius: corner)
@@ -152,6 +155,7 @@ private final class TexturePostCellNode: ASCellNode, @unchecked Sendable {
                 for (url, node) in zip(urls, nodes) {
                     guard let data = await source.imageData(at: url), !Task.isCancelled else { return }
                     node.image = UIImage(data: data)
+                    node.backgroundColor = nil
                 }
             }
         }
@@ -159,8 +163,9 @@ private final class TexturePostCellNode: ASCellNode, @unchecked Sendable {
 
     override func didExitPreloadState() {
         super.didExitPreloadState()
-        guard !isIdiomatic else { return }
         MainActor.assumeIsolated {
+            tiles.forEach { $0.backgroundColor = placeholder }
+            guard !isIdiomatic else { return }
             loadTask?.cancel()
             loadTask = nil
             ([avatar] + tiles).forEach { $0.image = nil }
@@ -214,5 +219,11 @@ private final class TexturePostCellNode: ASCellNode, @unchecked Sendable {
         }
         return ASStackLayoutSpec(direction: .horizontal, spacing: PostStyle.actionSpacing, justifyContent: .start,
                                  alignItems: .center, children: pairs)
+    }
+}
+
+extension TexturePostCellNode: ASNetworkImageNodeDelegate {
+    @objc func imageNode(_ imageNode: ASNetworkImageNode, didLoad image: UIImage, info: ASNetworkImageLoadInfo) {
+        MainActor.assumeIsolated { imageNode.backgroundColor = nil }
     }
 }
