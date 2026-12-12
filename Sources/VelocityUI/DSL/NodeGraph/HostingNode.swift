@@ -21,6 +21,7 @@ public enum HostedSize: Sendable, Hashable {
 enum HostedContentBox: Sendable {}
 #else
 import UIKit
+import SwiftUI
 
 /// A developer's live `UIView`, described by value so it can travel through the layout pipeline.
 /// Equal values must describe the same view state.
@@ -45,34 +46,43 @@ extension HostedViewContent {
 /// What a hosting slot builds. Compared by value, so a changed value reaches the live view.
 enum HostedContentBox: Sendable {
     case view(any HostedViewContent)
+    case controller(any HostedViewControllerContent)
 
     var hashable: AnyHashable {
         switch self {
         case .view(let c): AnyHashable(c)
+        case .controller(let c): AnyHashable(c)
         }
     }
 
+    /// A controller is wrapped in a `HostedControllerView`, which handles containment itself.
     @MainActor func makeView() -> UIView {
         switch self {
         case .view(let c): c.makeView()
+        case .controller(let c): HostedControllerView(controller: c.makeViewController())
         }
     }
 
     @MainActor func update(_ view: UIView) -> Bool {
         switch self {
-        case .view(let c): c.update(view)
+        case .view(let c): return c.update(view)
+        case .controller(let c):
+            guard let host = view as? HostedControllerView else { return false }
+            return c.update(host.controller)
         }
     }
 
     var reuseID: String? {
         switch self {
         case .view(let c): c.reuseID
+        case .controller(let c): c.reuseID
         }
     }
 
     @MainActor func reset(_ view: UIView) {
         switch self {
         case .view(let c): c.reset(view)
+        case .controller(let c): if let host = view as? HostedControllerView { c.reset(host.controller) }
         }
     }
 }
@@ -85,6 +95,25 @@ enum HostedContentBox: Sendable {
 public struct HostingNode: RenderNode {
     let content: HostedContentBox
     public let size: HostedSize
+
+    public init<Content: HostedViewControllerContent>(_ content: Content, size: CGSize) {
+        self.content = .controller(content)
+        self.size = .fixed(size)
+    }
+
+    public init<Content: HostedViewControllerContent>(_ content: Content, height: CGFloat) {
+        self.content = .controller(content)
+        self.size = .fillWidth(height: height)
+    }
+
+    /// A SwiftUI view, hosted in a child `UIHostingController`. Equal values must render the same.
+    public init<V: View & Sendable & Hashable>(swiftUI view: V, size: CGSize) {
+        self.init(SwiftUIHostedContent(view: view), size: size)
+    }
+
+    public init<V: View & Sendable & Hashable>(swiftUI view: V, height: CGFloat) {
+        self.init(SwiftUIHostedContent(view: view), height: height)
+    }
 
     public init<Content: HostedViewContent>(_ content: Content, size: CGSize) {
         self.content = .view(content)
