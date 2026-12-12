@@ -63,7 +63,7 @@ final class RuntimePickerViewController: UITableViewController {
     override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
         switch section {
         case 0: return runtimes.count
-        default: return 13
+        default: return 14
         }
     }
 
@@ -88,6 +88,12 @@ final class RuntimePickerViewController: UITableViewController {
             content.secondaryText = "Scroll benchmark"
             content.image = UIImage(systemName: "square.stack.3d.up")
         default:
+            if indexPath.row == 13 {
+                content.text = "VelocityUI — Hosted views"
+                content.secondaryText = "Maps, a web page, a SwiftUI sheet and map cards in a shelf (HostingNode)"
+                content.image = UIImage(systemName: "map")
+                break
+            }
             if indexPath.row == 12 {
                 content.text = "VelocityUI — Warm Up"
                 content.secondaryText = "Warm the feed here, open it on tap: first frame with media, no placeholders"
@@ -169,6 +175,10 @@ final class RuntimePickerViewController: UITableViewController {
             let vc = makeRuntimeVC(runtime: runtime)
             navigationController?.pushViewController(vc, animated: true)
         default:
+            if indexPath.row == 13 {
+                navigationController?.pushViewController(VelocityUIHostedViewsRuntimeViewController(), animated: true)
+                return
+            }
             if indexPath.row == 12 {
                 navigationController?.pushViewController(VelocityUIWarmUpRuntimeViewController(items: items), animated: true)
                 return
