@@ -13,6 +13,7 @@ struct TextKitLayout {
 nonisolated func makeTextKitLayout(
     _ descriptor: TextDescriptor, layoutWidth: CGFloat
 ) -> TextKitLayout {
+    let descriptor = descriptor.applyingReadMore(wrapWidth: layoutWidth)
     let storage = NSTextContentStorage()
     let container = NSTextContainer(size: CGSize(width: layoutWidth, height: .greatestFiniteMagnitude))
     // Zero TextKit's legacy 5pt-per-side inset so wrap width and glyph origin match measurement.

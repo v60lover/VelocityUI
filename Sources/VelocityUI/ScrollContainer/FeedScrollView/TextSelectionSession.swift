@@ -25,6 +25,7 @@ final class TextSelectionSession {
     ) {
         self.itemIndex = itemIndex
         self.nodeIndex = nodeIndex
+        let descriptor = descriptor.applyingReadMore(wrapWidth: wrapWidth)
         self.descriptor = descriptor
         self.origin = origin
         let container = NSTextContainer(size: CGSize(width: wrapWidth, height: .greatestFiniteMagnitude))

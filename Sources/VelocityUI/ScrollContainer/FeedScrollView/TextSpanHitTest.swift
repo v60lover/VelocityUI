@@ -43,6 +43,7 @@ nonisolated func textSpans(_ descriptor: TextDescriptor, includeLinks: Bool) -> 
 nonisolated func textSpanRects(
     in descriptor: TextDescriptor, wrapWidth: CGFloat, includeLinks: Bool
 ) -> [(TextSpanTarget, [CGRect])] {
+    let descriptor = descriptor.applyingReadMore(wrapWidth: wrapWidth)
     let spans = textSpans(descriptor, includeLinks: includeLinks)
     guard !spans.isEmpty, wrapWidth > 0 else { return [] }
     let layout = makeTextKitLayout(descriptor, layoutWidth: wrapWidth)

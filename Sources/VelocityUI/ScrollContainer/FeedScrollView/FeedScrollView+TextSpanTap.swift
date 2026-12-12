@@ -11,7 +11,8 @@ extension FeedScrollView {
     func resolveTappedTextSpan(at contentPoint: CGPoint, in index: Int) -> (target: TextSpanTarget, rect: CGRect)? {
         guard let hit = resolveTextNode(at: contentPoint, in: index) else { return nil }
         let includeLinks = onLinkTap != nil
-        guard hit.descriptor.runs.contains(where: { $0.action != nil || (includeLinks && $0.linkURL != nil) })
+        guard hit.descriptor.readMore != nil
+                || hit.descriptor.runs.contains(where: { $0.action != nil || (includeLinks && $0.linkURL != nil) })
         else { return nil }
         let origin = hit.drawRect.origin
         let wrapWidth = textWrapWidth(hit.descriptor, columnWidth: measureWidth(for: containerWidth, at: index))

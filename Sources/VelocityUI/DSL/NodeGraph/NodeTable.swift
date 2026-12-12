@@ -218,6 +218,9 @@ public struct TextDescriptor: Sendable {
     /// public init always defaults it to `nil`. `extractFragments` synthesizes a
     /// `.roundedBackground` fragment directly behind this text's own frame when set.
     let backgroundChrome: TextBackgroundChrome?
+    /// "… more" token, resolved per wrap width by `applyingReadMore(wrapWidth:)`. Internal —
+    /// only `Flattener` sets it.
+    let readMore: ReadMoreToken?
 
     /// Public and memberwise on purpose: `rasterizeText(_:size:scale:)` and
     /// `TextMeasurementContext.measure(_:width:)` are public entry points taking a TextDescriptor,
@@ -273,7 +276,8 @@ public struct TextDescriptor: Sendable {
         maxWidthFraction: Double = 1.0,
         layoutHash: Int,
         appearanceHash: Int,
-        backgroundChrome: TextBackgroundChrome?
+        backgroundChrome: TextBackgroundChrome?,
+        readMore: ReadMoreToken? = nil
     ) {
         self.content = content
         self.font = font
@@ -295,6 +299,7 @@ public struct TextDescriptor: Sendable {
         self.layoutHash = layoutHash
         self.appearanceHash = appearanceHash
         self.backgroundChrome = backgroundChrome
+        self.readMore = readMore
     }
 }
 

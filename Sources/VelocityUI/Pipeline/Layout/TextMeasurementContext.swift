@@ -25,6 +25,7 @@ public final class TextMeasurementContext: @unchecked Sendable {
 
     /// Synchronous measurement — called from within a pool checkout.
     public func measure(_ descriptor: TextDescriptor, width: CGFloat) -> CGSize {
+        let descriptor = descriptor.applyingReadMore(wrapWidth: width)
         // Uses the same attributedString builder as rasterizeText, so measured size never
         // drifts from rendered pixels.
         contentStorage.performEditingTransaction {

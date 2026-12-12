@@ -259,6 +259,8 @@ public struct TextNode: RenderNode {
     /// Pre-rounded background chrome for this text row's backing layer (e.g. a chat bubble).
     /// `nil` (the default) draws no background. Internal — set via `.roundedBackground(cornerRadius:color:)`.
     let backgroundChrome: TextBackgroundChrome?
+    /// "… more" token for text cut to `lineLimit`. Internal — set via `.readMore(_:color:action:)`.
+    let readMore: ReadMoreToken?
 
     public init(
         _ content: String,
@@ -307,7 +309,8 @@ public struct TextNode: RenderNode {
         alignment: VHorizontalAlignment = .leading,
         maxWidthFraction: Double = 1.0,
         blockID: BlockID? = nil,
-        backgroundChrome: TextBackgroundChrome?
+        backgroundChrome: TextBackgroundChrome?,
+        readMore: ReadMoreToken? = nil
     ) {
         self.content = content
         self.blockID = blockID
@@ -327,6 +330,7 @@ public struct TextNode: RenderNode {
         self.alignment = alignment
         self.maxWidthFraction = maxWidthFraction
         self.backgroundChrome = backgroundChrome
+        self.readMore = readMore
     }
 
     /// layoutHash covers all properties that affect geometry: content, font metrics
@@ -349,6 +353,7 @@ public struct TextNode: RenderNode {
         h.combine(alignment)
         h.combine(maxWidthFraction)
         h.combine(backgroundChrome?.padding)
+        h.combine(readMore?.text)
         for run in runs {
             h.combine(run.length)
             h.combine(run.font)
@@ -370,6 +375,7 @@ public struct TextNode: RenderNode {
         h.combine(ruleColor)
         h.combine(backgroundChrome?.cornerRadius)
         h.combine(backgroundChrome?.color)
+        h.combine(readMore?.color)
         for run in runs {
             h.combine(run.color)
             h.combine(run.underlineStyle)
@@ -388,7 +394,8 @@ public struct TextNode: RenderNode {
         )
     }
 
-    public func lineLimit(_ limit: Int) -> TextNode {
+    /// `nil` lifts the limit (e.g. an expanded post).
+    public func lineLimit(_ limit: Int?) -> TextNode {
         TextNode(
             content, font: font, color: color, lineLimit: limit, lineBreakMode: lineBreakMode,
             underlineStyle: underlineStyle, strikethroughStyle: strikethroughStyle,
@@ -440,7 +447,8 @@ public struct TextNode: RenderNode {
             leadingBarColor: leadingBarColor, leadingBarWidth: leadingBarWidth, leadingBarGap: leadingBarGap,
             ruleColor: ruleColor, alignment: alignment, maxWidthFraction: maxWidthFraction,
             blockID: blockID,
-            backgroundChrome: TextBackgroundChrome(cornerRadius: cornerRadius, color: color, padding: padding)
+            backgroundChrome: TextBackgroundChrome(cornerRadius: cornerRadius, color: color, padding: padding),
+            readMore: readMore
         )
     }
 }

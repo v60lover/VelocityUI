@@ -139,7 +139,7 @@ public func flatten<ID: Hashable & Sendable>(
                 ruleColor: n.ruleColor,
                 alignment: n.alignment, maxWidthFraction: n.maxWidthFraction,
                 layoutHash: combineHash(n.layoutHash, contentSizeCategory), appearanceHash: n.appearanceHash,
-                backgroundChrome: n.backgroundChrome)))
+                backgroundChrome: n.backgroundChrome, readMore: n.readMore)))
         case let n as AsyncImageNode:
             nodes.append(.image(ImageDescriptor(
                 url: n.url, aspectRatio: n.aspectRatio,
