@@ -26,7 +26,7 @@ extension FeedScrollView {
             tables = nextTables
             return
         }
-        let anchor = captureScrollAnchor(for: changeSet)
+        let anchor = captureOnScreenState(for: changeSet)
         defer { restoreScrollAnchor(anchor) }
         let (oldFrames, survivors) = computeSurvivorsAndRecycleRemoved(changeSet: changeSet)
         let plan = decideInvalidation(changeSet: changeSet, survivors: survivors)
@@ -104,9 +104,7 @@ extension FeedScrollView {
         for e in changeSet.mediaChanged  { survivors.append((prevIdx: e.prevIdx, nextIdx: e.nextIdx)) }
 
         for r in changeSet.removed {
-            if let cell = visibleCells.removeValue(forKey: r.prevIdx) {
-                returnToPool(cell)
-            }
+            if let cell = visibleCells.removeValue(forKey: r.prevIdx) { retireCell(cell) }
             unmountAccessibilityElement(for: r.prevIdx)
         }
         return (oldFrames, survivors)
@@ -333,8 +331,7 @@ extension FeedScrollView {
         guard let nextIdx = survivorByPrevIdx[prevIdx], nextIdx < tables.count,
               reuseDecision(oldID: cell.currentItemID, newID: tables[nextIdx].itemID) == .inPlace
         else {
-            cell.layer.removeFromSuperlayer()
-            returnToPool(cell)
+            retireCell(cell)
             return nil
         }
         // Detach without repositioning: survivor indices can shift relative to items still to be

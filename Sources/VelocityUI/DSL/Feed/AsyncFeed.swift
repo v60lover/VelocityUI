@@ -36,6 +36,7 @@ public struct AsyncFeed<
     private var onReachEnd: (@MainActor () async -> Void)? = nil
     /// `internal` so `AsyncFeed+Refresh.swift` can set and read it.
     var onRefresh: (@MainActor () async -> Void)? = nil
+    var itemAnimation: FeedItemAnimation? = .default
     private var tailFollowMode: TailFollowMode = .off
     private var pinTrigger: Int = 0
     /// `internal` so `AsyncFeed+GridSpan.swift` can set and read it.
@@ -268,6 +269,7 @@ public struct AsyncFeed<
             if !animate {
                 CATransaction.setDisableActions(true)
             }
+            uiView.itemAnimation.next = animate ? itemAnimation?.duration : nil
             uiView.items = items
             CATransaction.commit()
         }
@@ -306,9 +308,10 @@ public struct AsyncFeed<
 
     // MARK: - Private helpers
 
-    // Snap policy: Phase 1 always disables CALayer animations. Phase 6+ extension hook —
-    // extend here rather than adding CATransaction calls at other sites.
-    private func shouldAnimate(context: Context) -> Bool { false }
+    /// Item changes animate unless the feed opted out or this update's transaction disables animations.
+    private func shouldAnimate(context: Context) -> Bool {
+        itemAnimation != nil && !context.transaction.disablesAnimations
+    }
 
     /// `internal`, not `private`: `_testItemsDiffer(uiView:)` in AsyncFeed+TestHooks.swift calls this.
     func itemsDiffer(_ a: [Item], _ b: [Item], on uiView: FeedScrollView<Item>) -> Bool {

@@ -90,6 +90,22 @@ struct FeedScreen: View {
 default layout is a single vertical column (`.vertical()`); pass a `GridLayout` for multi-column
 grids.
 
+### Animated inserts and removals
+
+Changing `items` animates by default: new items fade in, removed ones fade out, and the items
+around them slide into place. Changes off screen apply instantly, and Reduce Motion turns
+animation off. Items inserted above the viewport never move what the user is reading.
+
+```swift
+AsyncFeed(items: posts, environment: env) { PostCell(post: $0) }
+    .itemAnimation(FeedItemAnimation(duration: 0.35))   // or .itemAnimation(nil) for none
+
+// Skip the animation for one update only:
+var transaction = Transaction()
+transaction.disablesAnimations = true
+withTransaction(transaction) { posts = freshFromServer }
+```
+
 ---
 
 ## Why it exists

@@ -252,6 +252,7 @@ public final class FeedScrollView<Item: Identifiable & Sendable>: UIScrollView, 
 
     /// Pre-allocated scratch buffer for the recycle loop — avoids a per-frame Array allocation.
     var _recycleBuffer: [Int] = []
+    var itemAnimation = ItemAnimationState()
 
     /// Largest raster-bearing-artifact count seen so far across a keep range (not item count —
     /// one item can own many artifacts); resizes `BitmapCache`'s byte budget once it grows.
@@ -470,6 +471,7 @@ public final class FeedScrollView<Item: Identifiable & Sendable>: UIScrollView, 
         revalidateTextSelection()
         applyTailFollowIfNeeded()
         let visRange = updateVisibleCells()
+        applyPendingItemAnimation()
         syncInteractionOverlayFrame()
         notifyPipelineIfNeeded()
         requestRasterRepairIfNeeded()
