@@ -189,8 +189,8 @@ public final class RenderEnvironment: Sendable {
         mediaVisibilitySink: (any MediaVisibilitySink)? = nil,
         notificationCenter: NotificationCenter = .default,
         evictionObserver: (@Sendable (MediaEvictionTarget) -> Void)? = nil,
-        hostedViewCapacity: Int = 3,
-        hostedViewParking: Int = 8
+        hostedViewCapacity: Int = 6,
+        hostedViewParking: Int = 12
     ) {
         let dc = DimensionCache(session: session)
         let videoPrep = VideoPreparationActor(dimensionCache: dc, session: session)
