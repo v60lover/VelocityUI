@@ -45,6 +45,13 @@ targets:
         type: folder
         buildPhase: resources
         optional: true
+    # INFOPLIST_KEY_ build settings only cover keys Xcode knows, and it silently drops
+    # CADisableMinimumFrameDurationOnPhone, leaving the app capped at 60 Hz on ProMotion.
+    # The key goes through a real Info.plist, merged with the generated one.
+    info:
+      path: Sources/Info.plist
+      properties:
+        CADisableMinimumFrameDurationOnPhone: true
     dependencies:
       - package: Nuke
         product: Nuke
@@ -62,7 +69,6 @@ targets:
         CURRENT_PROJECT_VERSION: 1
         MARKETING_VERSION: "1.0"
         GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_CADisableMinimumFrameDurationOnPhone: YES
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         SWIFT_EMIT_LOC_STRINGS: YES
