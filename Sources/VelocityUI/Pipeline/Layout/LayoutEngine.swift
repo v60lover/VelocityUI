@@ -125,7 +125,7 @@ private func measureContent(
         return ResolvedLayout(totalFrame: CGRect(x: 0, y: 0, width: width, height: d.height), nodeIndex: nodeIndex)
 
     case .hosting(let d):
-        return ResolvedLayout(totalFrame: CGRect(origin: .zero, size: d.size), nodeIndex: nodeIndex)
+        return ResolvedLayout(totalFrame: CGRect(origin: .zero, size: d.hostedSize.resolved(proposedWidth: width)), nodeIndex: nodeIndex)
 
     case .live(let d):
         return ResolvedLayout(totalFrame: CGRect(origin: .zero, size: d.size), nodeIndex: nodeIndex)

@@ -157,6 +157,10 @@ public func flatten<ID: Hashable & Sendable>(
                 thumbnailData: n.thumbnailData, blurHash: n.blurHash)))
         case let n as LiveLayerNode:
             nodes.append(.live(n.descriptor))
+#if canImport(UIKit)
+        case let n as HostingNode:
+            nodes.append(.hosting(n.descriptor))
+#endif
         case let n as AsyncGIFNode:
             nodes.append(.gif(GIFDescriptor(
                 url: n.url, loopCount: n.loopCount, autoplay: n.autoplay,
@@ -165,7 +169,6 @@ public func flatten<ID: Hashable & Sendable>(
                 cornerRadius: n.cornerRadius,
                 thumbnailData: n.thumbnailData, blurHash: n.blurHash)))
         default:
-            // Hosting DSL nodes are Phase 4; add a case here when they land.
             // Unknown user-defined RenderNode types are not supported in Phase 1 — use RenderView.
             assertionFailure("flatten: unknown DSL node \(type(of: node)) — add a case to visit(_:parent:)")
             nodes.append(.spacer(0))

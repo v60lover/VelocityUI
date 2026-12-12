@@ -358,10 +358,27 @@ public struct ImageDescriptor: Sendable {
     }
 }
 
+/// Flattened form of `HostingNode`. The builder travels as a value; only the main actor calls it.
 public struct HostingDescriptor: Sendable {
-    public let size: CGSize
+    /// nil for geometry-only slots built directly in tests.
+    let content: HostedContentBox?
+    let hostedSize: HostedSize
     public let layoutHash: Int
     public let appearanceHash: Int
+
+    /// The fixed size, or zero width for a fill-width slot (resolved at layout).
+    public var size: CGSize { hostedSize.resolved(proposedWidth: 0) }
+
+    init(content: HostedContentBox?, hostedSize: HostedSize, layoutHash: Int, appearanceHash: Int) {
+        self.content = content
+        self.hostedSize = hostedSize
+        self.layoutHash = layoutHash
+        self.appearanceHash = appearanceHash
+    }
+
+    init(size: CGSize, layoutHash: Int, appearanceHash: Int) {
+        self.init(content: nil, hostedSize: .fixed(size), layoutHash: layoutHash, appearanceHash: appearanceHash)
+    }
 }
 
 // MARK: - NodeKind
