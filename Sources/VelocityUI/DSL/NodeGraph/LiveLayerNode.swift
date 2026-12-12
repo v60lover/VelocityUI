@@ -43,6 +43,8 @@ public struct LiveLayerDescriptor: Sendable {
 /// - `trigger` is plain data, e.g. a tap counter: a change plays a `.once` animation one time.
 ///   It is appearance-only and never re-measures the cell.
 /// - Give it `.renderID(_:)` to keep its playback state when siblings move.
+/// - It is also the path for any custom `CALayer`: draw a static one as the `poster`, animate one
+///   with `.loop`, and return a nil poster for content such as a `CAMetalLayer`.
 public struct LiveLayerNode: RenderNode {
     public let content: any LiveLayerContent
     public let size: CGSize

@@ -19,7 +19,7 @@ public enum FragmentContent: Sendable {
     case gif(GIFDescriptor)
     /// A live layer: the cell hosts a poster, plus a live `CALayer` tree while it plays. See `LiveLayerDescriptor`.
     case live(LiveLayerDescriptor)
-    /// Spacer, hosting, customLayer — frame only, no renderable content.
+    /// Spacer, hosting — frame only, no renderable content.
     case geometry
 }
 
@@ -146,7 +146,7 @@ private nonisolated func collectFragments(
         appendLeaf(.live(d))
     case .gif(let d):
         appendLeaf(.gif(d))
-    case .spacer, .hosting, .customLayer, .shelf:
+    case .spacer, .hosting, .shelf:
         appendLeaf(.geometry)
     case .vstack, .hstack, .zstack, .decorated, .flow:
         // The background covers the content child's box, not the row's frame: a `.padding()` or

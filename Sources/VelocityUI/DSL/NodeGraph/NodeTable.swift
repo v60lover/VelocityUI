@@ -381,7 +381,6 @@ public enum NodeKind: Sendable {
     case video(VideoDescriptor)
     case live(LiveLayerDescriptor)
     case hosting(HostingDescriptor)
-    case customLayer(CGSize)
     case shelf(ShelfDescriptor)
     case decorated(DecorationDescriptor)
     case flow(FlowStackDescriptor)

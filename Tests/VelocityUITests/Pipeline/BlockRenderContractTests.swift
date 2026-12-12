@@ -36,19 +36,17 @@ final class BlockRenderContractTests: XCTestCase {
             .hosting(HostingDescriptor(size: CGSize(width: 30, height: 40), layoutHash: 5, appearanceHash: 6)),
             .gif(gif),
             .video(video),
-            .customLayer(CGSize(width: 50, height: 60)),
             .spacer(12)
         ])
 
         let contracts = table.nodes.indices.compactMap { table.blockRenderContract(at: $0, itemID: "item") }
 
-        XCTAssertEqual(contracts.count, 5)
+        XCTAssertEqual(contracts.count, 4)
         XCTAssertNil(contracts[0].contentRequest)
         XCTAssertNotNil(contracts[1].contentRequest)
         XCTAssertNotNil(contracts[2].contentRequest)
         guard case .fixed(CGSize(width: 30, height: 40)) = contracts[0].geometry,
-              case .fixed(CGSize(width: 50, height: 60)) = contracts[3].geometry,
-              case .spacer(12) = contracts[4].geometry else {
+              case .spacer(12) = contracts[3].geometry else {
             return XCTFail("stand-ins should compose existing geometry policies")
         }
         for contract in contracts {
