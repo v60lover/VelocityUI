@@ -5,7 +5,7 @@ import CoreGraphics
 /// Places items row-major: item `i` sits at column `i % columns`, new row every `columns` items,
 /// top-aligned to the tallest cell. Callers must measure each cell at `measureWidth(availableWidth:)`
 /// before calling `frames(for:)` — this type takes `totalFrame.height` verbatim, no re-measurement.
-public struct GridLayoutProvider: LayoutProvider, Sendable {
+struct GridLayoutProvider: LayoutProvider, Sendable {
     public let columns: Int
     public let spacing: CGFloat
 
@@ -16,7 +16,7 @@ public struct GridLayoutProvider: LayoutProvider, Sendable {
         self.spacing = max(0, spacing)
     }
 
-    public nonisolated func frames(for layouts: [ResolvedLayout], availableWidth: CGFloat) -> [CGRect] {
+    nonisolated func frames(for layouts: [ResolvedLayout], availableWidth: CGFloat) -> [CGRect] {
         guard !layouts.isEmpty else { return [] }
         let colWidth = Self.colWidth(availableWidth: availableWidth, columns: columns, spacing: spacing)
         var result = [CGRect]()

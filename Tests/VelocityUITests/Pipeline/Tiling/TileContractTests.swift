@@ -1,6 +1,6 @@
 // TileContractTests.swift
 
-@testable import VelocityUI
+@_spi(Diagnostics) @testable import VelocityUI
 import CoreGraphics
 import XCTest
 

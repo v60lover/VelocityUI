@@ -1,6 +1,6 @@
 import XCTest
 import CoreGraphics
-@testable import VelocityUI
+@_spi(Diagnostics) @testable import VelocityUI
 
 @MainActor
 final class VisibleBlockStoreTests: XCTestCase {

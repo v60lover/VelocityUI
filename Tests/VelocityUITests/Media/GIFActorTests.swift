@@ -5,7 +5,7 @@ import CoreGraphics
 import Foundation
 import os
 import XCTest
-@testable import VelocityUI
+@_spi(Diagnostics) @testable import VelocityUI
 
 /// `XCTUnwrap` takes an autoclosure, which cannot hold `await`.
 func unwrap<T>(_ value: T?, file: StaticString = #filePath, line: UInt = #line) throws -> T {

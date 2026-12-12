@@ -2,7 +2,7 @@
 
 #if canImport(UIKit)
 import XCTest
-@testable import VelocityUI
+@_spi(Diagnostics) @testable import VelocityUI
 
 /// Spike 8: validates masonry's two load-bearing mechanisms — per-column binary-search
 /// visibility lookup (reusing VerticalLayoutProvider's existing firstIndex(maxYGreaterThan:)/

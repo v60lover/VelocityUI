@@ -3,7 +3,7 @@
 #if canImport(UIKit)
 import XCTest
 import UIKit
-@testable import VelocityUI
+@_spi(Diagnostics) @testable import VelocityUI
 
 /// `TextRun(action:)` spans (@mentions, #hashtags) tap like `.action` nodes: through `onNodeTap`,
 /// instantly, and without touching hashes.

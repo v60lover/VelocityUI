@@ -6,7 +6,7 @@
 ///
 /// Half-open, like a Swift `Range`: `upperBound` is exclusive. A whole-block raster is the
 /// single range `0..<extentCount`. Generalises `RasterIdentity.tileRange`.
-public struct TileRange: Sendable, Hashable {
+struct TileRange: Sendable, Hashable {
     public let lowerBound: Int
     public let upperBound: Int
 

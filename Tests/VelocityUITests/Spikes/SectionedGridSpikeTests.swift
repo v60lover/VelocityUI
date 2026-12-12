@@ -3,7 +3,7 @@
 #if canImport(UIKit)
 import XCTest
 import Darwin
-@testable import VelocityUI
+@_spi(Diagnostics) @testable import VelocityUI
 
 /// Spike: validates the load-bearing mechanisms behind SECTIONED_GRID_DESIGN.md's two-level
 /// section lookup (§3 D1/D3/D4, §8) BEFORE the public `.sections` surface exists. Standalone

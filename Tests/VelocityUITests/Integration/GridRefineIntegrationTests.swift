@@ -2,7 +2,7 @@
 
 #if canImport(UIKit)
 import XCTest
-@testable import VelocityUI
+@_spi(Diagnostics) @testable import VelocityUI
 
 /// Variable-height grid tiles whose real height only arrives from the async measure pass, so
 /// `FeedScrollView` must fold each measured height into `resolvedFrames` through

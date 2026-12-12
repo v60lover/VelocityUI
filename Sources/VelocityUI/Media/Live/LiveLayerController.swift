@@ -10,7 +10,7 @@ import QuartzCore
 /// link that ticks only while work is pending, and builds at most one layer and removes at most
 /// one per commit: a 50-layer tree takes ~0.6 ms to mount, removal of a big tree can spike to ~4 ms.
 @MainActor
-public final class LiveLayerController {
+final class LiveLayerController {
     /// Live layers that may exist at once; past it, items rest on their poster.
     public nonisolated let maxLive: Int
 

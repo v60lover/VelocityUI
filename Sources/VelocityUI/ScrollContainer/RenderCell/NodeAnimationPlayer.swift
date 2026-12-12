@@ -6,7 +6,7 @@ import UIKit
 /// Decides when a node's `.animation(_:trigger:)` plays. Remembers the last trigger per block
 /// beyond cell recycle, so first sight and scroll-back never play; only a changed trigger does.
 @MainActor
-public final class NodeAnimationPlayer {
+final class NodeAnimationPlayer {
     nonisolated let store: LiveLayerStore
 
     public nonisolated convenience init() {

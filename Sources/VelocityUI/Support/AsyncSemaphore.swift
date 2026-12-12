@@ -10,7 +10,7 @@ import Foundation
 /// highest-priority (lowest `rawValue`) non-empty tier, FIFO within that tier — tiers only
 /// affect admission order, a held slot is never preempted. Cancellation-safe: `wait()` throws
 /// `CancellationError` if cancelled while blocked, without consuming a slot.
-public actor AsyncSemaphore {
+actor AsyncSemaphore {
     private var count: Int
     // Indexed by DecodePriority.rawValue. One FIFO queue per tier; signal() scans tiers
     // low-to-high and pops the first non-empty one.

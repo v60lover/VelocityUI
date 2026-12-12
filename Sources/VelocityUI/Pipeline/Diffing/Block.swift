@@ -7,7 +7,7 @@ import CoreGraphics
 
 /// Caller-supplied identity for a block, separate from its array index.
 /// Lets a block keep its cache identity even when its siblings move.
-public struct BlockID: Hashable, Sendable {
+@_spi(Diagnostics) public struct BlockID: Hashable, Sendable {
     nonisolated(unsafe) public let rawValue: AnyHashable
 
     public init<ID: Hashable & Sendable>(_ rawValue: ID) {
@@ -17,7 +17,7 @@ public struct BlockID: Hashable, Sendable {
 
 /// Identity for one block: item id + position, or a stable `BlockID` if it has one.
 /// Content changes are tracked separately, via `Block.contentHash`.
-public struct BlockKey: Hashable, Sendable {
+@_spi(Diagnostics) public struct BlockKey: Hashable, Sendable {
     // See struct-level doc for the nonisolated(unsafe) rationale — identical to NodeTable's.
     nonisolated(unsafe) public let itemID: AnyHashable
     public let index: Int
@@ -103,7 +103,7 @@ func canonicalBlockKey<ID: Hashable & Sendable>(itemID: ID, blockID: BlockID?, l
 // MARK: - Block
 
 /// Layout input a block contributes before its final frame is resolved.
-public enum BlockGeometryPolicy: Sendable {
+enum BlockGeometryPolicy: Sendable {
     case measured
     case aspectRatio(CGFloat)
     case fixed(CGSize)
@@ -179,7 +179,7 @@ nonisolated func resolveLeafGeometry(
 }
 
 /// Paint input a block contributes after its frame is resolved.
-public enum BlockPresentationPolicy: Sendable {
+enum BlockPresentationPolicy: Sendable {
     case text(TextDescriptor)
     case image(ImageDescriptor)
     case icon(IconDescriptor)
@@ -198,7 +198,7 @@ public enum BlockPresentationPolicy: Sendable {
 }
 
 /// A value-only request for work owned by `RenderEnvironment` collaborators.
-public struct BlockContentRequest: Sendable {
+struct BlockContentRequest: Sendable {
     public enum Kind: Sendable {
         case image(ImageDescriptor)
         case gif(GIFDescriptor)
@@ -217,7 +217,7 @@ public struct BlockContentRequest: Sendable {
 }
 
 /// Async content paired with the block identity and generation that requested it.
-public struct BlockContentDelivery<Value: Sendable>: Sendable {
+struct BlockContentDelivery<Value: Sendable>: Sendable {
     public let key: BlockKey
     public let generation: Int
     public let value: Value
@@ -230,7 +230,7 @@ public struct BlockContentDelivery<Value: Sendable>: Sendable {
 }
 
 /// Data-only description consumed by the generic block pipeline.
-public struct BlockRenderContract: Sendable {
+struct BlockRenderContract: Sendable {
     public let key: BlockKey
     public let geometry: BlockGeometryPolicy
     public let presentation: BlockPresentationPolicy
@@ -256,7 +256,7 @@ public struct BlockRenderContract: Sendable {
 }
 
 /// One block of an item's ordered content. An item is just `[Block]`.
-public struct Block: Sendable {
+struct Block: Sendable {
     public let key: BlockKey
     public let blockID: BlockID?
     public let fragment: Fragment

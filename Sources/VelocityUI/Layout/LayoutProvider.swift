@@ -7,7 +7,7 @@ import CoreGraphics
 /// Turns measured layouts into absolute frames, and answers what's visible and how tall the
 /// content is. Must be pure and nonisolated — `visibleIndexRange`/`contentHeight` run on
 /// `FeedScrollView`'s scroll path every frame, so no allocations or rebuilding `frames`.
-public protocol LayoutProvider: Sendable {
+protocol LayoutProvider: Sendable {
     nonisolated func frames(for layouts: [ResolvedLayout], availableWidth: CGFloat) -> [CGRect]
 
     /// The contiguous range of indices visible within `[viewportTop, viewportBottom)`.
@@ -49,14 +49,14 @@ extension LayoutProvider {
 
 /// Stacks items top-to-bottom at full available width. O(n); called only on items-change and
 /// measure-completion — NEVER on the scroll path or in layoutSubviews.
-public struct VerticalLayoutProvider: LayoutProvider, Sendable {
+struct VerticalLayoutProvider: LayoutProvider, Sendable {
     public let spacing: CGFloat
 
     public init(spacing: CGFloat = 8) {
         self.spacing = spacing
     }
 
-    public nonisolated func frames(for layouts: [ResolvedLayout], availableWidth: CGFloat) -> [CGRect] {
+    nonisolated func frames(for layouts: [ResolvedLayout], availableWidth: CGFloat) -> [CGRect] {
         var result = [CGRect]()
         result.reserveCapacity(layouts.count)
         var cursor: CGFloat = 0

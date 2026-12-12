@@ -4,7 +4,7 @@
 import ImageIO
 import UniformTypeIdentifiers
 import XCTest
-@testable import VelocityUI
+@_spi(Diagnostics) @testable import VelocityUI
 
 final class PlaceholderRendererTests: XCTestCase {
 

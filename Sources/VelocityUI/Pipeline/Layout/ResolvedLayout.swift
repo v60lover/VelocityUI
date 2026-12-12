@@ -5,7 +5,7 @@ import CoreGraphics
 
 /// The output of measureNode for a single node.
 /// Sendable value type — crosses actor boundaries freely.
-public struct ResolvedLayout: Sendable {
+struct ResolvedLayout: Sendable {
     public let totalFrame: CGRect
     /// Leaf-only content box within `totalFrame`, set by `.frame()` framing when the slot
     /// is larger/smaller than intrinsic content. `nil` in the unframed case, and always

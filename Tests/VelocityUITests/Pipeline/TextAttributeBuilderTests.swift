@@ -3,7 +3,7 @@
 #if canImport(UIKit)
 import XCTest
 import UIKit
-@testable import VelocityUI
+@_spi(Diagnostics) @testable import VelocityUI
 
 /// Bead VelocityUI-ezo.2.2: TextMeasurementContext.measure and rasterizeText must build
 /// their NSAttributedString from the same attribute dictionary (TextDescriptor.makeAttributes),

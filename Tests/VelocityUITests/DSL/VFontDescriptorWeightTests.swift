@@ -1,7 +1,7 @@
 // VFontDescriptorWeightTests.swift
 
 import XCTest
-@testable import VelocityUI
+@_spi(Diagnostics) @testable import VelocityUI
 
 /// Regression guard: `VFontDescriptor.weight` stores `UIFont.Weight`'s raw `Double`
 /// bit-pattern-encoded into an `Int` (`TextRasteriser.uiFontWeight` decodes it back). A plain

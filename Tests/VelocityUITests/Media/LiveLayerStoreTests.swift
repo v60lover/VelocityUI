@@ -1,7 +1,7 @@
 // LiveLayerStoreTests.swift
 
 import XCTest
-@testable import VelocityUI
+@_spi(Diagnostics) @testable import VelocityUI
 
 @MainActor
 final class LiveLayerStoreTests: XCTestCase {

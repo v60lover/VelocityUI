@@ -4,7 +4,7 @@ import XCTest
 import Foundation
 import CoreGraphics
 import os
-@testable import VelocityUI
+@_spi(Diagnostics) @testable import VelocityUI
 
 /// Deterministic PRNG (splitmix64-style) for the stress test below — fixed seed means the exact
 /// same operation sequence runs every time, so a failure is reproducible instead of flaky.

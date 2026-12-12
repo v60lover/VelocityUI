@@ -4,7 +4,7 @@
 import XCTest
 import ImageIO
 import Darwin
-@testable import VelocityUI
+@_spi(Diagnostics) @testable import VelocityUI
 
 /// Spike VelocityUI-z3fn.2: ring budget, decode path, lazy-decode trap, delay rule,
 /// decode cap and disposal for GIF frames. Fixtures are built in-process (no binaries).

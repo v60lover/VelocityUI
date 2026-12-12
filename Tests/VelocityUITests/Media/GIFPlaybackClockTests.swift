@@ -2,7 +2,7 @@
 
 #if canImport(UIKit)
 import XCTest
-@testable import VelocityUI
+@_spi(Diagnostics) @testable import VelocityUI
 
 /// Timing math of one GIF player, with no actor, no display link and no sleeping.
 final class GIFPlaybackClockTests: XCTestCase {

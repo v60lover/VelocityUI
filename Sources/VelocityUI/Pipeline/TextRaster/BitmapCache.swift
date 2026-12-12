@@ -17,7 +17,7 @@ struct StoredBitmapArtifact: @unchecked Sendable {
 ///
 /// A plain `Sendable` class, not an actor, so `bitmap(for:)` stays synchronous for
 /// the MainActor scroll path — state is guarded by `OSAllocatedUnfairLock`.
-public final class BitmapCache: Sendable {
+final class BitmapCache: Sendable {
 
     /// LRU list node. `@unchecked Sendable`: it carries a non-`Sendable` `CGImage`,
     /// but every access happens under `state.withLock`.
@@ -102,7 +102,7 @@ public final class BitmapCache: Sendable {
 
     /// Synchronous — safe on the `@MainActor` scroll path. A hit bumps `key` to
     /// most-recently-used.
-    public func bitmap(for key: BlockKey) -> CGImage? {
+    func bitmap(for key: BlockKey) -> CGImage? {
         state.withLock { st in
             guard let node = st.entries[key] else { return nil }
             Self.touch(&st, node)
@@ -112,7 +112,7 @@ public final class BitmapCache: Sendable {
 
     /// Returns the cached size for `key`, or `nil` on a miss. Does NOT bump recency by
     /// itself — call `bitmap(for:)` too if you need that.
-    public func size(for key: BlockKey) -> CGSize? {
+    func size(for key: BlockKey) -> CGSize? {
         state.withLock { $0.entries[key]?.size }
     }
 
@@ -144,7 +144,7 @@ public final class BitmapCache: Sendable {
     /// Caches `bitmap` under `key` and evicts LRU entries until back within
     /// `byteBudget`. Never rejects the insert itself, even if `cost` alone exceeds
     /// the whole budget — it just evicts everything else to make room.
-    public func store(_ bitmap: CGImage, size: CGSize, cost: Int, for key: BlockKey) {
+    func store(_ bitmap: CGImage, size: CGSize, cost: Int, for key: BlockKey) {
         let emissions = state.withLock { st -> (RasterDiagnosticsObserver, [RasterDiagnosticsEvent])? in
             if let existing = st.entries[key] {
                 st.currentByteTotal -= existing.cost
@@ -185,7 +185,7 @@ public final class BitmapCache: Sendable {
 
     /// Widens the tracked window (union) and bumps recency for any key already cached.
     /// Does NOT store bitmaps — an admitted key with no entry stays a miss until `store(...)`.
-    public func admit(_ keys: Set<BlockKey>) {
+    func admit(_ keys: Set<BlockKey>) {
         guard !keys.isEmpty else { return }
         state.withLock { st in
             st.window.formUnion(keys)
@@ -201,7 +201,7 @@ public final class BitmapCache: Sendable {
     }
 
     /// Replaces the tracked window with `keys` and drops every cached bitmap outside it.
-    public func evict(outside keys: Set<BlockKey>) {
+    func evict(outside keys: Set<BlockKey>) {
         state.withLock { st in
             st.window = keys
             let toRemove = st.entries.keys.filter { !keys.contains($0.wholeBlock) }
@@ -213,7 +213,7 @@ public final class BitmapCache: Sendable {
 
     /// O(k) removal of exactly `keysThatLeft` — the per-frame fast path for scroll-driven
     /// eviction, instead of `evict(outside:)`'s O(count) sweep.
-    public func evict(_ keysThatLeft: Set<BlockKey>) {
+    func evict(_ keysThatLeft: Set<BlockKey>) {
         guard !keysThatLeft.isEmpty else { return }
         state.withLock { st in
             st.window.subtract(keysThatLeft)

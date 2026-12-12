@@ -2,7 +2,7 @@
 
 import SwiftUI
 import UIKit
-import VelocityUI
+@_spi(Diagnostics) import VelocityUI
 
 /// Live GIF benchmark (VelocityUI-z3fn.7): a 3-column grid of GIF tiles, or a vertical feed of GIF
 /// rows between photo rows. The standard HUD shows fps, frame times and hitches; a second panel

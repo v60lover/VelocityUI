@@ -47,7 +47,7 @@ private nonisolated func iconImage(_ descriptor: IconDescriptor) -> UIImage? {
 /// cached bitmaps, so the common tap draws nothing.
 ///
 /// `@unchecked Sendable`: all state lives in `NSCache`, which is thread-safe.
-public final class IconRasterCache: @unchecked Sendable {
+final class IconRasterCache: @unchecked Sendable {
     private final class Key: NSObject {
         let descriptor: IconDescriptor
         let scale: CGFloat

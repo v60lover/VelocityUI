@@ -3,7 +3,7 @@
 #if canImport(UIKit)
 import XCTest
 import UIKit
-@testable import VelocityUI
+@_spi(Diagnostics) @testable import VelocityUI
 
 /// Text in a narrower column must be drawn with the line breaks it was measured with.
 @MainActor

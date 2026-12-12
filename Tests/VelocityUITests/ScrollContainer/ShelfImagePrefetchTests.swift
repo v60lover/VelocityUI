@@ -4,7 +4,7 @@
 import XCTest
 import UIKit
 import os
-@testable import VelocityUI
+@_spi(Diagnostics) @testable import VelocityUI
 
 /// Serves a 2x2 JPEG synchronously for any URL.
 private final class InstantImageProtocol: URLProtocol {

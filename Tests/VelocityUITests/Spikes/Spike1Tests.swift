@@ -2,7 +2,7 @@
 
 #if canImport(UIKit)
 import XCTest
-@testable import VelocityUI
+@_spi(Diagnostics) @testable import VelocityUI
 
 /// Spike 1: validates that nonisolated measureNode parallelism is race-free
 /// under Swift 6 strict concurrency, and that TextMeasurementPool is faster

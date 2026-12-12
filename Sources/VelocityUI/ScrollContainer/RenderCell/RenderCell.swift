@@ -5,14 +5,14 @@ import UIKit
 
 // MARK: - CellKind
 
-public enum CellKind: Hashable, Sendable {
+enum CellKind: Hashable, Sendable {
     case standard
 }
 
 // MARK: - MediaHandle
 
 /// Cancellable token wrapping the Task fetching one fragment's image.
-public final class MediaHandle: Sendable {
+final class MediaHandle: Sendable {
     private let task: Task<Void, Never>
 
     init(task: Task<Void, Never>) {
@@ -33,7 +33,7 @@ public final class MediaHandle: Sendable {
 /// placeholder gradient and a content layer (fragment sublayers keyed by id), opacity-swapped
 /// once all media loads.
 @MainActor
-public final class RenderCell {
+final class RenderCell {
     enum LayerIdentity: Hashable {
         case block(BlockID)
         case positional(Int)
@@ -44,7 +44,7 @@ public final class RenderCell {
     let contentLayer = CALayer()
 
     /// Set at init; stored as let so future per-kind pools can dispatch on this value.
-    public let kind: CellKind
+    let kind: CellKind
 
     /// Produces each image fragment's first-paint placeholder. Callers that own a
     /// `RenderEnvironment` should pass `environment.placeholderRenderer` to keep strategy in sync.
@@ -111,7 +111,7 @@ public final class RenderCell {
         case incremental
     }
 
-    public init(kind: CellKind = .standard, placeholderRenderer: any PlaceholderRenderer = DefaultPlaceholderRenderer()) {
+    init(kind: CellKind = .standard, placeholderRenderer: any PlaceholderRenderer = DefaultPlaceholderRenderer()) {
         self.kind = kind
         self.placeholderRenderer = placeholderRenderer
         let gradient = CAGradientLayer()
@@ -198,14 +198,14 @@ public final class RenderCell {
 
     /// Geometry phase. Hot-path contract: zero allocation in steady-state recycling (sublayer reuse).
     /// Prunes sublayers for fragments no longer present so Phase 2+ re-measures don't leave orphans.
-    public func applyLayout(_ fragments: [Fragment]) {
+    func applyLayout(_ fragments: [Fragment]) {
         applyLayout(fragments, synchronousContent: [:])
     }
 
     /// Geometry phase with optional synchronous content paint: image fragments whose id is in
     /// `synchronousContent` get their decoded CGImage applied inline (no Task, no fade, no gray
     /// tint), and if every image fragment is covered, contentLayer is revealed immediately.
-    public func applyLayout(_ fragments: [Fragment], synchronousContent: [Int: CGImage]) {
+    func applyLayout(_ fragments: [Fragment], synchronousContent: [Int: CGImage]) {
         applyLayout(fragments, synchronousContent: synchronousContent, tiledContent: [:])
     }
 
@@ -434,7 +434,7 @@ public final class RenderCell {
     /// Reconciles only the ordered blocks intersecting `viewportInCell`.
     /// Returns blocks that became active and may need an async image request.
     @discardableResult
-    public func updateBlockViewport(
+    func updateBlockViewport(
         fragments: [Fragment],
         viewportInCell: CGRect,
         synchronousContent: [Int: CGImage]
@@ -495,7 +495,7 @@ public final class RenderCell {
     /// Updates residency from already-recorded layout metadata. This is the scroll-path entry
     /// point: binary search plus the newly active blocks, with no full-fragment scan.
     @discardableResult
-    public func updateBlockViewport(
+    func updateBlockViewport(
         viewportInCell: CGRect,
         synchronousContent: [Int: CGImage]
     ) -> [Fragment] {
@@ -605,10 +605,7 @@ public final class RenderCell {
 
     /// Which placeholder a real-image `applyContent` delivery replaced — lets callers
     /// distinguish a gray→image transition from a thumbnail/BlurHash→image one.
-    public enum ContentTransitionKind: Sendable, Equatable {
-        case fromGrayPlaceholder
-        case fromThumbnailPlaceholder
-    }
+    typealias ContentTransitionKind = CellContentTransition
 
     /// Apply a pre-decoded BGRA8888-normalised image. Crossfades over 0.2s via CATransition
     /// (`CALayer.contents` has no default CA action, so an instant swap would otherwise occur),

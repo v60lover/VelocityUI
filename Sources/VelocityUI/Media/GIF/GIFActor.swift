@@ -8,13 +8,13 @@ import ImageIO
 /// Layer 4 GIF pipeline: coalesced byte fetch per URL, one `CGImageSource` and one bounded frame
 /// ring per player, decode under a per-feed cap. Frames are BGRA8888 premultiplied, downsampled and
 /// rounded at decode. Holds frames only — never a layer; the main-actor driver sets `contents`.
-public actor GIFActor {
+@_spi(Diagnostics) public actor GIFActor {
     nonisolated let _executor: DispatchQueueExecutor
     public nonisolated var unownedExecutor: UnownedSerialExecutor {
         _executor.asUnownedSerialExecutor()
     }
 
-    public nonisolated let budget: GIFMemoryBudget
+    nonisolated let budget: GIFMemoryBudget
     private let session: URLSession
     let now: @Sendable () -> TimeInterval
     /// `internal`: read by `GIFActor+TestHooks.swift`.
@@ -40,7 +40,7 @@ public actor GIFActor {
     ///   - budget: RAM-tier budget, computed once by `RenderEnvironment`.
     ///   - maxConcurrentDecodes: Per-feed decode cap.
     ///   - now: Monotonic seconds for the memory-warning cool-down; tests inject a fake clock.
-    public init(
+    init(
         session: URLSession = .shared,
         budget: GIFMemoryBudget = .standard,
         maxConcurrentDecodes: Int = 2,
@@ -58,7 +58,7 @@ public actor GIFActor {
     /// Fetches (coalesced per URL) and opens a player for `key`. Returns the existing player's info
     /// when `key` already plays the same spec; a different spec replaces it. Nil on fetch/parse failure
     /// or caller cancellation — cancel the calling task on unmount, `release` cannot stop a pending fetch.
-    public func prepare(
+    func prepare(
         _ key: BlockKey,
         url: URL,
         targetSize: CGSize,

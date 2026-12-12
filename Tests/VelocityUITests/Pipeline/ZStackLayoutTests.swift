@@ -3,7 +3,7 @@
 #if canImport(UIKit)
 import XCTest
 import UIKit
-@testable import VelocityUI
+@_spi(Diagnostics) @testable import VelocityUI
 
 /// A ZStack places each child inside its box (the largest child) by its alignment, like SwiftUI.
 @MainActor

@@ -5,7 +5,7 @@ import Foundation
 
 /// Byte budget for decoded GIF frames: one ring per player plus a ceiling for the whole feed.
 /// Built once by `RenderEnvironment` from the device RAM tier and passed into `GIFActor`.
-public struct GIFMemoryBudget: Sendable, Equatable {
+@_spi(Diagnostics) public struct GIFMemoryBudget: Sendable, Equatable {
     /// Upper bound for one player's frame ring (a ring always keeps at least 2 frames).
     public let perGIFBytes: Int
     /// Upper bound for all rings of one feed; least visible players shrink to 1 frame first.

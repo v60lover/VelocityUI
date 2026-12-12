@@ -3,7 +3,7 @@
 #if canImport(UIKit)
 import AVFoundation
 import XCTest
-@testable import VelocityUI
+@_spi(Diagnostics) @testable import VelocityUI
 
 /// Register/unregister pairing from a real `FeedScrollView`, for feed rows and shelf cards.
 @MainActor

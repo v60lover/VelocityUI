@@ -3,7 +3,7 @@
 #if canImport(UIKit)
 import XCTest
 import Darwin
-@testable import VelocityUI
+@_spi(Diagnostics) @testable import VelocityUI
 
 /// Spike 2: validates WorkingRange ring buffer correctness, zero nil lookups
 /// during scroll simulation, zero allocations on the read path, and pipeline

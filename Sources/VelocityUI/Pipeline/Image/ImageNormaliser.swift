@@ -8,7 +8,7 @@ import ImageIO
 /// Converts a point dimension to pixels using round-half-away-from-zero. Use instead of
 /// bare `Int(pts * scale)` (which truncates) so CacheKey, normaliseAndRound, and thumbnail
 /// sizing all agree on the same output size.
-public nonisolated func pixelLength(_ points: CGFloat, scale: CGFloat) -> Int {
+nonisolated func pixelLength(_ points: CGFloat, scale: CGFloat) -> Int {
     Int((points * scale).rounded())
 }
 
@@ -45,7 +45,7 @@ nonisolated func orientedSize(_ size: CGSize, props: [CFString: Any]?) -> CGSize
 /// for ratio-agnostic inputs such as BlurHash); `.fill`/`.fit` preserve the image's aspect
 /// ratio, and `.fit` leaves the letterbox band transparent. `forceRedraw` skips the fast path,
 /// so the result never shares storage with `image` (GIF frames must not retain their source).
-public nonisolated func normaliseAndRound(
+nonisolated func normaliseAndRound(
     _ image: CGImage,
     targetSize: CGSize,
     cornerRadius: CGFloat,
@@ -100,7 +100,7 @@ public nonisolated func normaliseAndRound(
 }
 
 /// Returns true when a CGImage is already in CA's preferred BGRA8888 format.
-public func isBGRA8888(_ image: CGImage) -> Bool {
+func isBGRA8888(_ image: CGImage) -> Bool {
     let info = image.bitmapInfo
     let alphaInfo = CGImageAlphaInfo(rawValue: info.rawValue & CGBitmapInfo.alphaInfoMask.rawValue)
     let byteOrder = info.intersection(.byteOrderMask)

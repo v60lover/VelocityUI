@@ -3,7 +3,7 @@
 #if canImport(UIKit)
 import UIKit
 import XCTest
-@testable import VelocityUI
+@_spi(Diagnostics) @testable import VelocityUI
 
 /// End-to-end GIF behaviour in a real `FeedScrollView`: a 3-column grid of 60 GIFs, a feed with a
 /// GIF shelf, memory warning mid-scroll, background/foreground and Reduce Motion. Every step logs

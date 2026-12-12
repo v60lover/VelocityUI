@@ -3,7 +3,7 @@
 #if canImport(UIKit)
 import XCTest
 import UIKit
-@testable import VelocityUI
+@_spi(Diagnostics) @testable import VelocityUI
 
 /// Spike 3: validates zero offscreen-render, zero copied images, and smooth
 /// scroll frame timing using CALayer-only cells.

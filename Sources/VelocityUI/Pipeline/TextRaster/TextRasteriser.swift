@@ -217,7 +217,7 @@ extension TextRun {
 ///
 /// Thread-safe: creates all TextKit 2 objects fresh per call. Pass `scale` from a @MainActor
 /// call site — `UIScreen.main.scale` is off-limits off-main.
-public nonisolated func rasterizeText(
+nonisolated func rasterizeText(
     _ descriptor: TextDescriptor,
     layoutWidth: CGFloat,
     outputSize: CGSize,
@@ -282,7 +282,7 @@ public nonisolated func rasterizeText(
 private let ruleThickness: CGFloat = 1
 
 /// Compatibility wrapper for callers that measured and rasterize at the same width.
-public nonisolated func rasterizeText(
+nonisolated func rasterizeText(
     _ descriptor: TextDescriptor,
     size: CGSize,
     scale: CGFloat = 1

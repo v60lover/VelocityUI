@@ -2,7 +2,7 @@
 
 import SwiftUI
 import UIKit
-import VelocityUI
+@_spi(Diagnostics) import VelocityUI
 
 /// Runtime VC for the `cache-horizon` scenario: a >2,000-item mixed transcript scrolled to the
 /// bottom and back, with every cache transition counted through `RasterDiagnosticsObserver`.
@@ -25,9 +25,9 @@ final class CacheHorizonViewController: UIViewController {
         self.items = CacheHorizonDataset.items(count: itemCount)
         self.backstop = backstop
         let metrics = self.metrics
-        self.environment = RenderEnvironment(
-            rasterDiagnosticsObserver: RasterDiagnosticsObserver { metrics.record($0) }
-        )
+        self.environment = RenderEnvironment(diagnostics: RenderDiagnostics(
+            raster: RasterDiagnosticsObserver { metrics.record($0) }
+        ))
         super.init(nibName: nil, bundle: nil)
         title = "VelocityUI — cache horizon"
     }
@@ -56,7 +56,7 @@ final class CacheHorizonViewController: UIViewController {
             onPhaseChange: { metrics.setPhase($0) },
             onTick: {
                 metrics.sample(
-                    bitmapCacheBytes: env.bitmapCache.currentByteTotal,
+                    bitmapCacheBytes: env.bitmapCacheBytes,
                     physFootprintBytes: AllocationProbe.currentPhysFootprint()
                 )
             },

@@ -18,7 +18,7 @@ protocol HostedViewOwner: AnyObject {
 ///   link that runs only while work is pending.
 /// - Views never move between keys, so one post never shows another post's view.
 @MainActor
-public final class HostedViewStore {
+final class HostedViewStore {
     public nonisolated let capacity: Int
     public nonisolated let parkingCapacity: Int
 

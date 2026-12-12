@@ -4,7 +4,7 @@ import CoreGraphics
 
 /// Developer-facing role for a chat message's text row. Picks between the asymmetric user-bubble
 /// look and today's default full-width look via a single `.messageRole(_:)` call.
-public enum MessageRole: Sendable, Hashable {
+enum MessageRole: Sendable, Hashable {
     case user
     case assistant
 }
@@ -36,7 +36,7 @@ extension TextNode {
     /// Preserves every other field (unlike `.font()`/`.lineLimit()`/etc., which silently drop
     /// alignment/maxWidthFraction/backgroundChrome — see `VelocityUI-8rin`), matching
     /// `.roundedBackground(cornerRadius:color:)`'s field-preserving pattern.
-    public func messageRole(_ role: MessageRole, padding: VEdgeInsets? = nil) -> TextNode {
+    func messageRole(_ role: MessageRole, padding: VEdgeInsets? = nil) -> TextNode {
         let alignment: VHorizontalAlignment
         let maxWidthFraction: Double
         let backgroundChrome: TextBackgroundChrome?

@@ -6,7 +6,7 @@ import Foundation
 import ImageIO
 
 /// What a player needs to schedule playback. Crosses to the main-actor driver.
-public struct GIFInfo: Sendable, Equatable {
+struct GIFInfo: Sendable, Equatable {
     public let frameCount: Int
     /// Per-frame display time in seconds, after the tiny-delay rule.
     public let delays: [TimeInterval]

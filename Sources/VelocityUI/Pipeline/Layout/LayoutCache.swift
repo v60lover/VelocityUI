@@ -7,7 +7,7 @@ import CoreGraphics
 /// Cache key for LayoutCache: layout hash + available width (measurement is
 /// width-relative). Pass an exact, source-of-truth width, not one derived through
 /// arithmetic — CGFloat equality is exact and a near-miss silently misses the cache.
-public struct CacheKey: Hashable, Sendable {
+struct CacheKey: Hashable, Sendable {
     public let layoutHash: Int
     public let width: CGFloat
 
@@ -46,7 +46,7 @@ private final class CachedEntryBox {
 /// least likely to be revisited, and FIFO keeps reads O(1). `readMirror` (NSCache) is
 /// a lockstep read-only mirror for the nonisolated `cachedEntry(for:)` peek; the
 /// Dictionary + insertion-order array above is the sole source of truth for eviction.
-public actor LayoutCache {
+actor LayoutCache {
     private let capacity: Int
     private var store: [CacheKey: CellEntry]
     private var insertionOrder: [CacheKey]
@@ -67,13 +67,13 @@ public actor LayoutCache {
     // MARK: - Public interface
 
     /// Returns the cached entry for `key`, or nil on a miss.
-    public func get(_ key: CacheKey) -> CellEntry? {
+    func get(_ key: CacheKey) -> CellEntry? {
         store[key]
     }
 
     /// Stores `entry` for `key`. An existing key updates in place without changing
     /// eviction order; at capacity, the oldest-inserted entry is evicted first.
-    public func set(_ entry: CellEntry, for key: CacheKey) {
+    func set(_ entry: CellEntry, for key: CacheKey) {
         if store[key] != nil {
             store[key] = entry
             readMirror.setObject(CachedEntryBox(entry), forKey: CacheKeyBox(key))
@@ -94,7 +94,7 @@ public actor LayoutCache {
 
     /// Removes the single entry for `key`, if present. O(capacity) — fine since
     /// single-key invalidation isn't a hot path.
-    public func invalidate(_ key: CacheKey) {
+    func invalidate(_ key: CacheKey) {
         guard store.removeValue(forKey: key) != nil else { return }
         if let idx = insertionOrder.firstIndex(of: key) {
             insertionOrder.remove(at: idx)
@@ -116,7 +116,7 @@ public actor LayoutCache {
     /// `NSCache` guarantees thread-safe concurrent reads, so a read can race a `set()`/
     /// `invalidate()` write and see old or new, but never torn. Treat `nil` as a miss —
     /// fall back to the WorkingRange-miss path; this never triggers work itself.
-    public nonisolated func cachedEntry(for key: CacheKey) -> CellEntry? {
+    nonisolated func cachedEntry(for key: CacheKey) -> CellEntry? {
         readMirror.object(forKey: CacheKeyBox(key))?.entry
     }
 

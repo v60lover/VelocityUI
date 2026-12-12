@@ -2,7 +2,7 @@
 import XCTest
 import UIKit
 import os
-@testable import VelocityUI
+@_spi(Diagnostics) @testable import VelocityUI
 
 /// Multi-turn retention witnesses and text geometry regression tests.
 @MainActor

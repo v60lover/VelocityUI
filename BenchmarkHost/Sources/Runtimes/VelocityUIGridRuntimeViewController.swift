@@ -2,7 +2,7 @@
 
 import SwiftUI
 import UIKit
-import VelocityUI
+@_spi(Diagnostics) import VelocityUI
 
 /// Live-only demo VC for `.grid(columns:spacing:)` (VelocityUI-0c5 grid DSL). Sibling of
 /// `VelocityUIRuntimeViewController`, not a modification of it — this screen exists purely so the
@@ -27,8 +27,8 @@ final class VelocityUIGridRuntimeViewController: UIViewController {
         self.variableHeight = variableHeight
         self.promos = promos
         self.harness = harness
-        self.environment = RenderEnvironment(
-            contentDeliveryObserver: { kind in
+        self.environment = RenderEnvironment(diagnostics: RenderDiagnostics(
+            contentDelivery: { kind in
                 switch kind {
                 case .fromGrayPlaceholder:
                     harness.recordGrayToImageTransition()
@@ -36,10 +36,10 @@ final class VelocityUIGridRuntimeViewController: UIViewController {
                     harness.recordThumbnailToImageTransition()
                 }
             },
-            pipelineTaskSpawnObserver: {
+            pipelineTaskSpawn: {
                 harness.recordPipelineTaskSpawn()
             }
-        )
+        ))
         super.init(nibName: nil, bundle: nil)
         title = promos ? "Grid — promos" : variableHeight ? "Grid — variable height" : "VelocityUI — Grid"
     }

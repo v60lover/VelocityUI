@@ -46,7 +46,7 @@ public struct NodeAnimation: Sendable, Hashable {
 }
 
 /// A node's animation and the value that fires it, as stored on `NodeTable`.
-public struct NodeAnimationBinding: Sendable, Hashable {
+struct NodeAnimationBinding: Sendable, Hashable {
     public let animation: NodeAnimation
     public let trigger: Int
 }
@@ -54,7 +54,7 @@ public struct NodeAnimationBinding: Sendable, Hashable {
 /// Transparent Layer-1 wrapper produced by `.animation(_:trigger:)` and consumed by `flatten()`.
 public struct AnimationModifierNode: RenderNode {
     public let content: any RenderNode
-    public let binding: NodeAnimationBinding
+    let binding: NodeAnimationBinding
 
     public var layoutHash: Int { content.layoutHash }
     public var appearanceHash: Int { content.appearanceHash }

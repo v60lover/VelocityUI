@@ -224,7 +224,7 @@ struct TextBackgroundChrome: Sendable, Hashable {
 public struct TextNode: RenderNode {
     public let content: String
     /// Stable block identity used by parser-created text nodes; excluded from render hashes.
-    public let blockID: BlockID?
+    let blockID: BlockID?
     public let font: VFontDescriptor
     public let color: VColorDescriptor
     public let lineLimit: Int?
@@ -278,8 +278,7 @@ public struct TextNode: RenderNode {
         leadingBarGap: CGFloat = 0,
         ruleColor: VColorDescriptor? = nil,
         alignment: VHorizontalAlignment = .leading,
-        maxWidthFraction: Double = 1.0,
-        blockID: BlockID? = nil
+        maxWidthFraction: Double = 1.0
     ) {
         self.init(
             content, font: font, color: color, lineLimit: lineLimit, lineBreakMode: lineBreakMode,
@@ -287,8 +286,12 @@ public struct TextNode: RenderNode {
             kerning: kerning, lineSpacing: lineSpacing, runs: runs,
             leadingBarColor: leadingBarColor, leadingBarWidth: leadingBarWidth, leadingBarGap: leadingBarGap,
             ruleColor: ruleColor, alignment: alignment, maxWidthFraction: maxWidthFraction,
-            blockID: blockID, backgroundChrome: nil
+            blockID: nil, backgroundChrome: nil
         )
+    }
+
+    init(_ content: String, font: VFontDescriptor = .body, blockID: BlockID?) {
+        self.init(content, font: font, blockID: blockID, backgroundChrome: nil)
     }
 
     init(
@@ -390,7 +393,7 @@ public struct TextNode: RenderNode {
         TextNode(
             content, font: newFont, color: color, lineLimit: lineLimit, lineBreakMode: lineBreakMode,
             underlineStyle: underlineStyle, strikethroughStyle: strikethroughStyle,
-            kerning: kerning, lineSpacing: lineSpacing, runs: runs, blockID: blockID
+            kerning: kerning, lineSpacing: lineSpacing, runs: runs, blockID: blockID, backgroundChrome: nil
         )
     }
 
@@ -399,7 +402,7 @@ public struct TextNode: RenderNode {
         TextNode(
             content, font: font, color: color, lineLimit: limit, lineBreakMode: lineBreakMode,
             underlineStyle: underlineStyle, strikethroughStyle: strikethroughStyle,
-            kerning: kerning, lineSpacing: lineSpacing, runs: runs, blockID: blockID
+            kerning: kerning, lineSpacing: lineSpacing, runs: runs, blockID: blockID, backgroundChrome: nil
         )
     }
 
@@ -407,7 +410,7 @@ public struct TextNode: RenderNode {
         TextNode(
             content, font: font, color: color, lineLimit: lineLimit, lineBreakMode: lineBreakMode,
             underlineStyle: style, strikethroughStyle: strikethroughStyle,
-            kerning: kerning, lineSpacing: lineSpacing, runs: runs, blockID: blockID
+            kerning: kerning, lineSpacing: lineSpacing, runs: runs, blockID: blockID, backgroundChrome: nil
         )
     }
 
@@ -415,7 +418,7 @@ public struct TextNode: RenderNode {
         TextNode(
             content, font: font, color: color, lineLimit: lineLimit, lineBreakMode: lineBreakMode,
             underlineStyle: underlineStyle, strikethroughStyle: style,
-            kerning: kerning, lineSpacing: lineSpacing, runs: runs, blockID: blockID
+            kerning: kerning, lineSpacing: lineSpacing, runs: runs, blockID: blockID, backgroundChrome: nil
         )
     }
 
@@ -423,7 +426,7 @@ public struct TextNode: RenderNode {
         TextNode(
             content, font: font, color: color, lineLimit: lineLimit, lineBreakMode: lineBreakMode,
             underlineStyle: underlineStyle, strikethroughStyle: strikethroughStyle,
-            kerning: value, lineSpacing: lineSpacing, runs: runs, blockID: blockID
+            kerning: value, lineSpacing: lineSpacing, runs: runs, blockID: blockID, backgroundChrome: nil
         )
     }
 
@@ -431,7 +434,7 @@ public struct TextNode: RenderNode {
         TextNode(
             content, font: font, color: color, lineLimit: lineLimit, lineBreakMode: lineBreakMode,
             underlineStyle: underlineStyle, strikethroughStyle: strikethroughStyle,
-            kerning: kerning, lineSpacing: value, runs: runs, blockID: blockID
+            kerning: kerning, lineSpacing: value, runs: runs, blockID: blockID, backgroundChrome: nil
         )
     }
 

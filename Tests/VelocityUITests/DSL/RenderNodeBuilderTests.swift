@@ -2,7 +2,7 @@
 
 import Testing
 import Foundation
-@testable import VelocityUI
+@_spi(Diagnostics) @testable import VelocityUI
 
 // MARK: - Result builder tests
 

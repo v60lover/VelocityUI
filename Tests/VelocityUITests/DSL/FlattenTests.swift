@@ -1,7 +1,7 @@
 // FlattenTests.swift
 
 import XCTest
-@testable import VelocityUI
+@_spi(Diagnostics) @testable import VelocityUI
 
 final class FlattenTests: XCTestCase {
 

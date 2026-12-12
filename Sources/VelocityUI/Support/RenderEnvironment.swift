@@ -14,33 +14,36 @@ import Foundation
 /// - `videoController.videoPreparation === videoPreparation` (same instance)
 /// - `gifPlayback.gifActor === gifActor` (same instance)
 public final class RenderEnvironment: Sendable {
-    public let textPool: TextMeasurementPool
-    public let layoutCache: LayoutCache
-    public let dimensionCache: DimensionCache
-    public let imageActor: ImageActor
-    public let gifActor: GIFActor
+    let textPool: TextMeasurementPool
+    let layoutCache: LayoutCache
+    let dimensionCache: DimensionCache
+    let imageActor: ImageActor
+    @_spi(Diagnostics) public let gifActor: GIFActor
     /// Main-actor GIF playback for this feed; one display link, fed by `mediaVisibilitySink`.
-    public let gifPlayback: GIFPlaybackDriver
-    public let videoController: VideoController
-    public let videoPreparation: VideoPreparationActor
+    let gifPlayback: GIFPlaybackDriver
+    let videoController: VideoController
+    let videoPreparation: VideoPreparationActor
     /// Main-actor owner of this feed's live layers (`LiveLayerNode`), fed by `mediaVisibilitySink`.
-    public let liveLayers: LiveLayerController
+    let liveLayers: LiveLayerController
     /// Live `HostingNode` views: attach budget, parking and the one-build-per-frame commit.
-    public let hostedViews: HostedViewStore
+    let hostedViews: HostedViewStore
     /// Plays `.animation(_:trigger:)` on node layers; remembers triggers across recycle.
-    public let nodeAnimations: NodeAnimationPlayer
+    let nodeAnimations: NodeAnimationPlayer
     /// Rasters for `IconNode`s, drawn synchronously by cells on mount and on a glyph toggle.
-    public let iconRasters: IconRasterCache
+    let iconRasters: IconRasterCache
     /// What `AsyncFeed.warmUp` warmed and how much of it was ready at mount.
-    public let warmUpLedger = WarmUpLedger()
+    let warmUpLedger = WarmUpLedger()
 
     /// The working-range / LRU-bounded cache for inactive block bitmaps. A lock-guarded `final class`,
     /// not an actor — the MainActor bind/scroll path reads it synchronously, with zero `await`.
-    public let bitmapCache: BitmapCache
+    let bitmapCache: BitmapCache
+
+    /// Bytes held by this feed's inactive-bitmap cache.
+    @_spi(Diagnostics) public var bitmapCacheBytes: Int { bitmapCache.currentByteTotal }
 
     /// Per-feed ownership for artifacts actively mounted by the scroll view. This deliberately
     /// has no hard eviction ceiling; `BitmapCache` owns only inactive, reusable entries.
-    public let visibleBlockStore: VisibleBlockStore
+    let visibleBlockStore: VisibleBlockStore
 
     /// Produces a fragment's first-paint image before its real image has decoded. Defaults to
     /// `DefaultPlaceholderRenderer` (thumbnail/BlurHash) — inject a different `PlaceholderRenderer`
@@ -51,21 +54,21 @@ public final class RenderEnvironment: Sendable {
     /// placeholder path it replaced. Routes benchmark/debug instrumentation through the composition
     /// root instead of `#if DEBUG` hooks on library types, which would compile into every consumer
     /// DEBUG build. `nil` in production. Never fires for the synchronous mount-time paint path.
-    public let contentDeliveryObserver: (@Sendable (RenderCell.ContentTransitionKind) -> Void)?
+    let contentDeliveryObserver: (@Sendable (RenderCell.ContentTransitionKind) -> Void)?
 
     /// Fires once per pipeline `Task` spawned by `FeedScrollView.notifyPipelineIfNeeded`, called
     /// synchronously on `@MainActor` at the spawn site — before the `Task` body runs — so a
     /// BenchmarkHost observer can attribute the event to the frame it was triggered in. `nil` in
     /// production.
-    public let pipelineTaskSpawnObserver: (@Sendable () -> Void)?
+    let pipelineTaskSpawnObserver: (@Sendable () -> Void)?
 
     /// Optional feed-local observer for cache and layer diagnostics. Events carry raster identity
     /// and accounting only; node text is never inspected or emitted.
-    public let rasterDiagnosticsObserver: RasterDiagnosticsObserver?
+    let rasterDiagnosticsObserver: RasterDiagnosticsObserver?
 
     /// Receives media mount / unmount / visibility changes from every scroll container of this
     /// feed. Defaults to `videoController`; inject a composite or a fake to observe or fan out.
-    public let mediaVisibilitySink: any MediaVisibilitySink
+    let mediaVisibilitySink: any MediaVisibilitySink
 
     /// Per-environment memory-warning and app-lifecycle listener; removed when this deinits.
     private let lifecycleObserver: MediaLifecycleObserver
@@ -85,7 +88,7 @@ public final class RenderEnvironment: Sendable {
     /// Enforces two identity DI contracts at runtime: `imageActor.dimensionCache === dimensionCache`
     /// (separate instances break `classify()`'s hit contract) and
     /// `videoController.videoPreparation === videoPreparation` (must share one actor).
-    public init(
+    init(
         textPool: TextMeasurementPool,
         layoutCache: LayoutCache,
         dimensionCache: DimensionCache,
@@ -170,8 +173,58 @@ public final class RenderEnvironment: Sendable {
     /// pass one explicitly to share it across a caller-managed graph.
     ///
     /// `notificationCenter` feeds the memory-warning and background/foreground listener.
+    /// A feed's render environment for app use: pass one to every `AsyncFeed` that should share
+    /// caches. The defaults suit a social feed; the parameters tune its budgets.
+    ///
+    /// - Parameters:
+    ///   - session: Image, GIF and video poster downloads.
+    ///   - maxAttached: Videos that may hold a player at once.
+    ///   - decodeScaleCeiling: Highest pixel scale images are decoded at.
+    ///   - placeholderRenderer: First paint before an image decodes.
+    ///   - shelfPoolCapacity: Shelves warmed at once.
+    ///   - hostedViewCapacity: Live `HostingNode` views at once.
+    ///   - hostedViewParking: Off-screen `HostingNode` views kept for reuse.
     @MainActor
     public convenience init(
+        session: URLSession = .shared,
+        maxAttached: Int = 3,
+        decodeScaleCeiling: CGFloat = 2.0,
+        placeholderRenderer: any PlaceholderRenderer = DefaultPlaceholderRenderer(),
+        shelfPoolCapacity: Int = 6,
+        hostedViewCapacity: Int = 6,
+        hostedViewParking: Int = 12
+    ) {
+        self.init(
+            session: session, maxAttached: maxAttached, decodeScaleCeiling: decodeScaleCeiling,
+            placeholderRenderer: placeholderRenderer, shelfPoolCapacity: shelfPoolCapacity,
+            hostedViewCapacity: hostedViewCapacity, hostedViewParking: hostedViewParking,
+            fullWiring: ())
+    }
+
+    /// The app init plus benchmark and debug observers.
+    @MainActor
+    @_spi(Diagnostics) public convenience init(
+        diagnostics: RenderDiagnostics,
+        session: URLSession = .shared,
+        maxAttached: Int = 3,
+        placeholderRenderer: any PlaceholderRenderer = DefaultPlaceholderRenderer(),
+        hostedViewCapacity: Int = 6,
+        hostedViewParking: Int = 12
+    ) {
+        self.init(
+            session: session, maxAttached: maxAttached, placeholderRenderer: placeholderRenderer,
+            contentDeliveryObserver: diagnostics.contentDelivery,
+            pipelineTaskSpawnObserver: diagnostics.pipelineTaskSpawn,
+            rasterDiagnosticsObserver: diagnostics.raster,
+            mediaVisibilitySink: diagnostics.mediaVisibilitySink,
+            evictionObserver: diagnostics.eviction,
+            hostedViewCapacity: hostedViewCapacity, hostedViewParking: hostedViewParking,
+            fullWiring: ())
+    }
+
+    @MainActor
+    @_disfavoredOverload
+    convenience init(
         textPool: TextMeasurementPool = .init(),
         layoutCache: LayoutCache = .init(),
         session: URLSession = .shared,
@@ -190,7 +243,8 @@ public final class RenderEnvironment: Sendable {
         notificationCenter: NotificationCenter = .default,
         evictionObserver: (@Sendable (MediaEvictionTarget) -> Void)? = nil,
         hostedViewCapacity: Int = 6,
-        hostedViewParking: Int = 12
+        hostedViewParking: Int = 12,
+        fullWiring: Void = ()
     ) {
         let dc = DimensionCache(session: session)
         let videoPrep = VideoPreparationActor(dimensionCache: dc, session: session)

@@ -17,7 +17,7 @@ public enum IconSource: Sendable, Hashable {
 }
 
 /// Flattened `IconNode`. `size` is the only geometry; glyph, weight and tint are paint.
-public struct IconDescriptor: Sendable, Hashable {
+struct IconDescriptor: Sendable, Hashable {
     public let source: IconSource
     /// Side of the square box, in points.
     public let size: CGFloat
@@ -54,7 +54,7 @@ public struct IconDescriptor: Sendable, Hashable {
 /// (`"heart"` -> `"heart.fill"`) is an appearance-only change: the cell is not re-measured and
 /// no other media in the cell is re-fetched.
 public struct IconNode: RenderNode {
-    public let descriptor: IconDescriptor
+    let descriptor: IconDescriptor
 
     /// An SF Symbol drawn at `size` points, aspect-fit in a square box.
     public init(systemName: String, size: CGFloat, weight: VIconWeight = .regular, tint: VColorDescriptor = .primary) {

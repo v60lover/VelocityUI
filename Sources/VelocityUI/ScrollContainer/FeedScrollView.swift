@@ -291,7 +291,7 @@ public final class FeedScrollView<Item: Identifiable & Sendable>: UIScrollView, 
     /// Places every item's frame, and tells the scroll path what's visible and how tall the
     /// content is. Defaults to `VerticalLayoutProvider(spacing: layoutSpacing)` — same behavior
     /// as before this was added. Set at init, like `warmWindow` — doesn't change later.
-    public let layoutProvider: any LayoutProvider
+    let layoutProvider: any LayoutProvider
 
     /// Reserved-height tail spacer + scroll-to-bottom follow, for a top-down LLM-chat
     /// transcript. `.off` (default) — no behavior change. Set at init, like `warmWindow` —
@@ -322,7 +322,7 @@ public final class FeedScrollView<Item: Identifiable & Sendable>: UIScrollView, 
     ///   - notificationCenter: Source of `UIContentSizeCategory.didChangeNotification` for
     ///     Dynamic Type invalidation. Default `.default` is the one system-API singleton
     ///     exception in CLAUDE.md's no-singletons rule; tests inject a private instance.
-    public init(
+    init(
         environment: RenderEnvironment,
         frame: CGRect = .zero,
         warmWindow: WarmWindow = .items(ahead: 10, behind: 3),

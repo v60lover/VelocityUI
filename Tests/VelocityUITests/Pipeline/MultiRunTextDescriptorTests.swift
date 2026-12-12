@@ -3,7 +3,7 @@
 #if canImport(UIKit)
 import XCTest
 import UIKit
-@testable import VelocityUI
+@_spi(Diagnostics) @testable import VelocityUI
 
 /// `TextDescriptor.runs` carries per-span styles through the same `attributedString` path a
 /// single-style descriptor already used — covers single-run parity, multi-run rendering, hash

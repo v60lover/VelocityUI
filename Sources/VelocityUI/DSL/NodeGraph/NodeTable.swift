@@ -80,7 +80,7 @@ public struct VColorDescriptor: Sendable, Hashable {
 /// There is no defaulted-zero init — hand-built test fixtures must go through the explicit
 /// `.test(...)` factory in the test target so the sentinel stays greppable, never silently
 /// reachable from production code.
-public struct VStackDescriptor: Sendable {
+struct VStackDescriptor: Sendable {
     public let alignment: Int  // raw HorizontalAlignment
     public let spacing: CGFloat
     public let layoutHash: Int
@@ -94,7 +94,7 @@ public struct VStackDescriptor: Sendable {
     }
 }
 
-public struct HStackDescriptor: Sendable {
+struct HStackDescriptor: Sendable {
     public let alignment: Int  // raw VerticalAlignment
     public let spacing: CGFloat
     public let layoutHash: Int
@@ -108,7 +108,7 @@ public struct HStackDescriptor: Sendable {
     }
 }
 
-public struct ZStackDescriptor: Sendable {
+struct ZStackDescriptor: Sendable {
     public let alignment: Int  // raw Alignment
     public let layoutHash: Int
     public let appearanceHash: Int
@@ -164,7 +164,7 @@ public struct TextRun: Sendable, Hashable {
     }
 }
 
-public struct TextDescriptor: Sendable {
+struct TextDescriptor: Sendable {
     public let content: String
     public let font: VFontDescriptor
     public let color: VColorDescriptor
@@ -306,7 +306,7 @@ public struct TextDescriptor: Sendable {
 /// Background fill for a pre-rounded container chrome: a text row's
 /// `.roundedBackground(cornerRadius:color:)` (e.g. a chat bubble). Rasterized once as a small
 /// template and stretched via `contentsCenter`. Geometry lives on the owning `Fragment`.
-public struct RoundedBackgroundDescriptor: Sendable, Equatable {
+struct RoundedBackgroundDescriptor: Sendable, Equatable {
     public let cornerRadius: CGFloat
     public let color: VColorDescriptor
 
@@ -316,7 +316,7 @@ public struct RoundedBackgroundDescriptor: Sendable, Equatable {
     }
 }
 
-public struct ImageDescriptor: Sendable {
+struct ImageDescriptor: Sendable {
     public let url: URL?
     public let aspectRatio: CGFloat?
     public let contentMode: Int  // raw ContentMode
@@ -359,7 +359,7 @@ public struct ImageDescriptor: Sendable {
 }
 
 /// Flattened form of `HostingNode`. The builder travels as a value; only the main actor calls it.
-public struct HostingDescriptor: Sendable {
+struct HostingDescriptor: Sendable {
     /// nil for geometry-only slots built directly in tests.
     let content: HostedContentBox?
     let hostedSize: HostedSize
@@ -389,7 +389,7 @@ public struct HostingDescriptor: Sendable {
 /// Flat enum — no existential, no heap alloc per node.
 /// switch is O(1) with no witness table dispatch.
 /// All associated values are Sendable value types.
-public enum NodeKind: Sendable {
+enum NodeKind: Sendable {
     case vstack(VStackDescriptor)
     case hstack(HStackDescriptor)
     case zstack(ZStackDescriptor)
@@ -414,7 +414,7 @@ public enum NodeKind: Sendable {
 /// `itemID` is `AnyHashable` so it can be a Set/Dictionary key for the differ and cell-recycling
 /// layer. `AnyHashable` isn't stdlib-Sendable, hence `nonisolated(unsafe)` — safe because the
 /// generic init constrains ID to `Hashable & Sendable`, so the boxed payload is always Sendable.
-public struct NodeTable: Sendable {
+struct NodeTable: Sendable {
     // See struct-level doc for the full rationale on nonisolated(unsafe) here.
     nonisolated(unsafe) private let _itemID: AnyHashable
 

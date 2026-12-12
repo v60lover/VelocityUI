@@ -7,7 +7,7 @@ import CoreGraphics
 /// `BlockLifetime` + `ContentRevision` + width + scale + style, which beads `ln1g.3`/`ln1g.4`
 /// haven't landed yet. A caller with those types in hand supplies `Token` directly; the "old generation can't paint"
 /// guarantee below holds regardless of what `Token` turns out to be.
-public struct TileIdentity<Token: Sendable & Equatable>: Sendable, Equatable {
+struct TileIdentity<Token: Sendable & Equatable>: Sendable, Equatable {
     public let contentIdentity: Token
     public let tileRange: TileRange
 
@@ -23,7 +23,7 @@ extension TileIdentity: Hashable where Token: Hashable {}
 /// because `CGImage` itself doesn't conform -- mirroring `StoredBitmapArtifact`'s
 /// justification (`BitmapCache.swift`): callers never mutate a `CGImage`'s backing
 /// storage once created, so sharing it across isolation domains is safe.
-public struct TileRenderResult<Token: Sendable & Equatable>: @unchecked Sendable {
+struct TileRenderResult<Token: Sendable & Equatable>: @unchecked Sendable {
     public let identity: TileIdentity<Token>
     public let image: CGImage
 
@@ -38,7 +38,7 @@ public struct TileRenderResult<Token: Sendable & Equatable>: @unchecked Sendable
 /// image only when the delivered tile's full identity (content/layout token *and* tile range)
 /// still equals what's currently live for that slot; the caller applies the image only in
 /// that case, and otherwise falls back to whatever it already has mounted (or a placeholder).
-public nonisolated func mountIfCurrent<Token: Sendable & Equatable>(
+nonisolated func mountIfCurrent<Token: Sendable & Equatable>(
     _ result: TileRenderResult<Token>,
     currentIdentity: TileIdentity<Token>
 ) -> CGImage? {

@@ -7,7 +7,7 @@ import CoreGraphics
 
 /// Flat-table row for `FlowStackNode`: a container that lays its children out left to right and
 /// wraps to a new line when the next child does not fit.
-public struct FlowStackDescriptor: Sendable {
+struct FlowStackDescriptor: Sendable {
     /// Places each line inside the container's width.
     public let alignment: VHorizontalAlignment
     /// Gap between two children on the same line.

@@ -7,7 +7,7 @@ import CoreGraphics
 /// nonisolated async — runs on the cooperative pool, never touches @MainActor. Recursively
 /// measures a NodeTable tree, parallelising children via TaskGroup, then applies `.frame()`
 /// framing on top of `measureContent`'s intrinsic result.
-public func measureNode(
+func measureNode(
     _ table: NodeTable,
     nodeIndex: Int,
     width: CGFloat,

@@ -3,7 +3,7 @@
 #if canImport(UIKit)
 import XCTest
 import UIKit
-@testable import VelocityUI
+@_spi(Diagnostics) @testable import VelocityUI
 
 /// Serves a 2x2 JPEG synchronously for any URL.
 private final class PrewarmImageProtocol: URLProtocol {

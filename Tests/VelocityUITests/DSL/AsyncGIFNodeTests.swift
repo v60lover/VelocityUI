@@ -1,7 +1,7 @@
 // AsyncGIFNodeTests.swift
 
 import XCTest
-@testable import VelocityUI
+@_spi(Diagnostics) @testable import VelocityUI
 
 final class AsyncGIFNodeTests: XCTestCase {
     private let url = URL(string: "https://example.com/a.gif")!

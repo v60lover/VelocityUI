@@ -7,7 +7,7 @@ import CoreGraphics
 ///
 /// Each card table's `itemID` is a `ShelfCardID(shelf: shelfKey, card: <the DSL id>)`, so card
 /// identity never depends on position.
-public struct ShelfDescriptor: Sendable {
+struct ShelfDescriptor: Sendable {
     /// Key of the shelf block in the parent table. Same key `blockRenderContract` yields for it.
     public let shelfKey: BlockKey
     public let cards: [NodeTable]

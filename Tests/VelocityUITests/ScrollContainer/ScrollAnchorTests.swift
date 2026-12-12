@@ -3,7 +3,7 @@
 #if canImport(UIKit)
 import XCTest
 import UIKit
-@testable import VelocityUI
+@_spi(Diagnostics) @testable import VelocityUI
 
 /// Inserting or removing items above the viewport keeps what the user reads in place, both right
 /// after the change and after the new items get their measured heights.

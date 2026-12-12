@@ -3,7 +3,7 @@
 #if canImport(UIKit)
 import AVFoundation
 import XCTest
-@testable import VelocityUI
+@_spi(Diagnostics) @testable import VelocityUI
 
 /// Player layer that records the poster opacity at the moment it is removed.
 private final class ProbeLayer: AVPlayerLayer {

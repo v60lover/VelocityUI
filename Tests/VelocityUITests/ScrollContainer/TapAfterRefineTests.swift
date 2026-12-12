@@ -3,7 +3,7 @@
 #if canImport(UIKit)
 import XCTest
 import UIKit
-@testable import VelocityUI
+@_spi(Diagnostics) @testable import VelocityUI
 
 /// Cells mount at an estimated height and move once the pipeline measures the real one.
 /// Tap resolution must follow the cells to where they are drawn.

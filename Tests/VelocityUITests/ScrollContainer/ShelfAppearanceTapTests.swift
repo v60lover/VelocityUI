@@ -3,7 +3,7 @@
 #if canImport(UIKit)
 import XCTest
 import UIKit
-@testable import VelocityUI
+@_spi(Diagnostics) @testable import VelocityUI
 
 /// A tap on a shelf card right after an appearance-only change (an icon toggle) must still
 /// reach the card's node, while the feed waits for the pipeline to re-commit the row.

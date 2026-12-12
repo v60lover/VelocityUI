@@ -3,7 +3,7 @@
 #if canImport(UIKit)
 import XCTest
 import os
-@testable import VelocityUI
+@_spi(Diagnostics) @testable import VelocityUI
 
 /// Integration coverage for the classic grid on the real `FeedScrollView` stack — the bead's
 /// "wired read path" tests, as opposed to `GridLayoutProviderTests`/`GridLayoutTests`

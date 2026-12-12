@@ -7,7 +7,7 @@
 /// Lower `rawValue` is admitted into a free decode slot first. Tiers only affect
 /// ADMISSION ORDER — nothing is ever cancelled or preempted once a decode has
 /// acquired a slot. Within a tier, waiters are served FIFO.
-public enum DecodePriority: Int, Sendable, Comparable, CaseIterable {
+enum DecodePriority: Int, Sendable, Comparable, CaseIterable {
     /// On-screen `ImageActor.image()` fetches. Admitted before any prefetch.
     case visible = 0
     /// Prefetch for items at or after the leading visible index — coming into view next.

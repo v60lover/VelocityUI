@@ -5,7 +5,7 @@ import CoreGraphics
 import XCTest
 import os
 
-@testable import VelocityUI
+@_spi(Diagnostics) @testable import VelocityUI
 
 private actor Gate {
     private var isOpen = false

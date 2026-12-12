@@ -11,7 +11,7 @@ import Foundation
 /// cancelled once every waiter is gone. `prefetchFile` downloads whole files with the injected
 /// `URLSession` into a disk cache; `prepare` opens the local copy when there is one, else the
 /// remote URL (AVFoundation then streams with its own networking).
-public actor VideoPreparationActor {
+actor VideoPreparationActor {
     nonisolated let _executor: DispatchQueueExecutor
     public nonisolated var unownedExecutor: UnownedSerialExecutor {
         _executor.asUnownedSerialExecutor()

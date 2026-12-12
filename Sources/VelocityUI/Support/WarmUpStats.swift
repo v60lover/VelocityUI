@@ -18,7 +18,7 @@ public struct WarmUpStats: Sendable, Equatable {
 
 /// Main-actor record of what `warmUp` warmed, settled as warmed items mount.
 @MainActor
-public final class WarmUpLedger {
+final class WarmUpLedger {
     public private(set) var stats = WarmUpStats()
     private var pending: Set<AnyHashable> = []
     private var warmedWidth: CGFloat = 0

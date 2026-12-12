@@ -23,7 +23,7 @@ extension ImageOwnerSnapshot {
 
 extension FeedScrollView {
     /// Store snapshots plus mounted cell layers, deduped by `CGImage` identity.
-    public func debugImageReport() -> ImageOwnershipReport {
+    @_spi(Diagnostics) public func debugImageReport() -> ImageOwnershipReport {
         let mounted = ImageOwnerSnapshot.mountedLayers(under: visibleCells.values.map(\.layer))
         return environment.debugImageReport(extraOwners: [mounted])
     }

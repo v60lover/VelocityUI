@@ -4,7 +4,7 @@
 import XCTest
 import UIKit
 import os
-@testable import VelocityUI
+@_spi(Diagnostics) @testable import VelocityUI
 
 // MARK: - URLProtocol helper
 

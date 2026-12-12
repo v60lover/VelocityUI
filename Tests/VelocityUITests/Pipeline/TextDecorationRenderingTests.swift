@@ -3,7 +3,7 @@
 #if canImport(UIKit)
 import XCTest
 import UIKit
-@testable import VelocityUI
+@_spi(Diagnostics) @testable import VelocityUI
 
 /// A text row's leading bar and rule are drawn into its own raster (no extra CALayer), and a
 /// rule row spans the full proposed width.

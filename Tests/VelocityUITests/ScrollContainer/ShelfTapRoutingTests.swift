@@ -3,7 +3,7 @@
 #if canImport(UIKit)
 import XCTest
 import UIKit
-@testable import VelocityUI
+@_spi(Diagnostics) @testable import VelocityUI
 
 /// Taps inside shelf cards route through the feed's existing `onNodeTap` / `onTap`.
 @MainActor

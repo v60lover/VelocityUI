@@ -5,7 +5,7 @@ import XCTest
 import UIKit
 import CoreGraphics
 import os
-@testable import VelocityUI
+@_spi(Diagnostics) @testable import VelocityUI
 
 #if DEBUG
 private let log = Logger(subsystem: "com.velocityui.tests", category: "ImageActorTests")

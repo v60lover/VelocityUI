@@ -4,7 +4,7 @@
 import Foundation
 
 /// Kind of animated media fragment a sink is told about.
-public enum MediaKind: Sendable {
+@_spi(Diagnostics) public enum MediaKind: Sendable {
     case gif
     case video
     case live
@@ -16,7 +16,7 @@ public enum MediaKind: Sendable {
 /// Visibility is delivered as a bucket `0...10` (visible fraction in steps of 0.1), only when
 /// it changes. Every mount is paired with exactly one unmount for the same `BlockKey`.
 @MainActor
-public protocol MediaVisibilitySink: AnyObject, Sendable {
+@_spi(Diagnostics) public protocol MediaVisibilitySink: AnyObject, Sendable {
     func mediaDidMount(_ key: BlockKey, kind: MediaKind)
     func mediaDidUnmount(_ key: BlockKey)
     func mediaVisibilityDidChange(_ key: BlockKey, bucket: Int)
@@ -29,14 +29,14 @@ public protocol MediaVisibilitySink: AnyObject, Sendable {
     func mediaDidReceiveMemoryWarning()
 }
 
-public extension MediaVisibilitySink {
+@_spi(Diagnostics) public extension MediaVisibilitySink {
     func mediaAppDidEnterBackground() {}
     func mediaAppWillEnterForeground() {}
     func mediaDidReceiveMemoryWarning() {}
 }
 
 /// Collaborators whose caches `MediaLifecycleObserver` drops on a memory warning.
-public enum MediaEvictionTarget: Sendable {
+@_spi(Diagnostics) public enum MediaEvictionTarget: Sendable {
     case gifActor
     case videoPreparation
     case imageActor

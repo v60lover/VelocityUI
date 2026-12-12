@@ -5,7 +5,7 @@ import CoreGraphics
 
 /// Warms a video ahead of mount: (descriptor, target size, scale). Wired to the preparation
 /// actor, which downloads the file and, with no `posterURL`, generates the first-frame poster.
-public typealias VideoPosterPrefetcher = @Sendable (VideoDescriptor, CGSize, CGFloat) async -> Void
+typealias VideoPosterPrefetcher = @Sendable (VideoDescriptor, CGSize, CGFloat) async -> Void
 
 extension RenderPipeline {
     /// Warms a `.video` fragment ahead of mount: the `posterURL` image through `ImageActor`, and

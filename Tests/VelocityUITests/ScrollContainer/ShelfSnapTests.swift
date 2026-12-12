@@ -3,7 +3,7 @@
 #if canImport(UIKit)
 import XCTest
 import UIKit
-@testable import VelocityUI
+@_spi(Diagnostics) @testable import VelocityUI
 
 final class ShelfSnapTargetTests: XCTestCase {
     // Pitch 148 (140 + 8); viewport 300 fits 2 cards, so a page is 296.

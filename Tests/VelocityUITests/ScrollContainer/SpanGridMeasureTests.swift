@@ -3,7 +3,7 @@
 #if canImport(UIKit)
 import XCTest
 import SwiftUI
-@testable import VelocityUI
+@_spi(Diagnostics) @testable import VelocityUI
 
 private struct SpanItem: Identifiable, Sendable, Equatable {
     let id: Int

@@ -34,7 +34,7 @@ private func clampedRange(_ range: Range<Int>, count: Int) -> Range<Int> {
 
 /// Prefetch actor — runs off MainActor, writes back to WorkingRange via MainActor.run.
 /// Called by the scroll container on leading-index boundary crossings (not every frame).
-public actor RenderPipeline {
+actor RenderPipeline {
     /// Last warm range this actor was notified of. `nil` means never notified — distinct
     /// from the legitimate empty `0..<0`. Compared by full range, so a window that
     /// widens/narrows at the same leading edge still re-notifies.

@@ -4,7 +4,7 @@ import Foundation
 import CoreGraphics
 
 /// Flattened form of `AsyncGIFNode`. Carries values only; decoding and playback live elsewhere.
-public struct GIFDescriptor: Sendable {
+struct GIFDescriptor: Sendable {
     public let url: URL?
     public let loopCount: Int  // 0 = forever
     public let autoplay: Bool

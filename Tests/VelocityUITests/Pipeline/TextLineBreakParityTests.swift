@@ -3,7 +3,7 @@
 #if canImport(UIKit)
 import XCTest
 import UIKit
-@testable import VelocityUI
+@_spi(Diagnostics) @testable import VelocityUI
 
 /// Bead VelocityUI-ezo.2.4: lineBreakMode must reach both the measure and render paths
 /// identically, for every NSLineBreakMode value, and truncated-height parity (maximumNumberOfLines

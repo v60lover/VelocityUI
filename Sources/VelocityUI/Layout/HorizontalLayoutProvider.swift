@@ -5,7 +5,7 @@ import CoreGraphics
 /// Lays items out left-to-right at their measured widths with a fixed height. The axis-swapped
 /// twin of `VerticalLayoutProvider`. In the `LayoutProvider` methods, `viewportTop`/`viewportBottom`
 /// mean the left/right edge of the visible window.
-public struct HorizontalLayoutProvider: LayoutProvider, Sendable {
+struct HorizontalLayoutProvider: LayoutProvider, Sendable {
     public let spacing: CGFloat
     public let height: CGFloat
     /// Fixed card width. When set, every card is measured at this width instead of the shelf width.
@@ -22,7 +22,7 @@ public struct HorizontalLayoutProvider: LayoutProvider, Sendable {
         cardWidth ?? availableWidth
     }
 
-    public nonisolated func frames(for layouts: [ResolvedLayout], availableWidth: CGFloat) -> [CGRect] {
+    nonisolated func frames(for layouts: [ResolvedLayout], availableWidth: CGFloat) -> [CGRect] {
         var result = [CGRect]()
         result.reserveCapacity(layouts.count)
         for layout in layouts { append(layout, to: &result) }

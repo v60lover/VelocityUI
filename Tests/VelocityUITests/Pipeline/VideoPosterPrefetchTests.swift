@@ -2,7 +2,7 @@
 
 #if canImport(UIKit)
 import XCTest
-@testable import VelocityUI
+@_spi(Diagnostics) @testable import VelocityUI
 
 /// A video row must have its poster cached before it mounts, or the cell shows an empty gray box
 /// until the first frame is generated (VelocityUI-612l, seen on device as a flash on first show).

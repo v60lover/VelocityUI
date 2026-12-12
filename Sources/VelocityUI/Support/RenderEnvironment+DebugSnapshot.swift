@@ -7,7 +7,7 @@ extension RenderEnvironment {
     /// Snapshots every image-holding store, plus optional extra owners such as mounted layers.
     /// `LayoutCache` holds no images.
     @MainActor
-    public func debugImageReport(extraOwners: [ImageOwnerSnapshot] = []) -> ImageOwnershipReport {
+    @_spi(Diagnostics) public func debugImageReport(extraOwners: [ImageOwnerSnapshot] = []) -> ImageOwnershipReport {
         ImageOwnershipReport(
             [visibleBlockStore.debugImageSnapshot(), bitmapCache.debugImageSnapshot()] + extraOwners
         )

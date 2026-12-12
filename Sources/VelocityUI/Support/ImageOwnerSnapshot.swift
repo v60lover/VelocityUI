@@ -4,7 +4,7 @@ import CoreGraphics
 import Foundation
 
 /// One image reference held by a named owner. `id` is the `CGImage` object identity.
-public struct ImageRef: Sendable, Hashable {
+struct ImageRef: Sendable, Hashable {
     public let id: ObjectIdentifier
     public let bytes: Int
 
@@ -15,9 +15,9 @@ public struct ImageRef: Sendable, Hashable {
 }
 
 /// Debug-only view of the images one owner (store, cache, mounted layers) holds right now.
-public struct ImageOwnerSnapshot: Sendable {
+@_spi(Diagnostics) public struct ImageOwnerSnapshot: Sendable {
     public let owner: String
-    public let refs: [ImageRef]
+    let refs: [ImageRef]
 
     public init(owner: String, images: [CGImage]) {
         self.owner = owner
@@ -27,7 +27,7 @@ public struct ImageOwnerSnapshot: Sendable {
 
 /// Per-owner bytes plus a deduped total. An image shared by two owners counts once in
 /// `uniqueBytes` (charged to the first owner listed) but stays visible in each owner's row.
-public struct ImageOwnershipReport: Sendable {
+@_spi(Diagnostics) public struct ImageOwnershipReport: Sendable {
     public struct Row: Sendable {
         public let owner: String
         public let refCount: Int

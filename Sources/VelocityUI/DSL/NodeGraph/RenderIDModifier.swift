@@ -3,7 +3,7 @@ import Foundation
 /// Transparent Layer-1 wrapper produced by `.renderID(_:)` and consumed by `flatten()`.
 public struct RenderIDModifierNode: RenderNode {
     public let content: any RenderNode
-    public let blockID: BlockID
+    let blockID: BlockID
 
     public var layoutHash: Int { content.layoutHash }
     public var appearanceHash: Int { content.appearanceHash }

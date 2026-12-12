@@ -2,7 +2,7 @@ import CoreGraphics
 
 /// Finds the ordered block frames that intersect a cell-local viewport window.
 /// Frames must be sorted by `minY` and must not overlap vertically.
-public enum BlockViewportRange {
+enum BlockViewportRange {
     /// Returns the active block range in O(log n + active blocks).
     public static func activeRange(in frames: [CGRect], window: CGRect) -> Range<Int> {
         guard !frames.isEmpty, !window.isNull, !window.isEmpty else { return 0..<0 }

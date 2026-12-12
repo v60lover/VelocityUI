@@ -27,7 +27,7 @@ public enum LivePlayback: Sendable, Hashable {
 }
 
 /// Flattened form of `LiveLayerNode`. Carries values only; playback is decided on the main actor.
-public struct LiveLayerDescriptor: Sendable {
+struct LiveLayerDescriptor: Sendable {
     public let content: any LiveLayerContent
     public let size: CGSize
     public let playback: LivePlayback

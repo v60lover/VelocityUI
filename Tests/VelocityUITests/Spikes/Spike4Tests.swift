@@ -3,7 +3,7 @@
 #if canImport(UIKit)
 import XCTest
 import UIKit
-@testable import VelocityUI
+@_spi(Diagnostics) @testable import VelocityUI
 
 /// Spike 4: validates TextKit 2 measure == render within 1pt, zero CATextLayer in source tree,
 /// concurrent rasterization is race-free, and rendering is deterministic across two calls.

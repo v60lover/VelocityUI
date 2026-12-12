@@ -83,7 +83,7 @@ private final class CachedImage {
 /// - `DimensionCache.store()` gets raw source header dimensions, not the thumbnail size, so `classify()` has the true aspect ratio at any future layout size.
 /// - Concurrent requests for the same key share one decode `Task` via `inFlight`.
 /// - No singleton — constructed once in `RenderEnvironment`, injected by initializer.
-public actor ImageActor {
+actor ImageActor {
     nonisolated let _executor: DispatchQueueExecutor
     public nonisolated var unownedExecutor: UnownedSerialExecutor {
         _executor.asUnownedSerialExecutor()

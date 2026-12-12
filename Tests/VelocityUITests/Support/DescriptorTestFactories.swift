@@ -1,7 +1,7 @@
 // DescriptorTestFactories.swift
 
 import CoreGraphics
-@testable import VelocityUI
+@_spi(Diagnostics) @testable import VelocityUI
 
 /// Explicit sentinel-zero factories for hand-built test fixtures that don't care about
 /// stack-descriptor hash values. Production code (flatten()) never calls these — it always

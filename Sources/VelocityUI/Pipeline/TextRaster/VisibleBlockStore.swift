@@ -7,7 +7,7 @@ import os
 /// Unlike `BitmapCache`, this store never applies LRU eviction: a visible bitmap may
 /// temporarily exceed `targetByteBudget` rather than being dropped and rasterized again on the
 /// next content update. Leaving blocks are demoted to the evictable `BitmapCache`.
-public final class VisibleBlockStore: Sendable {
+final class VisibleBlockStore: Sendable {
     struct Entry: @unchecked Sendable {
         let bitmap: CGImage
         let size: CGSize

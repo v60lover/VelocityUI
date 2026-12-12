@@ -2,7 +2,7 @@
 
 import XCTest
 import CoreGraphics
-@testable import VelocityUI
+@_spi(Diagnostics) @testable import VelocityUI
 
 final class ShelfResidencyPureTests: XCTestCase {
 

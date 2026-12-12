@@ -3,14 +3,14 @@
 import Foundation
 
 /// The raster content category used by `RasterDiagnosticsEvent`.
-public enum RasterDiagnosticFragmentKind: String, Sendable {
+@_spi(Diagnostics) public enum RasterDiagnosticFragmentKind: String, Sendable {
     case text
 }
 
 /// A feed-scoped diagnostic emitted while raster artifacts are looked up, restored, evicted, or
 /// fail to paint. Repair `candidateKeys` are every raster-required fragment in scheduled items,
 /// not a per-key miss set. Events contain only cache identity and accounting data, never node text.
-public enum RasterDiagnosticsEvent: Sendable {
+@_spi(Diagnostics) public enum RasterDiagnosticsEvent: Sendable {
     case rasterMiss(
         key: BlockKey,
         kind: RasterDiagnosticFragmentKind,
@@ -49,7 +49,7 @@ public enum RasterDiagnosticsEvent: Sendable {
 }
 
 /// Where an `ImageActor` request was satisfied. Carries no URL.
-public enum ImageRequestOutcome: Sendable {
+@_spi(Diagnostics) public enum ImageRequestOutcome: Sendable {
     case decodedHit
     case networkFetch
     case localFileRead
@@ -57,7 +57,7 @@ public enum ImageRequestOutcome: Sendable {
 
 /// Receives optional feed-local raster diagnostics. Keep the callback short because selected
 /// events originate on the synchronous scroll path.
-public struct RasterDiagnosticsObserver: Sendable {
+@_spi(Diagnostics) public struct RasterDiagnosticsObserver: Sendable {
     private let receive: @Sendable (RasterDiagnosticsEvent) -> Void
 
     public init(_ receive: @escaping @Sendable (RasterDiagnosticsEvent) -> Void) {

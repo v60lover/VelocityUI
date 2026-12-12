@@ -1,6 +1,6 @@
 // BlockRenderContractTests.swift
 
-@testable import VelocityUI
+@_spi(Diagnostics) @testable import VelocityUI
 import XCTest
 
 final class BlockRenderContractTests: XCTestCase {

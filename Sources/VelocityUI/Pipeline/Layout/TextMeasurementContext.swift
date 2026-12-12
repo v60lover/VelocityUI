@@ -6,7 +6,7 @@ import UIKit
 /// Single-owner TextKit 2 measurement unit.
 /// @unchecked Sendable is safe: TextMeasurementPool guarantees exclusive
 /// access — only one Task holds a context at a time via the pool semaphore.
-public final class TextMeasurementContext: @unchecked Sendable {
+final class TextMeasurementContext: @unchecked Sendable {
     private let layoutManager = NSTextLayoutManager()
     private let contentStorage = NSTextContentStorage()
     private let container: NSTextContainer

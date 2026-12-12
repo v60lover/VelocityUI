@@ -2,7 +2,7 @@
 
 #if canImport(UIKit)
 import XCTest
-@testable import VelocityUI
+@_spi(Diagnostics) @testable import VelocityUI
 
 /// Regression guard for the grid's measure-at-colWidth contract (`GRID_LAYOUT_DESIGN.md` §D5,
 /// `SECTIONED_GRID_DESIGN.md` §D6): a grid cell must be measured at the column width, not scaled

@@ -2,7 +2,7 @@
 
 import Foundation
 
-public extension NodeTable {
+extension NodeTable {
     func blockRenderContract<ID: Hashable & Sendable>(at index: Int, itemID: ID, logicalOrdinal: Int? = nil) -> BlockRenderContract? {
         guard index >= 0, index < nodes.count else { return nil }
         let key = canonicalBlockKey(itemID: itemID, blockID: blockID(at: index), logicalOrdinal: logicalOrdinal ?? index)

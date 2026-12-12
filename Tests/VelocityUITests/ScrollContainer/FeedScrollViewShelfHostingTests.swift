@@ -3,7 +3,7 @@
 #if canImport(UIKit)
 import XCTest
 import UIKit
-@testable import VelocityUI
+@_spi(Diagnostics) @testable import VelocityUI
 
 /// Shelves hosted in a real `FeedScrollView`: residency on the outer boundary event, surfaces on
 /// the synchronous scroll path, cards mounted, offsets kept across outer recycle.

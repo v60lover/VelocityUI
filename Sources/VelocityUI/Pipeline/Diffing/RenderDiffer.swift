@@ -11,7 +11,7 @@ import CoreGraphics
 /// re-fetches image content, `.layout` does a full re-measure. A `cornerRadius`-only change
 /// still classifies `.appearance`, but since rounding is baked at decode time (not on
 /// `CALayer`), that consumer must still re-request the image for a new rounded bitmap.
-public enum ChangeKind: Sendable {
+enum ChangeKind: Sendable {
     case none
     case appearance
     case media
@@ -27,7 +27,7 @@ public enum ChangeKind: Sendable {
 ///
 /// - Parameter dimensionCache: same instance `ImageActor` uses; `nil` disables the
 ///   `.media` fast-path (forces `.layout`).
-public nonisolated func classify(
+nonisolated func classify(
     _ prev: NodeTable,
     _ next: NodeTable,
     dimensionCache: DimensionCache?
@@ -71,7 +71,7 @@ public nonisolated func classify(
 ///
 /// Tables appear in display order. Each entry carries its own itemID via
 /// `NodeTable.itemID`. Produced from the items array in `FeedScrollView`.
-public struct LayoutSnapshot: Sendable {
+struct LayoutSnapshot: Sendable {
     public let tables: [NodeTable]
 
     public init(tables: [NodeTable]) {
@@ -89,7 +89,7 @@ public struct LayoutSnapshot: Sendable {
 /// CoW contract: release the previous `ChangeSet` before calling `diff()` again — a
 /// still-retained one forces a private-copy reallocation on `resetScratch()`, defeating
 /// the scratch arrays' zero-allocation reuse.
-public struct ChangeSet: Sendable {
+struct ChangeSet: Sendable {
     public let layoutChanged:     [(prev: NodeTable, next: NodeTable, prevIdx: Int, nextIdx: Int)]
     public let appearanceChanged: [(prev: NodeTable, next: NodeTable, prevIdx: Int, nextIdx: Int)]
     public let mediaChanged:      [(prev: NodeTable, next: NodeTable, prevIdx: Int, nextIdx: Int)]
@@ -114,7 +114,7 @@ public struct ChangeSet: Sendable {
 /// `DimensionCache` `ImageActor` uses, or `classify()`'s `.media` fast-path silently
 /// breaks. `diff()` must not be called concurrently — `@unchecked Sendable` relies on
 /// `FeedScrollView` (`@MainActor`) as sole owner.
-public final class RenderDiffer: @unchecked Sendable {
+final class RenderDiffer: @unchecked Sendable {
 
     private let dimensionCache: DimensionCache?
 

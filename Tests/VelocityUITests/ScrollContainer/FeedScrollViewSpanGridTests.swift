@@ -2,7 +2,7 @@
 
 #if canImport(UIKit)
 import XCTest
-@testable import VelocityUI
+@_spi(Diagnostics) @testable import VelocityUI
 
 /// FeedScrollView driven by a `SpanGridLayoutProvider`: a 3x1 promo at item 7 in a 3-column grid
 /// of 100pt columns (302pt wide, 1pt spacing).

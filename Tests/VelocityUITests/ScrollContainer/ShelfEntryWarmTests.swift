@@ -3,7 +3,7 @@
 #if canImport(UIKit)
 import XCTest
 import UIKit
-@testable import VelocityUI
+@_spi(Diagnostics) @testable import VelocityUI
 
 private final class WarmInstantImageProtocol: URLProtocol {
     override class func canInit(with request: URLRequest) -> Bool { true }

@@ -5,7 +5,7 @@ import CoreGraphics
 
 /// Combined layout + fragment snapshot for one cell slot.
 /// Produced off-main during prefetch; read synchronously on the scroll path.
-public struct CellEntry: Sendable {
+struct CellEntry: Sendable {
     public let layout: ResolvedLayout
     public let fragments: [Fragment]
     /// Rasterized text bitmaps captured at the same time as the layout. A `LayoutCache` hit
@@ -52,7 +52,7 @@ public struct CellEntry: Sendable {
 /// O(1) ring-buffer cache of CellEntry for items near the visible range — no hashing or
 /// per-lookup allocation, required for the synchronous 120Hz scroll path.
 @MainActor
-public final class WorkingRange {
+final class WorkingRange {
     private var buffer: [CellEntry?]
     private var rangeStart: Int = 0
     public let capacity: Int

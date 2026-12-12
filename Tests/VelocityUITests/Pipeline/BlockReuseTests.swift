@@ -3,7 +3,7 @@
 import XCTest
 import Foundation
 import CoreGraphics
-@testable import VelocityUI
+@_spi(Diagnostics) @testable import VelocityUI
 
 /// Covers VelocityUI-0wi (hybrid reuse Phase A): the pure block model and
 /// reuseDecision. Runs without UIKit.

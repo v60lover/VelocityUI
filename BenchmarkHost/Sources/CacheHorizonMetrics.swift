@@ -2,7 +2,7 @@
 
 import Foundation
 import os
-import VelocityUI
+@_spi(Diagnostics) import VelocityUI
 
 /// Accounting-only counters for the cache-horizon scenario. Holds no node text, URLs or bytes.
 struct CacheHorizonCounters: Codable, Equatable, Sendable {

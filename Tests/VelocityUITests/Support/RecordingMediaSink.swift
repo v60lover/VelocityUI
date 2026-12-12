@@ -2,7 +2,7 @@
 
 #if canImport(UIKit)
 import Foundation
-@testable import VelocityUI
+@_spi(Diagnostics) @testable import VelocityUI
 
 /// Test sink that records every call in order.
 @MainActor

@@ -2,7 +2,7 @@
 
 #if canImport(UIKit)
 import XCTest
-@testable import VelocityUI
+@_spi(Diagnostics) @testable import VelocityUI
 
 /// Regression guard for text alignment and maxWidthFraction measurement (`VelocityUI-8otc.2`):
 /// a `TextDescriptor` with custom `alignment` (`.leading`, `.center`, `.trailing`) and

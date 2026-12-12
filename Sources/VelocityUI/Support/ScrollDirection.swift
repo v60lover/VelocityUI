@@ -7,7 +7,7 @@
 /// Determines which side of `leadingIndex` prefetch items are classified `.ahead` vs `.behind`
 /// in `RenderPipeline.onIndexBoundary`. Defaults to `.down`, so callers that don't observe scroll
 /// direction see unchanged behavior.
-public enum ScrollDirection: Sendable, Equatable {
+enum ScrollDirection: Sendable, Equatable {
     /// Content is moving toward higher indices (bottom of the feed).
     case down
     /// Content is moving toward lower indices (top of the feed).

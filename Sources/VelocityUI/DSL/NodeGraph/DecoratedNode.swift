@@ -7,7 +7,7 @@ import CoreGraphics
 
 /// Flat-table row for `.background(_:cornerRadius:)` and `.overlay(alignment:_:)`: a container whose
 /// first child is the content (it decides the size) and whose optional second child is the overlay.
-public struct DecorationDescriptor: Sendable {
+struct DecorationDescriptor: Sendable {
     /// Painted behind the content, at the row's full frame.
     public let background: RoundedBackgroundDescriptor?
     /// Set when the row's second child is an overlay; places it inside the content's box.
@@ -34,7 +34,7 @@ public struct DecoratedNode: RenderNode {
     /// Layer-1-internal, consumed by `flatten()`.
     public let content: any RenderNode
     public let overlay: (any RenderNode)?
-    public let background: RoundedBackgroundDescriptor?
+    let background: RoundedBackgroundDescriptor?
     public let overlayAlignment: VAlignment
 
     /// Overlay placement is geometry; the background is paint only.

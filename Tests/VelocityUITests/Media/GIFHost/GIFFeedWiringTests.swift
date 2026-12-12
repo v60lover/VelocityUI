@@ -3,7 +3,7 @@
 #if canImport(UIKit)
 import CoreGraphics
 import XCTest
-@testable import VelocityUI
+@_spi(Diagnostics) @testable import VelocityUI
 
 /// `.gif` rows in a real `FeedScrollView`: placeholder, frames from the driver, recycle safety,
 /// unregister on scroll-off, and one fetch per URL. The driver runs on a fake clock with manual

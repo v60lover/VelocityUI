@@ -16,7 +16,7 @@ import CoreGraphics
 ///   where this enters the pipeline. Folds into `NodeTable.layoutHash` only when the tree contains
 ///   a text node — see `sawText` below for why unconditional folding would be wrong.
 @MainActor
-public func flatten<ID: Hashable & Sendable>(
+func flatten<ID: Hashable & Sendable>(
     _ root: any RenderNode,
     itemID: ID,
     contentSizeCategory: VContentSizeCategory = .unspecified

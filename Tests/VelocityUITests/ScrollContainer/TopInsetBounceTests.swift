@@ -3,7 +3,7 @@
 #if canImport(UIKit)
 import XCTest
 import UIKit
-@testable import VelocityUI
+@_spi(Diagnostics) @testable import VelocityUI
 
 /// Under a navigation bar the feed rests at the top with a negative `contentOffset.y`. That resting
 /// position is the top edge, not a rubber-band, so content height must be written, not deferred.

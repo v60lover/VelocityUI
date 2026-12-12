@@ -2,7 +2,7 @@
 
 #if canImport(UIKit)
 import XCTest
-@testable import VelocityUI
+@_spi(Diagnostics) @testable import VelocityUI
 
 /// Covers VelocityUI-8otc.4: `TailFollowMode.llmChat` — the reserved-height tail spacer and
 /// scroll-to-bottom follow for a top-down LLM-chat transcript.

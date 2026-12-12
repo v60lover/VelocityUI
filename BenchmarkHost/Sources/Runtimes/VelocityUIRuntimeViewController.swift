@@ -2,7 +2,7 @@
 
 import SwiftUI
 import UIKit
-import VelocityUI
+@_spi(Diagnostics) import VelocityUI
 
 @MainActor
 final class VelocityUIRuntimeViewController: UIViewController {
@@ -20,8 +20,8 @@ final class VelocityUIRuntimeViewController: UIViewController {
         self.orchestrator = orchestrator
         // `harness` (the init parameter, not `self.harness`) is captured here — `self` isn't
         // fully initialized until after `super.init()` below, so it can't be referenced yet.
-        self.environment = RenderEnvironment(
-            contentDeliveryObserver: { kind in
+        self.environment = RenderEnvironment(diagnostics: RenderDiagnostics(
+            contentDelivery: { kind in
                 switch kind {
                 case .fromGrayPlaceholder:
                     harness.recordGrayToImageTransition()
@@ -29,10 +29,10 @@ final class VelocityUIRuntimeViewController: UIViewController {
                     harness.recordThumbnailToImageTransition()
                 }
             },
-            pipelineTaskSpawnObserver: {
+            pipelineTaskSpawn: {
                 harness.recordPipelineTaskSpawn()
             }
-        )
+        ))
         super.init(nibName: nil, bundle: nil)
         title = "VelocityUI"
     }

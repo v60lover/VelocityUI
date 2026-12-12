@@ -5,7 +5,7 @@ import Foundation
 
 /// Bounded pool of `TextMeasurementContext` objects, sized to processor count to amortise
 /// NSTextLayoutManager alloc without unbounded concurrency.
-public actor TextMeasurementPool {
+actor TextMeasurementPool {
     private var available: [TextMeasurementContext]
     private var waiters: [CheckedContinuation<TextMeasurementContext, Never>] = []
 
@@ -38,7 +38,7 @@ public actor TextMeasurementPool {
 extension TextMeasurementPool {
     /// Check out a context, run body off-actor, check back in.
     /// body must be @Sendable because it crosses actor boundaries via Task.detached.
-    public nonisolated func withContext<T: Sendable>(
+    nonisolated func withContext<T: Sendable>(
         _ body: @escaping @Sendable (TextMeasurementContext) -> T
     ) async -> T {
         let ctx = await checkout()

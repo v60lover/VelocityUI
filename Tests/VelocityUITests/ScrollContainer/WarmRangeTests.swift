@@ -2,7 +2,7 @@
 
 #if canImport(UIKit)
 import XCTest
-@testable import VelocityUI
+@_spi(Diagnostics) @testable import VelocityUI
 
 /// Covers VelocityUI-jc9z's acceptance criteria for `FeedScrollView.warmRange(viewportTop:viewportBottom:)`:
 /// screens mode must scale with real items-per-screen (the grid prefetch fix), and items mode

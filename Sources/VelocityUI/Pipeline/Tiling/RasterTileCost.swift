@@ -4,12 +4,12 @@
 /// formula `RenderPipeline` and `FeedScrollView+Items` already use for `BitmapCache`
 /// inserts. Kept as its own function so a tile-cost call site and an image-cost call site
 /// can't silently drift (bead-implement Section 3 -- cross-site consistency).
-public nonisolated func rasterByteCost(bytesPerRow: Int, height: Int) -> Int {
+nonisolated func rasterByteCost(bytesPerRow: Int, height: Int) -> Int {
     bytesPerRow * height
 }
 
 /// One row/line's raster cost, before it has been assigned to a tile.
-public struct TileExtentCost: Sendable {
+struct TileExtentCost: Sendable {
     public let byteCost: Int
 
     public init(byteCost: Int) {
@@ -31,7 +31,7 @@ public struct TileExtentCost: Sendable {
 /// Pure and nonisolated: same `extents` + `maxTileByteCost` always produce the same ranges.
 /// Result is sorted, contiguous, and non-overlapping, covering `0..<extents.count` exactly --
 /// `visibleTileIndices` relies on that ordering for its binary search.
-public nonisolated func subdivideIntoTiles(
+nonisolated func subdivideIntoTiles(
     extents: [TileExtentCost],
     maxTileByteCost: Int
 ) -> [TileRange] {

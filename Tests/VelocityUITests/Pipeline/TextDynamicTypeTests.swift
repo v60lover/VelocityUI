@@ -3,7 +3,7 @@
 #if canImport(UIKit)
 import XCTest
 import UIKit
-@testable import VelocityUI
+@_spi(Diagnostics) @testable import VelocityUI
 
 /// VelocityUI-ezo.2.5: UIFontMetrics scaling + content-size-category invalidation.
 ///

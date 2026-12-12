@@ -2,7 +2,7 @@
 
 import SwiftUI
 import UIKit
-import VelocityUI
+@_spi(Diagnostics) import VelocityUI
 
 /// Live-only demo for shelves (VelocityUI-t9dy): a vertical feed of normal rows with a
 /// horizontally scrolling shelf every few rows. Each card has a bookmark icon whose toggle is
@@ -17,15 +17,15 @@ final class VelocityUIShelvesRuntimeViewController: UIViewController {
     init(items: [BenchmarkItem], harness: BenchmarkHarness) {
         self.rows = ShelvesFeedRow.mix(items)
         self.harness = harness
-        self.environment = RenderEnvironment(
-            contentDeliveryObserver: { kind in
+        self.environment = RenderEnvironment(diagnostics: RenderDiagnostics(
+            contentDelivery: { kind in
                 switch kind {
                 case .fromGrayPlaceholder: harness.recordGrayToImageTransition()
                 case .fromThumbnailPlaceholder: harness.recordThumbnailToImageTransition()
                 }
             },
-            pipelineTaskSpawnObserver: { harness.recordPipelineTaskSpawn() }
-        )
+            pipelineTaskSpawn: { harness.recordPipelineTaskSpawn() }
+        ))
         super.init(nibName: nil, bundle: nil)
         title = "VelocityUI — Shelves"
     }

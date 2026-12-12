@@ -5,7 +5,7 @@ import CoreGraphics
 import Foundation
 import os
 import XCTest
-@testable import VelocityUI
+@_spi(Diagnostics) @testable import VelocityUI
 
 /// Serves one GIF for every request on the injected session and counts requests.
 private final class GIFServingURLProtocol: URLProtocol {

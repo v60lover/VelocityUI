@@ -20,7 +20,7 @@ public enum VideoAutoplay: Sendable, Hashable {
 }
 
 /// Flattened form of `AsyncVideoNode`. Carries values only; playback lives in `VideoController`.
-public struct VideoDescriptor: Sendable {
+struct VideoDescriptor: Sendable {
     public let url: URL?
     public let autoplayThreshold: CGFloat?  // nil = never, 0.0–1.0 = onVisible
     public let muted: Bool

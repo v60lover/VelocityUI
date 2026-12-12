@@ -2,7 +2,7 @@
 
 import CoreGraphics
 import XCTest
-@testable import VelocityUI
+@_spi(Diagnostics) @testable import VelocityUI
 
 final class ImageOwnershipReportTests: XCTestCase {
     private func makeImage(_ side: Int) -> CGImage {

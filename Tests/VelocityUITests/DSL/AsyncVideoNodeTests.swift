@@ -1,7 +1,7 @@
 // AsyncVideoNodeTests.swift
 
 import XCTest
-@testable import VelocityUI
+@_spi(Diagnostics) @testable import VelocityUI
 
 final class AsyncVideoNodeTests: XCTestCase {
     private let url = URL(string: "https://example.com/v.m3u8")!

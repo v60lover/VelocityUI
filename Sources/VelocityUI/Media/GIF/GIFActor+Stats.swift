@@ -4,7 +4,7 @@
 import Foundation
 
 /// A point-in-time reading of one feed's GIF pipeline, for HUDs and benchmarks.
-public struct GIFActorStats: Sendable, Equatable {
+@_spi(Diagnostics) public struct GIFActorStats: Sendable, Equatable {
     /// Decoded frame bytes held in every ring right now.
     public let residentBytes: Int
     /// Players open (one per mounted GIF fragment).

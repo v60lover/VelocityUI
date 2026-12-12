@@ -3,7 +3,7 @@
 #if canImport(UIKit)
 import AVFoundation
 import XCTest
-@testable import VelocityUI
+@_spi(Diagnostics) @testable import VelocityUI
 
 /// Cell-level video behaviour: poster paint, recycle isolation, registration pairing.
 @MainActor

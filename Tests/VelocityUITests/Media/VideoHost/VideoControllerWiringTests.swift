@@ -3,7 +3,7 @@
 #if canImport(UIKit)
 import AVFoundation
 import XCTest
-@testable import VelocityUI
+@_spi(Diagnostics) @testable import VelocityUI
 
 /// Controller behaviour added for the cell wiring: drag gating, item failure, re-register.
 @MainActor

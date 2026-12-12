@@ -13,7 +13,7 @@ import Dispatch
 /// Implements only the legacy `enqueue(_ job: UnownedJob)` requirement (SwiftStdlib 5.1 / iOS 13+),
 /// not the iOS 17+ `consuming ExecutorJob` one — the stdlib explicitly supports legacy-only
 /// without warnings on older targets.
-public final class DispatchQueueExecutor: SerialExecutor {
+final class DispatchQueueExecutor: SerialExecutor {
     private let queue: DispatchQueue
 
     public init(label: String, qos: DispatchQoS = .userInitiated) {

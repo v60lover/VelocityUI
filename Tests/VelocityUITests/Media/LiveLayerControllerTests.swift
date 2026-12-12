@@ -3,7 +3,7 @@
 #if canImport(UIKit)
 import XCTest
 import QuartzCore
-@testable import VelocityUI
+@_spi(Diagnostics) @testable import VelocityUI
 
 /// Counts how many times the controller built a layer tree.
 private final class BuildCounter: @unchecked Sendable {

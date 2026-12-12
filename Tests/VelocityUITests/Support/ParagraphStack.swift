@@ -1,7 +1,7 @@
 // ParagraphStack.swift
 
 import Foundation
-@testable import VelocityUI
+@_spi(Diagnostics) @testable import VelocityUI
 
 /// Test helper: one `TextNode` per blank-line-separated paragraph, stacked vertically. A line
 /// starting with `## ` becomes a bold title. Stands in for a multi-block chat answer.

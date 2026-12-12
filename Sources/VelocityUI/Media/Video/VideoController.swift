@@ -13,7 +13,7 @@ import UIKit
 /// awaits on the scroll path: asset preparation is a fire-and-forget `Task` whose result is
 /// picked up by the next commit.
 @MainActor
-public final class VideoController {
+final class VideoController {
     /// Players that may be attached at once; also the number that may play at once.
     public let maxAttached: Int
     public var maxPlaying: Int { maxAttached }

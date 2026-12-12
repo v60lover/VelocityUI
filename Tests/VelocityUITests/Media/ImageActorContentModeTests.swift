@@ -4,7 +4,7 @@
 import XCTest
 import UIKit
 import CoreGraphics
-@testable import VelocityUI
+@_spi(Diagnostics) @testable import VelocityUI
 
 /// Pixel-level checks that decode maps a non-square source into its slot without squashing.
 /// Source is 200x100: columns 0..<50 and 150..<200 green, the middle 100 columns red.

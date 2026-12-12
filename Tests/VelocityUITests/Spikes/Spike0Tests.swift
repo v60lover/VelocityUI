@@ -1,7 +1,7 @@
 // Spike0Tests.swift
 
 import XCTest
-@testable import VelocityUI
+@_spi(Diagnostics) @testable import VelocityUI
 
 /// Smoke tests confirming the package scaffolding is correct.
 /// All substantive spike tests live in Spike1Tests–Spike4Tests.

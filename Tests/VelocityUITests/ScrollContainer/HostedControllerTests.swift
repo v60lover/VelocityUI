@@ -4,7 +4,7 @@
 import XCTest
 import UIKit
 import SwiftUI
-@testable import VelocityUI
+@_spi(Diagnostics) @testable import VelocityUI
 
 private struct PollCard: View, Hashable, Sendable {
     let votes: Int

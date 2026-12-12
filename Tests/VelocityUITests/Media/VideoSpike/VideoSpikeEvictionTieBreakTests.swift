@@ -1,7 +1,7 @@
 // VideoSpikeEvictionTieBreakTests.swift
 
 import XCTest
-@testable import VelocityUI
+@_spi(Diagnostics) @testable import VelocityUI
 
 /// Candidate for the pool's eviction order: lowest visibility first, then oldest attach, then BlockKey.
 private struct SpikeSlot {

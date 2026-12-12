@@ -5,7 +5,7 @@ import CoreGraphics
 
 // MARK: - Types
 
-public enum FragmentContent: Sendable {
+enum FragmentContent: Sendable {
     case image(ImageDescriptor)
     case text(TextDescriptor)
     /// A local icon, rasterized synchronously by the cell. See `IconNode`.
@@ -28,7 +28,7 @@ public enum FragmentContent: Sendable {
 /// `id` is the node's index in `NodeTable.nodes` — stays stable across re-measures,
 /// so `RenderCell` can route `applyContent(id:image:)` to the right sublayer without
 /// re-scanning the layout tree. Array order = z-order (back to front), like ZStack.
-public struct Fragment: Sendable {
+struct Fragment: Sendable {
     public let id: Int
     /// Optional stable identity propagated from a `.renderID(...)` modifier.
     public let blockID: BlockID?
@@ -51,7 +51,7 @@ public struct Fragment: Sendable {
 /// list of `Fragment`s with absolute frames in cell coordinates. Containers (vstack/
 /// hstack/zstack) produce no fragment of their own, just resolve child coordinates;
 /// leaves each produce one.
-public nonisolated func extractFragments(table: NodeTable, layout: ResolvedLayout) -> [Fragment] {
+nonisolated func extractFragments(table: NodeTable, layout: ResolvedLayout) -> [Fragment] {
     var result: [Fragment] = []
     // clip starts nil — an unframed tree never sets one, so output for unframed rows
     // is unchanged from before clipping was added.

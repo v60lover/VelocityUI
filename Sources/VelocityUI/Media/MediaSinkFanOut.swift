@@ -6,7 +6,7 @@ import Foundation
 /// Forwards every sink call to each receiver in order, so video and GIF playback share one
 /// visibility stream from the scroll path.
 @MainActor
-public final class MediaSinkFanOut: MediaVisibilitySink {
+final class MediaSinkFanOut: MediaVisibilitySink {
     public let receivers: [any MediaVisibilitySink]
 
     public nonisolated init(_ receivers: [any MediaVisibilitySink]) {

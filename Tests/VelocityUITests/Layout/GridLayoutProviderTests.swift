@@ -1,7 +1,7 @@
 // GridLayoutProviderTests.swift
 
 import XCTest
-@testable import VelocityUI
+@_spi(Diagnostics) @testable import VelocityUI
 
 final class GridLayoutProviderTests: XCTestCase {
 

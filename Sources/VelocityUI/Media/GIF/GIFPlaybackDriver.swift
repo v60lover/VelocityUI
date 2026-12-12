@@ -10,7 +10,7 @@ import UIKit
 /// GIF pipeline: owns per-player clocks and hands frames to hosts; `GIFActor` decodes and holds
 /// the frame rings. Sink callbacks only record state; all actor work is fire-and-forget tasks.
 @MainActor
-public final class GIFPlaybackDriver {
+final class GIFPlaybackDriver {
     /// `nonisolated` so `RenderEnvironment` can assert identity (===) in its designated init.
     nonisolated let gifActor: GIFActor
     let signals: GIFPlaybackSignals
