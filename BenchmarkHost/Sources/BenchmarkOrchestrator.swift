@@ -101,6 +101,9 @@ final class BenchmarkOrchestrator {
     var onExternalCaptureStarted: (() -> Void)?
     /// The feed an `external` capture watches; read to report how far the touches moved it.
     private(set) weak var externalScrollView: UIScrollView?
+    /// Content-space top of each on-screen post, for runtimes that are not a collection view.
+    /// Set by the runtime before `scrollViewReady`; nil = read the collection view's cells.
+    var rowTops: (() -> [Int: CGFloat])?
 
     init(args: LaunchArguments, harness: any BenchmarkHarnessProtocol) {
         self.args = args

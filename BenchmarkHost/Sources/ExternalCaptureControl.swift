@@ -15,6 +15,7 @@ final class ExternalCaptureControl {
     private var window: UIWindow?
     private let button = UIButton(type: .system)
     private var startOffsetY: CGFloat = 0
+    private var jumpMonitor: LayoutJumpMonitor?
 
     init(orchestrator: BenchmarkOrchestrator) {
         self.orchestrator = orchestrator
@@ -33,6 +34,11 @@ final class ExternalCaptureControl {
         else { return }
         try? FileManager.default.removeItem(at: Self.reportURL)
         startOffsetY = orchestrator.externalScrollView?.contentOffset.y ?? 0
+        if let sv = orchestrator.externalScrollView {
+            let monitor = LayoutJumpMonitor(scrollView: sv, rowTops: orchestrator.rowTops)
+            monitor.start()
+            jumpMonitor = monitor
+        }
         button.setTitle("Stop", for: .normal)
         button.accessibilityIdentifier = Self.stopIdentifier
         button.accessibilityValue = "running"
@@ -54,6 +60,8 @@ final class ExternalCaptureControl {
         if let data = try? JSONEncoder().encode(report),
            var object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
             object["scrolledPoints"] = Double(scrolled)
+            jumpMonitor?.stop()
+            if let jumps = jumpMonitor?.summary { object["layoutJumps"] = jumps }
             if let merged = try? JSONSerialization.data(withJSONObject: object) {
                 try? merged.write(to: Self.reportURL, options: .atomic)
             }

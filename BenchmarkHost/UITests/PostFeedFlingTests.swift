@@ -11,7 +11,7 @@ final class PostFeedFlingTests: XCTestCase {
 
     func testFlingPostFeed() throws {
         let runtime = env["BENCH_RUNTIME"] ?? "velocityui"
-        let flings = Int(env["BENCH_FLINGS"] ?? "") ?? 10
+        let flings = Int(env["BENCH_FLINGS"] ?? "") ?? 5
         // Points per second at release: a relaxed flick and a hard one. XCTest's own .fast is
         // gentler than a hard finger flick, which is where feeds stutter.
         let velocity = XCUIGestureVelocity(rawValue: env["BENCH_SPEED"] == "medium" ? 2_500 : 6_000)

@@ -17,6 +17,9 @@ final class SwiftUIPostFeedViewController: UIViewController {
     private let orchestrator: BenchmarkOrchestrator?
     private let container: Container
     private var liveMetrics: LiveMetricsController?
+    /// Row positions for the layout-jump count. LazyVStack rows are not views the app can
+    /// query, so each row reports its own top; only in measured runs, to keep the picker plain.
+    private lazy var rowTops: PostRowTopStore? = container == .lazyVStack && orchestrator != nil ? PostRowTopStore() : nil
 
     init(container: Container, posts: [PostItem], imageSource: any ImageSource, harness: BenchmarkHarness,
          orchestrator: BenchmarkOrchestrator? = nil) {
@@ -34,7 +37,7 @@ final class SwiftUIPostFeedViewController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        let root = SwiftUIPostFeedView(container: container, posts: posts, imageSource: imageSource)
+        let root = SwiftUIPostFeedView(container: container, posts: posts, imageSource: imageSource, rowTops: rowTops)
         let hostVC = UIHostingController(rootView: root)
         addChild(hostVC)
         hostVC.view.frame = view.bounds
@@ -46,6 +49,7 @@ final class SwiftUIPostFeedViewController: UIViewController {
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         guard let sv = view.firstScrollView else { return }
+        if let store = rowTops { orchestrator?.rowTops = { store.tops } }
         orchestrator?.scrollViewReady(sv)
         if orchestrator == nil, liveMetrics == nil {
             let c = LiveMetricsController(scrollView: sv, harness: harness, imageMode: LaunchArguments().imageMode, runtimeLabel: title ?? "SwiftUI")
@@ -59,14 +63,19 @@ private struct SwiftUIPostFeedView: View {
     let container: SwiftUIPostFeedViewController.Container
     let posts: [PostItem]
     let imageSource: any ImageSource
+    let rowTops: PostRowTopStore?
 
     var body: some View {
         switch container {
         case .lazyVStack:
             ScrollView {
                 LazyVStack(spacing: 0) {
-                    ForEach(posts) { SwiftUIPostRow(post: $0, imageSource: imageSource) }
+                    ForEach(posts) { post in
+                        SwiftUIPostRow(post: post, imageSource: imageSource)
+                            .reportingTop(of: post.id, to: rowTops)
+                    }
                 }
+                .coordinateSpace(.named(PostRowTopStore.space))
             }
         case .list:
             List(posts) { post in
@@ -258,6 +267,25 @@ private struct SwiftUIPostImage: View {
                 guard let data = await imageSource.imageData(at: url) else { return }
                 raw = UIImage(data: data)
             }
+        }
+    }
+}
+
+/// Content-space row tops, written by the rows themselves; read by `LayoutJumpMonitor`.
+@MainActor
+final class PostRowTopStore {
+    static let space = "postFeed"
+    var tops: [Int: CGFloat] = [:]
+}
+
+private extension View {
+    /// Fires only when the row's layout changes, not on every scrolled frame.
+    @ViewBuilder
+    func reportingTop(of id: Int, to store: PostRowTopStore?) -> some View {
+        if let store {
+            onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(PostRowTopStore.space)).minY } action: { store.tops[id] = $0 }
+        } else {
+            self
         }
     }
 }

@@ -58,6 +58,9 @@ final class VelocityUIPostFeedViewController: UIViewController {
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         guard let scrollView = view.firstScrollView else { return }
+        orchestrator?.rowTops = { [weak scrollView] in
+            (scrollView as? FeedScrollView<PostItem>)?.debugMountedItemTops() ?? [:]
+        }
         orchestrator?.scrollViewReady(scrollView)
         if orchestrator == nil, liveMetrics == nil {
             let c = LiveMetricsController(scrollView: scrollView, harness: harness, imageMode: LaunchArguments().imageMode, runtimeLabel: "VelocityUI — Posts")
