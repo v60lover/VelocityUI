@@ -5,6 +5,26 @@ import XCTest
 import UIKit
 @testable import VelocityUI
 
+/// Serves a 2x2 JPEG synchronously for any URL.
+private final class ReadMoreImageProtocol: URLProtocol {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for r: URLRequest) -> URLRequest { r }
+    override func startLoading() {
+        let fmt = UIGraphicsImageRendererFormat()
+        fmt.scale = 1
+        let data = UIGraphicsImageRenderer(size: CGSize(width: 2, height: 2), format: fmt)
+            .jpegData(withCompressionQuality: 0.9) { ctx in
+                UIColor.systemBlue.setFill()
+                ctx.fill(CGRect(x: 0, y: 0, width: 2, height: 2))
+            }
+        let resp = URLResponse(url: request.url!, mimeType: "image/jpeg", expectedContentLength: data.count, textEncodingName: nil)
+        client?.urlProtocol(self, didReceive: resp, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: data)
+        client?.urlProtocolDidFinishLoading(self)
+    }
+    override func stopLoading() {}
+}
+
 /// "… more" cuts text to its line limit identically for measure, raster and tap; the app owns the
 /// expanded state through `onNodeTap`.
 @MainActor
@@ -150,6 +170,65 @@ final class ReadMoreTests: XCTestCase {
         await settle()
         let expanded = try XCTUnwrap(feed.frameMap[1])
         XCTAssertGreaterThan(expanded.height, collapsed.height + 20, "Lifting the limit must grow the cell")
+        await drainFeedWork(feed)
+    }
+
+    func testExpandingNeverShowsAFrameWithoutText() async throws {
+        let cfg = URLSessionConfiguration.ephemeral
+        cfg.protocolClasses = [ReadMoreImageProtocol.self]
+        let session = URLSession(configuration: cfg)
+        let feed = FeedScrollView<Post>(
+            environment: RenderEnvironment(session: session),
+            frame: CGRect(x: 0, y: 0, width: 390, height: 800),
+            warmWindow: .items(ahead: 10, behind: 10),
+            estimatedItemHeight: 300
+        )
+        feed.itemEquals = { $0.id == $1.id && $0.expanded == $1.expanded }
+        let body = (1...300).map { "word\($0)" }.joined(separator: " ")
+        feed.cellBuilder = { post in
+            HStackNode(alignment: .top, spacing: 10) {
+                AsyncImageNode(url: URL(string: "https://img.example.com/a\(post.id).jpg")!, aspectRatio: 1)
+                    .frame(width: 36, height: 36)
+                TextNode(body).lineLimit(post.expanded ? nil : 10).readMore("more", action: "expand")
+            }.padding(16)
+        }
+        var blankFrames: [String] = []
+        var stepNo = 0
+        var textID = -1
+        var textTop: CGFloat = 0
+        func step(_ label: String) {
+            feed.layoutSubviews()
+            stepNo += 1
+            guard let cell = feed.visibleCells[1] else { return blankFrames.append("\(stepNo) \(label): no cell") }
+            if !cell._debugIsContentRevealed { blankFrames.append("\(stepNo) \(label): content hidden") }
+            let screenBottom = feed.contentOffset.y + feed.bounds.height - cell.layer.frame.minY - textTop
+            let onScreen = cell._debugChunkLayers(for: textID).filter { $0.frame.minY < screenBottom }
+            if cell._debugPaintedBitmaps[textID] == nil || onScreen.contains(where: { !$0.hasImage }) {
+                blankFrames.append("\(stepNo) \(label): on-screen tiles \(onScreen.map { $0.hasImage ? 1 : 0 })")
+            }
+        }
+        func settle(_ label: String, record: Bool) async {
+            if record { step(label) } else { feed.layoutSubviews() }
+            let deadline = ContinuousClock.now.advanced(by: .seconds(10))
+            while ContinuousClock.now < deadline,
+                  !(feed.estimatedIndices.isEmpty && feed._pendingFragmentIndicesCount == 0
+                    && !feed._debugFragments(at: 1).isEmpty) {
+                await feed.pipeline.waitForCurrentPrefetch()
+                await Task.yield()
+                if record { step(label) } else { feed.layoutSubviews() }
+            }
+            if record { step(label) }
+        }
+        feed.items = (0..<3).map { Post(id: $0) }
+        await settle("collapsed", record: false)
+        let collapsedText = try XCTUnwrap(feed._debugFragments(at: 1).first { if case .text = $0.content { return true }; return false })
+        textID = collapsedText.id
+        textTop = collapsedText.frame.minY
+        XCTAssertNotNil(feed.visibleCells[1]?._debugPaintedBitmaps[textID], "collapsed text is painted")
+
+        feed.items = (0..<3).map { Post(id: $0, expanded: $0 == 1) }
+        await settle("expanding", record: true)
+        XCTAssertEqual(blankFrames, [], "the old text stays until the expanded text replaces it")
         await drainFeedWork(feed)
     }
 }

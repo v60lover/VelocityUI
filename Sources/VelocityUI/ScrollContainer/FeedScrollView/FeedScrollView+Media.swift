@@ -74,6 +74,17 @@ extension FeedScrollView {
         return demand
     }
 
+    /// True (and a repair is queued) while a painted cell awaiting a new layout would lose
+    /// visible text: some tile of the new layout inside the tile window is not drawn yet.
+    func holdsOldContent(_ cell: RenderCell, until entry: CellEntry, at index: Int) -> Bool {
+        guard _pendingFragmentIndices.contains(index), !cell.layerIdentityByFragmentID.isEmpty,
+              index < tables.count else { return false }
+        let missing = missingTileDemand(demandedRasterFragments(entry.fragments, at: index), table: tables[index], at: index)
+        guard missing.values.contains(where: { !$0.isEmpty }) else { return false }
+        repairScheduler.enqueue(index)
+        return true
+    }
+
     func demandedRasterFragments(_ fragments: [Fragment], at index: Int) -> [Fragment] {
         guard resolvedFrames.indices.contains(index) else { return [] }
         let viewport = blockViewport(for: resolvedFrames[index])

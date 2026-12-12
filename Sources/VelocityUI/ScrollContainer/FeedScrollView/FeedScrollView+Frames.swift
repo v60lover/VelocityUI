@@ -115,6 +115,8 @@ extension FeedScrollView {
             if wasAboveViewport, delta != 0 { contentOffset.y += delta }
             refined.append(index)
 
+            // A cell already showing content keeps it until the new layout's visible tiles are drawn.
+            if let cell = visibleCells[index], holdsOldContent(cell, until: entry, at: index) { continue }
             // Deliver real fragments to cells that were mounted during a WorkingRange miss.
             // Check visibleCells first so the set is not mutated when no cell is present.
             if let cell = visibleCells[index], _pendingFragmentIndices.remove(index) != nil {

@@ -96,7 +96,7 @@ extension FeedScrollView {
                         mountAccessibilityElement(for: index, frame: resolvedFrames[index], item: items[index])
                     }
                 }
-                if let entry = workingRange.entry(at: index) {
+                if let entry = workingRange.entry(at: index), !holdsOldContent(keptCell, until: entry, at: index) {
                     let ordinals = tables[index].leafOrdinals()
                     let syncMap = buildSyncMap(for: entry.fragments, table: tables[index], ordinals: ordinals, index: index)
                     // A tall paragraph scrolling into view inside an already-mounted cell enters
