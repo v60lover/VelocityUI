@@ -363,15 +363,18 @@ public struct HostingDescriptor: Sendable {
     /// nil for geometry-only slots built directly in tests.
     let content: HostedContentBox?
     let hostedSize: HostedSize
+    let verticalScroll: HostedVerticalScroll
     public let layoutHash: Int
     public let appearanceHash: Int
 
     /// The fixed size, or zero width for a fill-width slot (resolved at layout).
     public var size: CGSize { hostedSize.resolved(proposedWidth: 0) }
 
-    init(content: HostedContentBox?, hostedSize: HostedSize, layoutHash: Int, appearanceHash: Int) {
+    init(content: HostedContentBox?, hostedSize: HostedSize, verticalScroll: HostedVerticalScroll = .feed,
+         layoutHash: Int, appearanceHash: Int) {
         self.content = content
         self.hostedSize = hostedSize
+        self.verticalScroll = verticalScroll
         self.layoutHash = layoutHash
         self.appearanceHash = appearanceHash
     }

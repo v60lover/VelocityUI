@@ -2,6 +2,15 @@
 
 import CoreGraphics
 
+/// Who gets a one-finger vertical drag that starts on a hosted view.
+public enum HostedVerticalScroll: Sendable, Hashable {
+    /// The feed scrolls; the view keeps taps, pinches, horizontal and two-finger drags.
+    case feed
+    /// The view's own scroll view takes the drag while it can scroll that way; at its edge the
+    /// feed takes it. Ignored for a slot taller than the feed.
+    case inner
+}
+
 /// Declared slot size of a `HostingNode`. The view is never measured.
 public enum HostedSize: Sendable, Hashable {
     case fixed(CGSize)
@@ -95,6 +104,14 @@ enum HostedContentBox: Sendable {
 public struct HostingNode: RenderNode {
     let content: HostedContentBox
     public let size: HostedSize
+    public private(set) var verticalScroll: HostedVerticalScroll = .feed
+
+    /// Sets who gets vertical drags that start on this view. Default `.feed`.
+    public func verticalScroll(_ policy: HostedVerticalScroll) -> HostingNode {
+        var copy = self
+        copy.verticalScroll = policy
+        return copy
+    }
 
     public init<Content: HostedViewControllerContent>(_ content: Content, size: CGSize) {
         self.content = .controller(content)
@@ -136,11 +153,13 @@ public struct HostingNode: RenderNode {
     public var appearanceHash: Int {
         var h = Hasher()
         h.combine(content.hashable)
+        h.combine(verticalScroll)
         return h.finalize()
     }
 
     var descriptor: HostingDescriptor {
-        HostingDescriptor(content: content, hostedSize: size, layoutHash: layoutHash, appearanceHash: appearanceHash)
+        HostingDescriptor(content: content, hostedSize: size, verticalScroll: verticalScroll,
+                          layoutHash: layoutHash, appearanceHash: appearanceHash)
     }
 }
 #endif

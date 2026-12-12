@@ -23,6 +23,7 @@ final class HostedViewCoordinator: HostedViewOwner {
         var itemIndex = 0
         var frame: CGRect = .zero
         var seenPass = 0
+        var verticalScroll: HostedVerticalScroll = .feed
     }
 
     let store: HostedViewStore
@@ -89,6 +90,7 @@ final class HostedViewCoordinator: HostedViewOwner {
             slot.seenPass = pass
             slot.itemIndex = ref.itemIndex
             slot.frame = frame
+            slot.verticalScroll = ref.descriptor.verticalScroll
             let fraction = visibleFraction(of: frame, top: viewportTop, bottom: viewportBottom)
             let hosted = fraction > 0
                 ? store.request(ref.key, content: ref.content, appearanceHash: ref.descriptor.appearanceHash,
@@ -133,6 +135,22 @@ final class HostedViewCoordinator: HostedViewOwner {
 
     func tearDownAll() {
         for key in Array(slots.keys) { remove(key) }
+    }
+
+    // MARK: - Gestures
+
+    /// The placed view under `point` (feed content space) and its drag policy.
+    func hostedView(at point: CGPoint) -> (view: UIView, verticalScroll: HostedVerticalScroll)? {
+        for slot in slots.values {
+            if let view = slot.view, slot.frame.contains(point) { return (view, slot.verticalScroll) }
+        }
+        return nil
+    }
+
+    /// True when `view` is a placed hosted view or inside one.
+    func isInsideHostedView(_ view: UIView?) -> Bool {
+        guard let view else { return false }
+        return slots.values.contains { slot in slot.view.map { view.isDescendant(of: $0) } ?? false }
     }
 
     // MARK: - Item animations

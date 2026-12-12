@@ -509,10 +509,20 @@ public final class FeedScrollView<Item: Identifiable & Sendable>: UIScrollView, 
         updateTailFollowFromUserScroll()
     }
 
-    /// The scroll pan refuses to begin while a text selection is active.
+    /// The scroll pan refuses to begin while a text selection is active or when a hosted view
+    /// owns the drag; the long press ignores hosted views.
     public override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-        if gestureRecognizer === panGestureRecognizer, textSelection.isActive { return false }
+        if gestureRecognizer === panGestureRecognizer, textSelection.isActive || !hostedPanAllowsFeed() { return false }
+        if gestureRecognizer is UILongPressGestureRecognizer,
+           hostedViews.hostedView(at: gestureRecognizer.location(in: self)) != nil { return false }
         return super.gestureRecognizerShouldBegin(gestureRecognizer)
+    }
+
+    /// UIScrollView is its pan's delegate; this method is not in its Swift interface.
+    @objc func gestureRecognizer(
+        _ gestureRecognizer: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer
+    ) -> Bool {
+        gestureRecognizer === panGestureRecognizer && feedPanMustWait(for: other)
     }
 
     // MARK: - Tap handling
