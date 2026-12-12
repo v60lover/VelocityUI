@@ -322,7 +322,8 @@ log "matrix done in ${ELAPSED}s — $FAIL_COUNT failures"
 if [[ $SKIP_REPORT -eq 0 && $MATRIX_TOTAL -gt 0 ]]; then
   log "generating report…"
   REPORTER_DIR="$SCRIPTS_DIR/BenchmarkReporter"
-  swift run -c release --package-path "$REPORTER_DIR" BenchmarkReporter "$OUTPUT"
+  # xcrun pins the Xcode toolchain; a swiftly/older `swift` earlier on PATH cannot build tools-version 5.9.
+  xcrun swift run -c release --package-path "$REPORTER_DIR" BenchmarkReporter "$OUTPUT"
   log "report at $OUTPUT/report.csv + $OUTPUT/report.md"
 fi
 
