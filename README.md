@@ -8,7 +8,7 @@
 [![Platform](https://img.shields.io/badge/Platform-iOS%2017%2B-1575F9?logo=apple&logoColor=white)](https://developer.apple.com/ios/)
 [![SPM](https://img.shields.io/badge/SwiftPM-compatible-brightgreen?logo=swift&logoColor=white)](https://www.swift.org/package-manager/)
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
-[![Status](https://img.shields.io/badge/status-pre--1.0-yellow.svg)](CHANGELOG.md)
+[![Release](https://img.shields.io/badge/release-1.0.0-brightgreen.svg)](CHANGELOG.md)
 
 **High-performance scrolling feeds and grids for iOS, built in Swift 6.**
 
@@ -17,9 +17,7 @@ GIFs, video and styled text without dropping frames: layout runs off the main th
 path never awaits, and every cell is a pooled `CALayer` (no `UICollectionView`, no `UIView` per
 cell).
 
-> **Getting ready for 1.0 (`0.5.0`).** Everything planned for 1.0 is built and the public API has
-> been reviewed. Small API changes are still possible until the `1.0.0` tag. Release notes:
-> [`CHANGELOG.md`](CHANGELOG.md).
+> **Version `1.0.0`.** The public API is stable. Release notes: [`CHANGELOG.md`](CHANGELOG.md).
 
 ## Install
 
@@ -27,7 +25,7 @@ iOS 17+, Swift 6, Swift Package Manager. No third-party dependencies.
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/v60lover/VelocityUI.git", from: "0.5.0")
+    .package(url: "https://github.com/v60lover/VelocityUI.git", from: "1.0.0")
 ]
 ```
 
@@ -89,8 +87,8 @@ These are not supported in 1.0:
 
 VelocityUI follows [Semantic Versioning](https://semver.org). From 1.0, everything you can see with
 a plain `import VelocityUI` is stable: it only changes in a breaking way in 2.0. Declarations behind
-`@_spi(Diagnostics)` are for benchmarks and debugging and may change in any release. Before 1.0, a
-minor release may still break the API; [`CHANGELOG.md`](CHANGELOG.md) lists every break.
+`@_spi(Diagnostics)` are for benchmarks and debugging and may change in any release.
+[`CHANGELOG.md`](CHANGELOG.md) lists every break.
 
 ## Examples
 

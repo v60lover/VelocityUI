@@ -4,9 +4,31 @@ All notable changes to VelocityUI are documented here.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
-While the library is pre-1.0, minor (`0.x`) releases may include breaking API changes.
+Releases before 1.0 (`0.x`) could include breaking API changes in a minor version.
 
 ## [Unreleased]
+
+### Planned
+- Sectioned grids.
+
+## [1.0.0] — 2026-12-12
+
+First stable release. VelocityUI is now a focused library for feeds, grids and shelves with images,
+GIFs, video and styled text. From here, a breaking change to the public API means 2.0.
+
+### Added
+- **Shelves**: `ShelfNode` puts a horizontal scrolling row inside a vertical feed, with snap modes.
+- **Video and GIFs**: `AsyncVideoNode` and `AsyncGIFNode` play in cells, start and stop with
+  visibility, and show a poster first.
+- **Custom views**: `HostingNode` hosts a `UIView`, a view controller or a SwiftUI view in a cell.
+  `LiveLayerNode` hosts a custom `CALayer`.
+- **New nodes and modifiers**: `IconNode`, `FlowStackNode`, `.padding`, `.background`, `.overlay`
+  and `.animation(_:trigger:)`.
+- **Gestures**: `onTap`, `onNodeTap`, `onDoubleTap`, `onLongPress` and `onLinkTap`.
+- **Text**: tappable links, mentions and hashtags, text selection, and `readMore` for long text.
+- **Feed behavior**: pull-to-refresh (`onRefresh`), animated insert and remove (`itemAnimation`),
+  `contentPadding`, `warmUp`, and posts that stay in place when items change above them.
+- **Grids**: `gridSpan` lets an item take more than one column.
 
 ### Changed (breaking)
 - Public API reviewed for 1.0. Engine types (`NodeTable`, `Fragment`, `RenderPipeline`, caches,
@@ -25,17 +47,8 @@ While the library is pre-1.0, minor (`0.x`) releases may include breaking API ch
   the `markdown-archive` branch. Plain and styled `TextNode` text (runs, bubbles, leading bars,
   rules, tiled tall paragraphs, selection) stays.
 - Token streaming. The product is now a stable Texture alternative (feeds, grids, shelves, media,
-  static rich text). `StreamingMarkdownController` is replaced by `MarkdownDocument(markdown:theme:)`,
-  `FrozenBitmapStore` is now `BitmapCache` (`RenderEnvironment.bitmapCache`), and the hot-block
-  rasterizer stores and streaming delivery coordinator are gone.
-
-### Planned priority
-- Shelf layouts.
-- Tap handling for rendered content (tap, select text, etc).
-- Hosting view API for custom views
-- Sectioned grids
-- Gifs/Video handling
-- 
+  static rich text). `StreamingMarkdownController`, the hot-block rasterizer stores and the streaming
+  delivery coordinator are gone.
 
 ## [0.5.0] — 2026-09-08
 
@@ -109,6 +122,7 @@ the public API is still moving.
 - Requires iOS 17+, Swift 6, Xcode 16+.
 - Licensed under Apache-2.0.
 
-[Unreleased]: https://github.com/v60lover/VelocityUI/compare/0.5.0...HEAD
+[Unreleased]: https://github.com/v60lover/VelocityUI/compare/1.0.0...HEAD
+[1.0.0]: https://github.com/v60lover/VelocityUI/compare/12880cb...1.0.0
 [0.5.0]: https://github.com/v60lover/VelocityUI/compare/0.4.0...0.5.0
 [0.4.0]: https://github.com/v60lover/VelocityUI/releases/tag/0.4.0
