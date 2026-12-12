@@ -35,12 +35,15 @@ public struct Fragment: Sendable {
     public let content: FragmentContent
     /// Absolute frame in cell coordinates (origin relative to the cell's top-left corner).
     public let frame: CGRect
+    /// Text only: the column the text was measured in; raster and hit testing wrap at it.
+    public let textColumnWidth: CGFloat?
 
-    public init(id: Int, blockID: BlockID? = nil, content: FragmentContent, frame: CGRect) {
+    public init(id: Int, blockID: BlockID? = nil, content: FragmentContent, frame: CGRect, textColumnWidth: CGFloat? = nil) {
         self.id = id
         self.blockID = blockID
         self.content = content
         self.frame = frame
+        self.textColumnWidth = textColumnWidth
     }
 }
 
@@ -109,7 +112,9 @@ private nonisolated func collectFragments(
     func clippedFrame() -> CGRect? { clipped(drawFrame) }
     func appendLeaf(_ content: FragmentContent) {
         guard let frame = clippedFrame() else { return }
-        result.append(Fragment(id: nodeIndex, blockID: table.blockID(at: nodeIndex), content: content, frame: frame))
+        result.append(Fragment(
+            id: nodeIndex, blockID: table.blockID(at: nodeIndex), content: content, frame: frame,
+            textColumnWidth: layout.textColumnWidth))
     }
 
     switch table.nodes[nodeIndex] {

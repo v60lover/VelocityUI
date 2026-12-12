@@ -96,14 +96,14 @@ private func measureContent(
             }
             let totalFrame = CGRect(x: x, y: 0, width: outerWidth, height: outerHeight)
             guard padding != .zero else {
-                return ResolvedLayout(totalFrame: totalFrame, nodeIndex: nodeIndex)
+                return ResolvedLayout(totalFrame: totalFrame, nodeIndex: nodeIndex, textColumnWidth: width)
             }
             // contentFrame lives in the same local coordinate frame as totalFrame (both get
             // shifted together by a parent stack's `offsetBy`), so it must carry totalFrame's own
             // `x` offset (the alignment placement) in addition to the padding inset -- not just
             // the padding alone.
             let contentFrame = CGRect(x: x + padding.leading, y: padding.top, width: resolvedTextWidth, height: size.height)
-            return ResolvedLayout(totalFrame: totalFrame, contentFrame: contentFrame, nodeIndex: nodeIndex)
+            return ResolvedLayout(totalFrame: totalFrame, contentFrame: contentFrame, nodeIndex: nodeIndex, textColumnWidth: width)
         }
 
     case .image(let d):
@@ -175,7 +175,8 @@ private func applyFrame(
             totalFrame: slot,
             contentFrame: drawn,
             children: [],
-            nodeIndex: nodeIndex
+            nodeIndex: nodeIndex,
+            textColumnWidth: content.textColumnWidth
         )
     }
 

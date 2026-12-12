@@ -79,6 +79,7 @@ nonisolated func rasterizeTextArtifacts(
     let ordinals = table.leafOrdinals()
     return fragments.flatMap { fragment -> [TextBitmapArtifact] in
         guard case .text(let descriptor) = fragment.content else { return [] }
+        let layoutWidth = fragment.textColumnWidth ?? layoutWidth
         let key = canonicalBlockKey(boxedItemID: itemID, fragment: fragment, logicalOrdinal: ordinals[fragment.id] ?? fragment.id)
         if let grid = TextTileGrid(blockHeight: fragment.frame.height, scale: scale), descriptor.ruleColor == nil {
             return rasterizeTiledTextArtifacts(

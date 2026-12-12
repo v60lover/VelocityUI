@@ -15,7 +15,8 @@ nonisolated func textRasterFrames(_ fragments: [Fragment], artifacts: [TextBitma
         guard let size = sizes[fragment.id] else { return fragment }
         return Fragment(
             id: fragment.id, blockID: fragment.blockID, content: fragment.content,
-            frame: CGRect(origin: fragment.frame.origin, size: size)
+            frame: CGRect(origin: fragment.frame.origin, size: size),
+            textColumnWidth: fragment.textColumnWidth
         )
     }
 }

@@ -15,18 +15,22 @@ public struct ResolvedLayout: Sendable {
     /// Index of the corresponding node in NodeTable.nodes.
     /// -1 for manually constructed layouts (e.g. placeholder, test fixtures).
     public let nodeIndex: Int
+    /// Text leaves only: the column width the text was measured in, so raster wraps the same lines.
+    public let textColumnWidth: CGFloat?
 
     /// Creates a layout node with local child coordinates.
     public init(
         totalFrame: CGRect,
         contentFrame: CGRect? = nil,
         children: [ResolvedLayout] = [],
-        nodeIndex: Int = -1
+        nodeIndex: Int = -1,
+        textColumnWidth: CGFloat? = nil
     ) {
         self.totalFrame = totalFrame
         self.contentFrame = contentFrame
         self.children = children
         self.nodeIndex = nodeIndex
+        self.textColumnWidth = textColumnWidth
     }
 
     // Offsets totalFrame/contentFrame only — children stay in local coordinate space.
@@ -37,7 +41,8 @@ public struct ResolvedLayout: Sendable {
             totalFrame: totalFrame.offsetBy(dx: 0, dy: dy),
             contentFrame: contentFrame?.offsetBy(dx: 0, dy: dy),
             children: children,
-            nodeIndex: nodeIndex
+            nodeIndex: nodeIndex,
+            textColumnWidth: textColumnWidth
         )
     }
 
@@ -46,11 +51,19 @@ public struct ResolvedLayout: Sendable {
             totalFrame: totalFrame.offsetBy(dx: dx, dy: dy),
             contentFrame: contentFrame?.offsetBy(dx: dx, dy: dy),
             children: children,
-            nodeIndex: nodeIndex
+            nodeIndex: nodeIndex,
+            textColumnWidth: textColumnWidth
         )
     }
 
     public static let placeholder = ResolvedLayout(totalFrame: .zero)
+
+    /// The measured column of text node `node` anywhere in this tree, if it was laid out.
+    func textColumnWidth(ofNode node: Int) -> CGFloat? {
+        if nodeIndex == node { return textColumnWidth }
+        for child in children { if let w = child.textColumnWidth(ofNode: node) { return w } }
+        return nil
+    }
 
     /// Grows `totalFrame` by `insets` (keeping its origin) and moves the content in by
     /// (leading, top): a leaf's draw box via `contentFrame`, a container's `children`.
@@ -61,7 +74,7 @@ public struct ResolvedLayout: Sendable {
             width: totalFrame.width + insets.horizontal, height: totalFrame.height + insets.vertical)
         if children.isEmpty {
             let content = (contentFrame ?? totalFrame).offsetBy(dx: insets.leading, dy: insets.top)
-            return ResolvedLayout(totalFrame: total, contentFrame: content, nodeIndex: nodeIndex)
+            return ResolvedLayout(totalFrame: total, contentFrame: content, nodeIndex: nodeIndex, textColumnWidth: textColumnWidth)
         }
         return ResolvedLayout(
             totalFrame: total,

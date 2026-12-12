@@ -15,7 +15,7 @@ extension FeedScrollView {
                 || hit.descriptor.runs.contains(where: { $0.action != nil || (includeLinks && $0.linkURL != nil) })
         else { return nil }
         let origin = hit.drawRect.origin
-        let wrapWidth = textWrapWidth(hit.descriptor, columnWidth: measureWidth(for: containerWidth, at: index))
+        let wrapWidth = hit.wrapWidth
         let local = CGPoint(x: contentPoint.x - origin.x, y: contentPoint.y - origin.y)
         guard let span = textSpanHit(in: hit.descriptor, wrapWidth: wrapWidth, at: local, includeLinks: includeLinks)
         else { return nil }

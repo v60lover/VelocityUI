@@ -18,6 +18,8 @@ struct TextNodeHit {
     let rect: CGRect
     /// Where the text bitmap is drawn (inside bubble padding), in content coordinates.
     let drawRect: CGRect
+    /// The width the text wraps at, the same one its raster used.
+    let wrapWidth: CGFloat
 }
 
 extension FeedScrollView {
@@ -38,7 +40,13 @@ extension FeedScrollView {
         deepestNode(at: contentPoint, in: index) { (table, nodeIndex) -> (Int, TextDescriptor)? in
             guard case .text(let descriptor) = table.nodes[nodeIndex] else { return nil }
             return (nodeIndex, descriptor)
-        }.map { TextNodeHit(nodeIndex: $0.value.0, descriptor: $0.value.1, rect: $0.rect, drawRect: $0.drawRect) }
+        }.map { hit in
+            let column = currentLayout(at: index)?.textColumnWidth(ofNode: hit.value.0)
+                ?? measureWidth(for: containerWidth, at: index)
+            return TextNodeHit(
+                nodeIndex: hit.value.0, descriptor: hit.value.1, rect: hit.rect, drawRect: hit.drawRect,
+                wrapWidth: textWrapWidth(hit.value.1, columnWidth: column))
+        }
     }
 
     /// Shared tree walk: the deepest node whose `match` is non-nil and whose frame contains the
