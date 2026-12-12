@@ -101,6 +101,7 @@ private struct VelocityUIFeedView: View {
         .onTap { item, _ in toast("tap: row \(item.id)") }
         .onNodeTap { item, action, _ in toast("tap: row \(item.id) (action \(action.rawValue))") }
         .onDoubleTap { item, _ in toast("double tap: row \(item.id)") }
+        .onLinkTap { item, url, _ in toast("link: row \(item.id) \(url.absoluteString)") }
         .onLongPress { item, target, frame in
             toast("long press: row \(item.id) \(target) at \(Int(frame.minX)),\(Int(frame.minY)) \(Int(frame.width))x\(Int(frame.height))")
         }
@@ -117,13 +118,24 @@ private struct VelocityUIFeedView: View {
 private struct VelocityUIBenchmarkCell: RenderView {
     let item: BenchmarkItem
 
+    private static let caption = "random string \n "
+    private static let linkText = "read the story"
+    private static let captionRuns = [
+        TextRun(length: caption.utf16.count, font: .body, color: .primary),
+        TextRun(
+            length: linkText.utf16.count, font: .body,
+            color: VColorDescriptor(red: 0, green: 0.48, blue: 1, alpha: 1),
+            linkURL: URL(string: "https://example.com/story")
+        )
+    ]
+
     var renderBody: VStackNode {
         VStackNode(alignment: .leading, spacing: 8) {
             AsyncImageNode(url: item.imageURL, aspectRatio: CGFloat(item.aspectRatio), contentMode: .fill)
                 .cornerRadius(CGFloat(item.cornerRadius))
                 .placeholder(thumbnail: item.thumbnailData)
                 .placeholder(blurHash: item.blurHash)
-            TextNode("random string \n random string", font: .body).lineLimit(2)
+            TextNode(Self.caption + Self.linkText, font: .body, runs: Self.captionRuns).lineLimit(2)
             HStackNode(spacing: 4) {
                 TextNode("jhon doe")
                 SpacerNode()
