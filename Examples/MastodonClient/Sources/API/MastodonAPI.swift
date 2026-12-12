@@ -2,8 +2,8 @@
 
 import Foundation
 
-/// Read-only Mastodon client for endpoints that need no login: trending posts, trending tags
-/// and hashtag timelines.
+/// Read-only Mastodon client for endpoints that need no login: trending posts, trending tags,
+/// hashtag search and hashtag timelines.
 struct MastodonAPI: Sendable {
     let instance: URL
     let session: URLSession
@@ -27,6 +27,14 @@ struct MastodonAPI: Sendable {
 
     func trendingTags(limit: Int = 10) async throws -> [TrendingTag] {
         try await get("api/v1/trends/tags", query: ["limit": "\(limit)"])
+    }
+
+    /// Hashtags matching `query`. Works without login on mastodon.social.
+    func searchTags(_ query: String, limit: Int = 20) async throws -> [TrendingTag] {
+        struct Results: Decodable { let hashtags: [TrendingTag] }
+        let results: Results = try await get(
+            "api/v2/search", query: ["q": query, "type": "hashtags", "limit": "\(limit)"])
+        return results.hashtags
     }
 
     private func get<T: Decodable>(_ path: String, query: [String: String]) async throws -> T {

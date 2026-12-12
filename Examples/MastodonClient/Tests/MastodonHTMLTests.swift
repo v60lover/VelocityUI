@@ -50,4 +50,12 @@ final class MastodonHTMLTests: XCTestCase {
         XCTAssertEqual(RelativeTime.short(from: now.addingTimeInterval(-3 * 3600), to: now), "3h")
         XCTAssertEqual(RelativeTime.short(from: now.addingTimeInterval(-90), to: now), "1m")
     }
+
+    func testTagSearchDecodesWeeklyUses() throws {
+        let json = #"{"name":"Caturday","url":"x","history":[{"day":"1","uses":"242","accounts":"9"},{"day":"0","uses":"8","accounts":"1"}]}"#
+        let tag = try MastodonAPI.decoder.decode(TrendingTag.self, from: Data(json.utf8))
+        XCTAssertEqual(tag.name, "Caturday")
+        XCTAssertEqual(tag.recentUses, 250)
+        XCTAssertEqual(TrendingTag(name: "x", history: nil).recentUses, 0)
+    }
 }

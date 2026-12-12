@@ -83,4 +83,15 @@ struct CustomEmoji: Decodable, Sendable {
 
 struct TrendingTag: Decodable, Sendable {
     let name: String
+    /// Daily usage, newest day first; usually the last 7 days.
+    let history: [Day]?
+
+    struct Day: Decodable, Sendable {
+        let uses: String
+    }
+
+    /// Posts with this tag over the days in `history`.
+    var recentUses: Int {
+        (history ?? []).reduce(0) { $0 + (Int($1.uses) ?? 0) }
+    }
 }

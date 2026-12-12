@@ -13,7 +13,8 @@ final class TimelineStore {
 
     // Filled lazily from `body`, so it must not trigger observation.
     @ObservationIgnored private var entries: [TimelineSource: Entry] = [:]
-    private(set) var trendingTags: [String] = []
+    private(set) var trending: [TrendingTag] = []
+    var trendingTags: [String] { trending.map(\.name) }
     let api: MastodonAPI
 
     init(api: MastodonAPI) { self.api = api }
@@ -26,19 +27,23 @@ final class TimelineStore {
     }
 
     func loadTrendingTags() async {
-        guard trendingTags.isEmpty else { return }
-        trendingTags = (try? await api.trendingTags().map(\.name)) ?? ["photography", "caturday", "art"]
+        guard trending.isEmpty else { return }
+        trending = (try? await api.trendingTags())
+            ?? ["photography", "caturday", "art"].map { TrendingTag(name: $0, history: nil) }
     }
 }
 
-/// Threads-like home: centered mark, two top tabs, the feed, and a bottom bar.
+/// Threads-like home: centered mark, two top tabs, the feed, and a bottom bar that switches
+/// between the feed and tag search.
 struct HomeScreen: View {
     @State private var store = TimelineStore(api: MastodonAPI())
+    @State private var section: Page = .home
     @State private var tab: Tab = .trending
     @State private var selectedTag = "photography"
     @State private var notice: String?
 
     enum Tab: String, CaseIterable { case trending = "Trending", tags = "Tags" }
+    enum Page { case home, search }
 
     private var source: TimelineSource {
         tab == .trending ? .trending : .tag(selectedTag)
@@ -46,11 +51,16 @@ struct HomeScreen: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            header
-            if tab == .tags { tagChips }
-            Divider()
-            feed
-            BottomBar { notice = "Needs login (client v2)" }
+            switch section {
+            case .home:
+                header
+                if tab == .tags { tagChips }
+                Divider()
+                feed
+            case .search:
+                SearchScreen(api: store.api, trending: store.trending, openTag: open(tag:))
+            }
+            BottomBar(section: $section) { notice = "Needs login (client v2)" }
         }
         .background(Color.white)
         .overlay(alignment: .bottom) { noticeBanner }
@@ -112,12 +122,15 @@ struct HomeScreen: View {
         let entry = store.entry(for: source)
         return TimelineFeed(
             model: entry.model, environment: entry.environment,
-            openTag: { tag in
-                selectedTag = tag.lowercased()
-                tab = .tags
-            },
+            openTag: open(tag:),
             notice: { notice = $0 })
         .id(source)
+    }
+
+    private func open(tag: String) {
+        selectedTag = tag.lowercased()
+        tab = .tags
+        section = .home
     }
 
     @ViewBuilder
@@ -138,19 +151,25 @@ struct HomeScreen: View {
     }
 }
 
-/// Threads' five-icon bottom bar. Only Home works until the client has login.
+/// Threads' five-icon bottom bar. Home and Search work; the rest need login (client v2).
 private struct BottomBar: View {
+    @Binding var section: HomeScreen.Page
     let needsLogin: () -> Void
+
+    private static let items: [(symbol: String, section: HomeScreen.Page?)] = [
+        ("house", .home), ("magnifyingglass", .search), ("plus.square", nil), ("heart", nil), ("person", nil),
+    ]
 
     var body: some View {
         HStack {
-            ForEach(["house.fill", "magnifyingglass", "plus.square", "heart", "person"], id: \.self) { symbol in
+            ForEach(Self.items, id: \.symbol) { item in
+                let selected = item.section == section
                 Button {
-                    if symbol != "house.fill" { needsLogin() }
+                    if let target = item.section { section = target } else { needsLogin() }
                 } label: {
-                    Image(systemName: symbol)
-                        .font(.system(size: 22, weight: symbol == "house.fill" ? .semibold : .regular))
-                        .foregroundStyle(symbol == "house.fill" ? Color.primary : Color(white: 0.6))
+                    Image(systemName: selected && item.symbol == "house" ? "house.fill" : item.symbol)
+                        .font(.system(size: 22, weight: selected ? .semibold : .regular))
+                        .foregroundStyle(selected ? Color.primary : Color(white: 0.6))
                         .frame(maxWidth: .infinity, minHeight: 48)
                 }
                 .buttonStyle(.plain)
