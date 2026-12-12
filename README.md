@@ -8,7 +8,7 @@
 [![Platform](https://img.shields.io/badge/Platform-iOS%2017%2B-1575F9?logo=apple&logoColor=white)](https://developer.apple.com/ios/)
 [![SPM](https://img.shields.io/badge/SwiftPM-compatible-brightgreen?logo=swift&logoColor=white)](https://www.swift.org/package-manager/)
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
-[![Status](https://img.shields.io/badge/status-early%20beta-orange.svg)](CHANGELOG.md)
+[![Status](https://img.shields.io/badge/status-pre--1.0-yellow.svg)](CHANGELOG.md)
 
 **High-performance scrolling feeds and grids for iOS, built in Swift 6.**
 
@@ -17,8 +17,9 @@ GIFs, video and styled text without dropping frames: layout runs off the main th
 path never awaits, and every cell is a pooled `CALayer` (no `UICollectionView`, no `UIView` per
 cell).
 
-> **Early beta (`0.5.0`).** The engine works end to end, but the public API may still change
-> before `1.0`. Release notes: [`CHANGELOG.md`](CHANGELOG.md).
+> **Getting ready for 1.0 (`0.5.0`).** Everything planned for 1.0 is built and the public API has
+> been reviewed. Small API changes are still possible until the `1.0.0` tag. Release notes:
+> [`CHANGELOG.md`](CHANGELOG.md).
 
 ## Install
 
@@ -67,6 +68,29 @@ struct FeedScreen: View {
 
 `AsyncFeed` is a regular SwiftUI view. Changing `items` animates inserts and removals by default
 (`.itemAnimation(nil)` turns that off). Pass a `GridLayout` for multi-column grids.
+
+The example above is compiled by the test suite (`Tests/VelocityUITests/DSL/ReadmeExampleTests.swift`),
+so it always matches the current API.
+
+## Limitations in 1.0
+
+These are not supported in 1.0:
+
+- Right-to-left text and layout.
+- An inverted, chat-style feed that grows from the bottom.
+- Masonry (Pinterest-style) layout, sectioned grids with headers, and custom layout strategies.
+  Layouts are `.vertical(...)` and `.grid(...)`.
+- Pinch to change the number of grid columns.
+- Lottie animations.
+- `HostingNode` views (custom `UIView`s) need a size up front, and only a few are live at once
+  (6 by default). Views waiting their turn show a placeholder.
+
+## Versioning
+
+VelocityUI follows [Semantic Versioning](https://semver.org). From 1.0, everything you can see with
+a plain `import VelocityUI` is stable: it only changes in a breaking way in 2.0. Declarations behind
+`@_spi(Diagnostics)` are for benchmarks and debugging and may change in any release. Before 1.0, a
+minor release may still break the API; [`CHANGELOG.md`](CHANGELOG.md) lists every break.
 
 ## Examples
 

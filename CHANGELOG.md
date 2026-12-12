@@ -8,6 +8,16 @@ While the library is pre-1.0, minor (`0.x`) releases may include breaking API ch
 
 ## [Unreleased]
 
+### Changed (breaking)
+- Public API reviewed for 1.0. Engine types (`NodeTable`, `Fragment`, `RenderPipeline`, caches,
+  actors, `RenderCell`, layout providers and others) are now internal.
+- `RenderEnvironment()` takes app settings only. Benchmark observers moved to
+  `RenderEnvironment(diagnostics: RenderDiagnostics(...))`, available with
+  `@_spi(Diagnostics) import VelocityUI`. The init that takes every collaborator is internal.
+- `GridLayout` is a struct: `.vertical(...)` and `.grid(...)` work as before; `.custom` is gone.
+- `MessageRole` and `TextNode.messageRole(_:)` are internal. `TextNode.init` no longer takes
+  `blockID`.
+
 ### Removed
 - Markdown, code blocks, tables and math. `MarkdownDocument`, the Markdown parser, tree-sitter
   highlighting, horizontal code/table scrolling and the vendored SwaTex math engine are gone, along
