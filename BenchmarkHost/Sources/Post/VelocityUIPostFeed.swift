@@ -88,8 +88,7 @@ struct VelocityUIPostCell: RenderView {
                 TextNode(post.headerText, font: VPostStyle.body, color: VPostStyle.secondary, lineLimit: 1,
                          lineBreakMode: .byTruncatingTail, runs: headerRuns)
                 SpacerNode()
-                IconNode(systemName: "ellipsis", size: VPostStyle.iconBox("ellipsis", 15, .semibold),
-                         weight: .semibold, tint: VPostStyle.text)
+                VPostStyle.icon("ellipsis", 15, .semibold)
             }
             TextNode(post.body, font: VPostStyle.body, color: VPostStyle.text, runs: bodyRuns)
             if !post.media.isEmpty { media }
@@ -153,8 +152,7 @@ struct VelocityUIPostCell: RenderView {
         return HStackNode(alignment: .center, spacing: PostStyle.actionSpacing) {
             for (symbol, count) in zip(PostStyle.actionSymbols, counts) {
                 HStackNode(alignment: .center, spacing: PostStyle.actionInnerSpacing) {
-                    IconNode(systemName: symbol, size: VPostStyle.iconBox(symbol, PostStyle.iconSize, .regular),
-                             weight: .regular, tint: VPostStyle.text)
+                    VPostStyle.icon(symbol, PostStyle.iconSize, .regular)
                     if count > 0 {
                         TextNode(PostCount.short(count), font: VPostStyle.meta, color: VPostStyle.count, lineLimit: 1)
                     }
@@ -175,12 +173,16 @@ enum VPostStyle {
     static let link = color(PostStyle.link)
     static let hairline = color(PostStyle.hairline)
 
-    /// UIKit and SwiftUI size a symbol by font point size; IconNode by the side of its square box.
-    /// The box is the symbol's own size at that point size, so the glyphs come out equal.
-    static func iconBox(_ symbol: String, _ pointSize: CGFloat, _ weight: UIImage.SymbolWeight) -> CGFloat {
+    /// UIKit and SwiftUI size a symbol by font point size; IconNode aspect-fits it in a square box.
+    /// A box as wide as the symbol gives the same glyph, and a frame as tall as the symbol keeps
+    /// the row as tall as in UIKit (the glyph fills exactly that height inside the square).
+    static func icon(_ symbol: String, _ pointSize: CGFloat, _ weight: UIImage.SymbolWeight) -> any RenderNode {
         let config = UIImage.SymbolConfiguration(pointSize: pointSize, weight: weight)
-        guard let size = UIImage(systemName: symbol, withConfiguration: config)?.size else { return pointSize }
-        return max(size.width, size.height).rounded(.up)
+        let size = UIImage(systemName: symbol, withConfiguration: config)?.size ?? CGSize(width: pointSize, height: pointSize)
+        let box = max(size.width, size.height)
+        let vWeight = VIconWeight(rawValue: weight.rawValue) ?? .regular
+        return IconNode(systemName: symbol, size: box, weight: vWeight, tint: text)
+            .frame(width: size.width, height: size.height)
     }
 
     /// VFontDescriptor stores a UIFont.Weight as its Double bit pattern (see MastodonClient Style).
