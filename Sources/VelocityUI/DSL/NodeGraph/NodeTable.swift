@@ -136,8 +136,12 @@ public struct TextRun: Sendable, Hashable {
     public let strikethroughStyle: Int
     /// Drawn into the bitmap as a `.backgroundColor` attribute — never a CALayer cornerRadius.
     public let backgroundColor: VColorDescriptor?
-    /// Carried as an `.link` attribute for a later hit-test pass to resolve.
+    /// Drawn as an `.link` attribute; a tap on it reaches `onLinkTap`.
     public let linkURL: URL?
+    /// Makes the span tappable like an `.action` node (e.g. an @mention or #hashtag): a tap on it
+    /// reaches `onNodeTap` with this id. Never drawn and not part of `layoutHash`/`appearanceHash`,
+    /// so changing only the id causes no relayout or repaint. Wins over `linkURL` if both are set.
+    public let action: ActionID?
 
     public init(
         length: Int,
@@ -146,7 +150,8 @@ public struct TextRun: Sendable, Hashable {
         underlineStyle: Int = 0,
         strikethroughStyle: Int = 0,
         backgroundColor: VColorDescriptor? = nil,
-        linkURL: URL? = nil
+        linkURL: URL? = nil,
+        action: ActionID? = nil
     ) {
         self.length = length
         self.font = font
@@ -155,6 +160,7 @@ public struct TextRun: Sendable, Hashable {
         self.strikethroughStyle = strikethroughStyle
         self.backgroundColor = backgroundColor
         self.linkURL = linkURL
+        self.action = action
     }
 }
 

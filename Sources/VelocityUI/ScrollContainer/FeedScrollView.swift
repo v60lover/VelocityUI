@@ -524,8 +524,8 @@ public final class FeedScrollView<Item: Identifiable & Sendable>: UIScrollView, 
             onNodeTap?(items[index], hit.actionID, convert(hit.rect, to: nil))
             return
         }
-        if let link = resolveTappedLink(at: contentPoint, in: index) {
-            onLinkTap?(items[index], link.url, convert(link.rect, to: nil))
+        if let span = resolveTappedTextSpan(at: contentPoint, in: index) {
+            fireTextSpan(span.target, rect: span.rect, at: index)
             return
         }
         if let hit = resolveTappedAction(at: contentPoint, in: index) {

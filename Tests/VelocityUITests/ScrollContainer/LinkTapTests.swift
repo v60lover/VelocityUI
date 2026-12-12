@@ -50,15 +50,15 @@ final class LinkTapTests: XCTestCase {
 
     func testSingleLineLinkHasOneRectAndOnlyItResolves() throws {
         let text = descriptor(prefix: "Plain words then ", link: "the link", suffix: " and more")
-        let links = textLinkRects(in: text, wrapWidth: 1000)
+        let links = textSpanRects(in: text, wrapWidth: 1000, includeLinks: true)
         XCTAssertEqual(links.count, 1)
         let rects = try XCTUnwrap(links.first?.1)
         XCTAssertEqual(rects.count, 1, "A link on one line must yield exactly one rect")
         let rect = rects[0]
         XCTAssertGreaterThan(rect.minX, 20, "The link must start after the plain prefix, not at the line start")
 
-        XCTAssertEqual(textLinkHit(in: text, wrapWidth: 1000, at: center(rect))?.url, Self.url)
-        XCTAssertNil(textLinkHit(in: text, wrapWidth: 1000, at: CGPoint(x: 5, y: rect.midY)),
+        XCTAssertEqual(textSpanHit(in: text, wrapWidth: 1000, at: center(rect), includeLinks: true)?.target, .link(Self.url))
+        XCTAssertNil(textSpanHit(in: text, wrapWidth: 1000, at: CGPoint(x: 5, y: rect.midY), includeLinks: true),
                      "A tap on the plain prefix must not resolve the link")
     }
 
@@ -67,13 +67,13 @@ final class LinkTapTests: XCTestCase {
             prefix: "Start ", link: "read the whole long story on our website today", suffix: " end"
         )
         let wrapWidth: CGFloat = 140
-        let rects = try XCTUnwrap(textLinkRects(in: text, wrapWidth: wrapWidth).first?.1)
+        let rects = try XCTUnwrap(textSpanRects(in: text, wrapWidth: wrapWidth, includeLinks: true).first?.1)
         XCTAssertGreaterThanOrEqual(rects.count, 2, "A wrapped link must yield one rect per line")
         XCTAssertEqual(Set(rects.map(\.minY)).count, rects.count, "Each rect must sit on its own line")
         for rect in rects {
             XCTAssertLessThanOrEqual(rect.maxX, wrapWidth + 1, "Rects must stay inside the wrap width")
-            XCTAssertEqual(textLinkHit(in: text, wrapWidth: wrapWidth, at: center(rect))?.url, Self.url)
-            XCTAssertEqual(textLinkHit(in: text, wrapWidth: wrapWidth, at: center(rect))?.rect, rect,
+            XCTAssertEqual(textSpanHit(in: text, wrapWidth: wrapWidth, at: center(rect), includeLinks: true)?.target, .link(Self.url))
+            XCTAssertEqual(textSpanHit(in: text, wrapWidth: wrapWidth, at: center(rect), includeLinks: true)?.rect, rect,
                            "The hit must report the touched line's rect")
         }
     }
@@ -83,8 +83,8 @@ final class LinkTapTests: XCTestCase {
             content: "No links here", font: Self.font, color: Self.black, lineLimit: nil, lineBreakMode: 0,
             layoutHash: 0, appearanceHash: 0
         )
-        XCTAssertFalse(textHasLinks(text))
-        XCTAssertNil(textLinkHit(in: text, wrapWidth: 300, at: CGPoint(x: 10, y: 10)))
+        XCTAssertTrue(textSpans(text, includeLinks: true).isEmpty)
+        XCTAssertNil(textSpanHit(in: text, wrapWidth: 300, at: CGPoint(x: 10, y: 10), includeLinks: true))
     }
 
     // MARK: - Feed routing
@@ -129,7 +129,7 @@ final class LinkTapTests: XCTestCase {
         let textPoint = CGPoint(x: cell.minX + textFragment.frame.midX, y: cell.minY + textFragment.frame.midY)
         let hit = try XCTUnwrap(feed.resolveTextNode(at: textPoint, in: 1))
         let wrap = textWrapWidth(hit.descriptor, columnWidth: feed.measureWidth(for: feed.containerWidth, at: 1))
-        let linkRect = try XCTUnwrap(textLinkRects(in: hit.descriptor, wrapWidth: wrap).first?.1.first)
+        let linkRect = try XCTUnwrap(textSpanRects(in: hit.descriptor, wrapWidth: wrap, includeLinks: true).first?.1.first)
         let origin = hit.drawRect.origin
         let link = CGPoint(x: origin.x + linkRect.midX, y: origin.y + linkRect.midY)
         let plain = CGPoint(x: origin.x + 4, y: origin.y + linkRect.midY)
