@@ -140,7 +140,7 @@ public final class FeedScrollView<Item: Identifiable & Sendable>: UIScrollView, 
     // MARK: - State
 
     /// NodeTables in display order. Parallel to `items`.
-    var tables: [NodeTable] = [] { didSet { shelves.tablesDidChange(); mediaRefsDirty = true } }
+    var tables: [NodeTable] = [] { didSet { shelves.tablesDidChange(); hostedViews.tablesDidChange(); mediaRefsDirty = true } }
     /// `.gif` / `.video` fragments across `tables`, rebuilt lazily after `tables` changes.
     var mediaRefs: [MediaFragmentRef] = []
     var mediaRefsDirty = true
@@ -190,6 +190,8 @@ public final class FeedScrollView<Item: Identifiable & Sendable>: UIScrollView, 
 
     /// Hosts the shelf controllers for `.shelf` leaves — see `ShelfHostCoordinator`.
     let shelves: ShelfHostCoordinator
+    /// Places `HostingNode` views — see `HostedViewCoordinator`.
+    let hostedViews: HostedViewCoordinator
 
     /// Leading index sent to pipeline on last boundary crossing.
     var lastNotifiedLeadingIndex: Int = -1
@@ -364,6 +366,7 @@ public final class FeedScrollView<Item: Identifiable & Sendable>: UIScrollView, 
         )
         self.shelves = ShelfHostCoordinator(
             environment: environment, cellPool: cellPool, mediaDispatcher: mediaDispatcher)
+        self.hostedViews = HostedViewCoordinator(store: environment.hostedViews)
         self.mediaTracker = MediaVisibilityTracker(sink: environment.mediaVisibilitySink)
         super.init(frame: frame)
         showsVerticalScrollIndicator = true
@@ -374,6 +377,7 @@ public final class FeedScrollView<Item: Identifiable & Sendable>: UIScrollView, 
         addSubview(interactionOverlay)
         installSingleTapRecognizer()
         shelves.onTap = { [weak self] point in self?.handleTap(at: point) }
+        hostedViews.onChange = { [weak self] in self?.setNeedsLayout() }
 
         installTextSelection()
 
@@ -404,6 +408,7 @@ public final class FeedScrollView<Item: Identifiable & Sendable>: UIScrollView, 
         MainActor.assumeIsolated {
             for cell in visibleCells.values { cell.cancelPendingMedia() }
             shelves.tearDownAll()
+            hostedViews.tearDownAll()
             mediaTracker.unmountAll()
             if let contentSizeCategoryObserver {
                 notificationCenter.removeObserver(contentSizeCategoryObserver)

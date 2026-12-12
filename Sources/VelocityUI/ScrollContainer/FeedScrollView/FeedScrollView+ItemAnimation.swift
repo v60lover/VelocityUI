@@ -47,6 +47,7 @@ extension FeedScrollView {
             returnToPool(cell)
             return
         }
+        hostedViews.fadeOutViews(ofItemID: id, duration: plan.duration)
         itemAnimation.departing[ObjectIdentifier(cell)] = cell
         itemAnimation.retiredThisChange.append(cell)
         CATransaction.begin()
@@ -84,9 +85,11 @@ extension FeedScrollView {
                 let slide = Self.basicAnimation(keyPath: "position.y", from: dy, to: 0, duration: plan.duration)
                 slide.isAdditive = true
                 cell.layer.add(slide, forKey: "velocity.itemSlide")
+                hostedViews.mirror(slide, forKey: "velocity.itemSlide", itemIndex: index)
             case .fadeIn:
-                cell.layer.add(Self.basicAnimation(keyPath: "opacity", from: 0, to: 1, duration: plan.duration),
-                               forKey: "velocity.itemFadeIn")
+                let fade = Self.basicAnimation(keyPath: "opacity", from: 0, to: 1, duration: plan.duration)
+                cell.layer.add(fade, forKey: "velocity.itemFadeIn")
+                hostedViews.mirror(fade, forKey: "velocity.itemFadeIn", itemIndex: index)
             case nil:
                 continue
             }

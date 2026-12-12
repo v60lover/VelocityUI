@@ -15,6 +15,7 @@ extension FeedScrollView {
     func updateVisibleCells() -> Range<Int> {
         guard !resolvedFrames.isEmpty else {
             if !shelves.hosts.isEmpty { shelves.tearDownAll() }
+            if !hostedViews.isIdle { hostedViews.tearDownAll() }
             mediaTracker.unmountAll()
             return 0..<0
         }
@@ -216,6 +217,7 @@ extension FeedScrollView {
         }
 
         syncShelves(keep: keepRange)
+        syncHostedViews(keep: keepRange)
         reportMediaVisibility(keep: keepRange, viewportTop: viewportTop)
         reportPlaceholderExposure()
         syncContentSize()

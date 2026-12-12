@@ -25,6 +25,8 @@ public final class RenderEnvironment: Sendable {
     public let videoPreparation: VideoPreparationActor
     /// Main-actor owner of this feed's live layers (`LiveLayerNode`), fed by `mediaVisibilitySink`.
     public let liveLayers: LiveLayerController
+    /// Live `HostingNode` views: attach budget, parking and the one-build-per-frame commit.
+    public let hostedViews: HostedViewStore
     /// Plays `.animation(_:trigger:)` on node layers; remembers triggers across recycle.
     public let nodeAnimations: NodeAnimationPlayer
     /// Rasters for `IconNode`s, drawn synchronously by cells on mount and on a glyph toggle.
@@ -104,6 +106,7 @@ public final class RenderEnvironment: Sendable {
         evictionObserver: (@Sendable (MediaEvictionTarget) -> Void)? = nil,
         gifPlayback: GIFPlaybackDriver? = nil,
         liveLayers: LiveLayerController? = nil,
+        hostedViews: HostedViewStore? = nil,
         nodeAnimations: NodeAnimationPlayer? = nil,
         iconRasters: IconRasterCache? = nil
     ) {
@@ -130,6 +133,7 @@ public final class RenderEnvironment: Sendable {
         self.gifActor = gifActor
         self.gifPlayback = gifPlayback
         self.liveLayers = liveLayers
+        self.hostedViews = hostedViews ?? HostedViewStore(notificationCenter: notificationCenter)
         self.videoController = videoController
         self.videoPreparation = videoPreparation
         self.bitmapCache = bitmapCache
@@ -184,7 +188,9 @@ public final class RenderEnvironment: Sendable {
         shelfSurfacePoolCapacity: Int = 4,
         mediaVisibilitySink: (any MediaVisibilitySink)? = nil,
         notificationCenter: NotificationCenter = .default,
-        evictionObserver: (@Sendable (MediaEvictionTarget) -> Void)? = nil
+        evictionObserver: (@Sendable (MediaEvictionTarget) -> Void)? = nil,
+        hostedViewCapacity: Int = 3,
+        hostedViewParking: Int = 8
     ) {
         let dc = DimensionCache(session: session)
         let videoPrep = VideoPreparationActor(dimensionCache: dc, session: session)
@@ -211,7 +217,10 @@ public final class RenderEnvironment: Sendable {
             shelfSurfacePoolCapacity: shelfSurfacePoolCapacity,
             mediaVisibilitySink: mediaVisibilitySink,
             notificationCenter: notificationCenter,
-            evictionObserver: evictionObserver
+            evictionObserver: evictionObserver,
+            hostedViews: HostedViewStore(
+                capacity: hostedViewCapacity, parkingCapacity: hostedViewParking,
+                notificationCenter: notificationCenter)
         )
     }
 }

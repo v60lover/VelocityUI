@@ -16,6 +16,15 @@ extension FeedScrollView {
             displayScale: max(1, traitCollection.displayScale))
     }
 
+    /// Positions `HostingNode` views and their placeholders for the current viewport.
+    func syncHostedViews(keep: Range<Int>) {
+        let top = contentOffset.y
+        hostedViews.sync(
+            in: self, below: interactionOverlay, tables: tables, itemFrames: resolvedFrames,
+            cells: visibleCells, fragments: { currentFragments(at: $0) }, keep: keep,
+            viewportTop: top, viewportBottom: top + bounds.height)
+    }
+
     /// Boundary-event half: residency from the shelves in the prefetch window. Never per frame.
     func updateShelfResidency(keep: Range<Int>) {
         let top = contentOffset.y
