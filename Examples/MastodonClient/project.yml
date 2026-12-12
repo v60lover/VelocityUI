@@ -1,0 +1,84 @@
+name: MastodonClient
+
+options:
+  bundleIdPrefix: com.velocityui
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+  generateEmptyDirectories: false
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+  configs:
+    Debug:
+      ONLY_ACTIVE_ARCH: YES
+      SWIFT_ACTIVE_COMPILATION_CONDITIONS: "DEBUG $(inherited)"
+      SWIFT_OPTIMIZATION_LEVEL: "-Onone"
+    Release:
+      SWIFT_COMPILATION_MODE: wholemodule
+      VALIDATE_PRODUCT: YES
+
+packages:
+  VelocityUI:
+    path: ../..
+
+targets:
+  MastodonClient:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources
+    dependencies:
+      - package: VelocityUI
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.velocityui.MastodonClient
+        PRODUCT_NAME: "$(TARGET_NAME)"
+        DEVELOPMENT_TEAM: KTSADV9433
+        CODE_SIGN_STYLE: Automatic
+        CURRENT_PROJECT_VERSION: 1
+        MARKETING_VERSION: "0.1"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CADisableMinimumFrameDurationOnPhone: YES
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        # Light only until VelocityUI has theme support (VelocityUI-hhtt).
+        INFOPLIST_KEY_UIUserInterfaceStyle: Light
+        TARGETED_DEVICE_FAMILY: "1"
+        LD_RUNPATH_SEARCH_PATHS:
+          - $(inherited)
+          - "@executable_path/Frameworks"
+
+  MastodonClientTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: Tests
+    dependencies:
+      - target: MastodonClient
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.velocityui.MastodonClientTests
+        PRODUCT_NAME: "$(TARGET_NAME)"
+        DEVELOPMENT_TEAM: KTSADV9433
+        CODE_SIGN_STYLE: Automatic
+        GENERATE_INFOPLIST_FILE: YES
+        TARGETED_DEVICE_FAMILY: "1"
+
+schemes:
+  MastodonClient:
+    build:
+      targets:
+        MastodonClient: all
+        MastodonClientTests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - MastodonClientTests
+    profile:
+      config: Release
+    archive:
+      config: Release

@@ -39,6 +39,7 @@ implement.md
 BenchmarkHost/build/
 BenchmarkHost/results/
 BenchmarkHost/BenchmarkHost.xcodeproj/
+Examples/MastodonClient/MastodonClient.xcodeproj/
 BenchmarkHost/Vendor/Texture/
 notes.txt
 PIPELINE_MAP.md
