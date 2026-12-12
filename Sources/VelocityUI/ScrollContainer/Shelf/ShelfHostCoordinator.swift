@@ -51,11 +51,12 @@ final class ShelfHostCoordinator {
 
     // MARK: - Residency (boundary event)
 
-    /// Applies the gate for the shelves inside the outer prefetch window, most visible first.
-    /// Returns true when residency changed, so the caller can mount newly resident shelves.
+    /// Applies the gate for the shelves inside the outer prefetch window, most visible first:
+    /// shelves within `lookahead` of the viewport, plus those whose item is in `warmItems`, the
+    /// items the feed itself is warming. Returns true when residency changed.
     func updateResidency(
         tables: [NodeTable], itemFrames: [CGRect], viewportTop: CGFloat, viewportBottom: CGFloat, lookahead: CGFloat,
-        workingRange: WorkingRange, feedWidth: CGFloat, displayScale: CGFloat
+        warmItems: Range<Int> = 0..<0, workingRange: WorkingRange, feedWidth: CGFloat, displayScale: CGFloat
     ) -> Bool {
         rebuildRefsIfNeeded(tables)
         let pool = environment.shelfPool
@@ -65,8 +66,9 @@ final class ShelfHostCoordinator {
         for ref in refs { frames.append(ref.itemIndex < itemFrames.count ? itemFrames[ref.itemIndex] : .zero) }
         let range = ShelfResidencyGate.windowRange(
             shelfFrames: frames, viewportTop: viewportTop, viewportBottom: viewportBottom, lookahead: lookahead)
+        let inWindow = Set(range).union(refs.indices.filter { warmItems.contains(refs[$0].itemIndex) })
         let center = (viewportTop + viewportBottom) / 2
-        let ordered = range.sorted { abs(frames[$0].midY - center) < abs(frames[$1].midY - center) }
+        let ordered = inWindow.sorted { abs(frames[$0].midY - center) < abs(frames[$1].midY - center) }
         let windowKeys = ordered.map { refs[$0].descriptor.shelfKey }
 
         let transition = ShelfResidencyGate.transition(resident: pool.residentKeys, window: windowKeys)
