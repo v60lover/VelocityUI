@@ -40,6 +40,8 @@ public final class HostedViewStore {
     var entries: [BlockKey: Entry] = [:]
     var buildQueue: Set<BlockKey> = []
     var teardownQueue: [UIView] = []
+    /// Views whose content opted into reuse, waiting for another post with the same reuse id.
+    var reusePool: [String: [UIView]] = [:]
     var clock = 0
     private(set) var buildCount = 0
     var isBackgrounded = false
@@ -140,8 +142,10 @@ public final class HostedViewStore {
         if !teardownQueue.isEmpty { teardownQueue.removeFirst() }
         if !isBackgrounded, let key = nextBuild(), let entry = entries[key] {
             buildQueue.remove(key)
-            entry.view = entry.content.makeView()
-            buildCount += 1
+            entry.view = reusedView(for: entry.content) ?? {
+                buildCount += 1
+                return entry.content.makeView()
+            }()
             entry.owner?.hostedViewsDidChange()
         }
         if buildQueue.isEmpty && teardownQueue.isEmpty { commitLink?.setRunning(false) }
@@ -185,10 +189,30 @@ public final class HostedViewStore {
         while parkedCount > parkingCapacity {
             guard let (key, oldest) = entries.filter({ $0.value.view != nil && !$0.value.attached })
                 .min(by: { $0.value.lastUse < $1.value.lastUse }) else { return }
-            discardView(of: oldest)
+            if let id = oldest.content.reuseID, let view = oldest.view,
+               reusePool[id, default: []].count < parkingCapacity {
+                view.removeFromSuperview()
+                reusePool[id, default: []].append(view)
+                oldest.view = nil
+            } else {
+                discardView(of: oldest)
+            }
             entries[key] = nil
         }
     }
+
+    /// A pooled view reset for `content`, or nil when none fits.
+    private func reusedView(for content: HostedContentBox) -> UIView? {
+        guard let id = content.reuseID, let view = reusePool[id]?.popLast() else { return nil }
+        content.reset(view)
+        guard content.update(view) else {
+            teardownQueue.append(view)
+            return nil
+        }
+        return view
+    }
+
+    var pooledCount: Int { reusePool.values.reduce(0) { $0 + $1.count } }
 
     private func discardView(of entry: Entry) {
         guard let view = entry.view else { return }
@@ -205,6 +229,9 @@ public final class HostedViewStore {
             discardView(of: e)
             entries[key] = nil
         }
+        for views in reusePool.values { teardownQueue.append(contentsOf: views) }
+        reusePool.removeAll()
+        if !teardownQueue.isEmpty { setNeedsCommit() }
     }
 }
 #endif

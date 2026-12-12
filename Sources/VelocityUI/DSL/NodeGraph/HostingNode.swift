@@ -29,10 +29,17 @@ public protocol HostedViewContent: Sendable, Hashable {
     @MainActor func makeView() -> UIView
     /// Applies this value to a live view built from another value. Return false to rebuild instead.
     @MainActor func update(_ view: UIView) -> Bool
+    /// Views with the same id may be handed to another post after `reset(_:)` and `update(_:)`.
+    /// nil (the default) keeps every view with its own post.
+    var reuseID: String? { get }
+    /// Clears a view's state before another post reuses it.
+    @MainActor func reset(_ view: UIView)
 }
 
 extension HostedViewContent {
     @MainActor public func update(_ view: UIView) -> Bool { false }
+    public var reuseID: String? { nil }
+    @MainActor public func reset(_ view: UIView) {}
 }
 
 /// What a hosting slot builds. Compared by value, so a changed value reaches the live view.
@@ -54,6 +61,18 @@ enum HostedContentBox: Sendable {
     @MainActor func update(_ view: UIView) -> Bool {
         switch self {
         case .view(let c): c.update(view)
+        }
+    }
+
+    var reuseID: String? {
+        switch self {
+        case .view(let c): c.reuseID
+        }
+    }
+
+    @MainActor func reset(_ view: UIView) {
+        switch self {
+        case .view(let c): c.reset(view)
         }
     }
 }

@@ -34,6 +34,22 @@ private struct RebuildContent: HostedViewContent {
     @MainActor func makeView() -> UIView { let v = UIView(); v.tag = tag; return v }
 }
 
+private struct PooledMap: HostedViewContent {
+    let post: Int
+    let counter: BuildCounter
+    var reuseID: String? { "map" }
+    static func == (a: Self, b: Self) -> Bool { a.post == b.post }
+    func hash(into h: inout Hasher) { h.combine(post) }
+    @MainActor func makeView() -> UIView {
+        counter.builds += 1
+        let v = UIView()
+        v.accessibilityIdentifier = "\(post)"
+        return v
+    }
+    @MainActor func reset(_ view: UIView) { view.accessibilityValue = "reset"; view.accessibilityIdentifier = nil }
+    @MainActor func update(_ view: UIView) -> Bool { view.accessibilityIdentifier = "\(post)"; return true }
+}
+
 @MainActor
 private final class Owner: HostedViewOwner {
     var nudges = 0
@@ -142,6 +158,27 @@ final class HostedViewStoreTests: XCTestCase {
         center.post(name: UIApplication.didReceiveMemoryWarningNotification, object: nil)
         XCTAssertEqual(s.parkedCount, 0)
         XCTAssertEqual(s.attachedCount, 1)
+    }
+
+    func testReuseIDHandsADroppedViewToAnotherPostAfterReset() {
+        let s = store(parking: 1), owner = Owner(), counter = BuildCounter()
+        var views: [UIView] = []
+        for i in 0..<2 {
+            _ = ask(s, i, PooledMap(post: i, counter: counter), owner: owner)
+            s.commit()
+            views.append(ask(s, i, PooledMap(post: i, counter: counter), owner: owner)!)
+        }
+        s.release(key(0))
+        s.release(key(1))
+        XCTAssertEqual(s.pooledCount, 1, "the oldest parked view went to the reuse pool")
+        _ = ask(s, 5, PooledMap(post: 5, counter: counter), owner: owner)
+        s.commit()
+        let reused = ask(s, 5, PooledMap(post: 5, counter: counter), owner: owner)
+        XCTAssertTrue(reused === views[0])
+        XCTAssertEqual(reused?.accessibilityValue, "reset")
+        XCTAssertEqual(reused?.accessibilityIdentifier, "5", "update applied after reset")
+        XCTAssertEqual(counter.builds, 2, "no new build")
+        XCTAssertEqual(s.pooledCount, 0)
     }
 
     func testViewsNeverCrossKeys() {
