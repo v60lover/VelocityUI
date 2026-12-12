@@ -16,6 +16,9 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
     ) -> Bool {
         let args = LaunchArguments()
+        // All runtimes share this app's disk caches (Nuke's, URLCache's). Without a wipe, each
+        // measured run would start with photos an earlier run, maybe another runtime, downloaded.
+        if args.scenario == .external { ColdStart.wipeCaches() }
         dataset = BenchmarkDataset.generate(count: args.itemCount)
 
         let imageSource: any ImageSource
