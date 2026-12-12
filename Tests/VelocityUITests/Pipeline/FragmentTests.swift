@@ -106,8 +106,7 @@ final class FragmentTests: XCTestCase {
     // MARK: - Test 3: ZStack — overlapping frames, z-order back-to-front
 
     func testZStackOverlappingFramesAndZOrder() async {
-        // ZStack (0): Image (1) behind, Text (2) in front.
-        // Both children start at (0,0) — they overlap.
+        // ZStack (0, center): Image (1) behind fills the box, Text (2) in front, centered on it.
         // Array order = z-order: index 0 = back, index 1 = front.
         let table = NodeTable(
             itemID: "t3",
@@ -126,11 +125,10 @@ final class FragmentTests: XCTestCase {
 
         XCTAssertEqual(fragments.count, 2)
 
-        // Both fragments originate at (0,0) — they overlap
-        for f in fragments {
-            XCTAssertEqual(f.frame.origin.x, 0, accuracy: 0.5)
-            XCTAssertEqual(f.frame.origin.y, 0, accuracy: 0.5)
-        }
+        XCTAssertEqual(fragments[0].frame.origin, .zero, "The largest child fills the stack's box")
+        XCTAssertEqual(fragments[1].frame.midX, fragments[0].frame.midX, accuracy: 0.5, "Centered over the image")
+        XCTAssertEqual(fragments[1].frame.midY, fragments[0].frame.midY, accuracy: 0.5, "Centered over the image")
+        XCTAssertTrue(fragments[0].frame.contains(fragments[1].frame), "The two overlap")
 
         // Z-order preserved: image first (back), text second (front)
         if case .image = fragments[0].content {} else {
