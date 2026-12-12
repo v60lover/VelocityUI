@@ -98,8 +98,6 @@ a plain `import VelocityUI` is stable: it only changes in a breaking way in 2.0.
 ## Learn more
 
 - [`ARCHITECTURE.md`](ARCHITECTURE.md): how the four layers fit together.
-- [`ARCHITECTURE-RULES.md`](ARCHITECTURE-RULES.md): hard size and structure rules, checked in CI.
-- [`COMPARISON.md`](COMPARISON.md): how VelocityUI compares to Texture, SwiftUI and others.
 
 ## License
 
