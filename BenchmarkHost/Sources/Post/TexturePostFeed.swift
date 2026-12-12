@@ -105,7 +105,7 @@ private final class TexturePostCellNode: ASCellNode, @unchecked Sendable {
 
         let placeholder = UIColor(white: 0.92, alpha: 1)
         avatar.style.preferredSize = CGSize(width: PostStyle.avatarSize, height: PostStyle.avatarSize)
-        avatar.backgroundColor = placeholder
+        // No placeholder fill: the round crop happens on the image, so a fill would show as a square.
         avatar.imageModificationBlock = ASImageNodeRoundBorderModificationBlock(0, nil)
 
         header.attributedText = PostStyle.headerAttributed(post)

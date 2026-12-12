@@ -39,7 +39,8 @@ final class VelocityUIPostFeedViewController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         let columnWidth = PostStyle.columnWidth(cellWidth: view.bounds.width)
-        let feed = AsyncFeed(items: posts, environment: environment) { post in
+        // Spacing 0: AsyncFeed defaults to 8 pt between rows; the other runtimes have none.
+        let feed = AsyncFeed(items: posts, environment: environment, layout: .vertical(spacing: 0)) { post in
             VelocityUIPostCell(post: post, columnWidth: columnWidth)
         }
         .prefetchWindow(ahead: 10, behind: 5)
@@ -87,7 +88,8 @@ struct VelocityUIPostCell: RenderView {
                 TextNode(post.headerText, font: VPostStyle.body, color: VPostStyle.secondary, lineLimit: 1,
                          lineBreakMode: .byTruncatingTail, runs: headerRuns)
                 SpacerNode()
-                IconNode(systemName: "ellipsis", size: 15, weight: .semibold, tint: VPostStyle.text)
+                IconNode(systemName: "ellipsis", size: VPostStyle.iconBox("ellipsis", 15, .semibold),
+                         weight: .semibold, tint: VPostStyle.text)
             }
             TextNode(post.body, font: VPostStyle.body, color: VPostStyle.text, runs: bodyRuns)
             if !post.media.isEmpty { media }
@@ -151,7 +153,8 @@ struct VelocityUIPostCell: RenderView {
         return HStackNode(alignment: .center, spacing: PostStyle.actionSpacing) {
             for (symbol, count) in zip(PostStyle.actionSymbols, counts) {
                 HStackNode(alignment: .center, spacing: PostStyle.actionInnerSpacing) {
-                    IconNode(systemName: symbol, size: PostStyle.iconSize, weight: .regular, tint: VPostStyle.text)
+                    IconNode(systemName: symbol, size: VPostStyle.iconBox(symbol, PostStyle.iconSize, .regular),
+                             weight: .regular, tint: VPostStyle.text)
                     if count > 0 {
                         TextNode(PostCount.short(count), font: VPostStyle.meta, color: VPostStyle.count, lineLimit: 1)
                     }
@@ -171,6 +174,14 @@ enum VPostStyle {
     static let count = color(PostStyle.count)
     static let link = color(PostStyle.link)
     static let hairline = color(PostStyle.hairline)
+
+    /// UIKit and SwiftUI size a symbol by font point size; IconNode by the side of its square box.
+    /// The box is the symbol's own size at that point size, so the glyphs come out equal.
+    static func iconBox(_ symbol: String, _ pointSize: CGFloat, _ weight: UIImage.SymbolWeight) -> CGFloat {
+        let config = UIImage.SymbolConfiguration(pointSize: pointSize, weight: weight)
+        guard let size = UIImage(systemName: symbol, withConfiguration: config)?.size else { return pointSize }
+        return max(size.width, size.height).rounded(.up)
+    }
 
     /// VFontDescriptor stores a UIFont.Weight as its Double bit pattern (see MastodonClient Style).
     private static func font(_ f: UIFont, _ weight: UIFont.Weight) -> VFontDescriptor {
