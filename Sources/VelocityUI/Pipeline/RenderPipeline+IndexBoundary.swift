@@ -1,5 +1,6 @@
 // RenderPipeline+IndexBoundary.swift
 
+#if canImport(UIKit)
 import CoreGraphics
 
 extension RenderPipeline {
@@ -39,3 +40,4 @@ extension RenderPipeline {
             isTableCurrent: isTableCurrent)
     }
 }
+#endif

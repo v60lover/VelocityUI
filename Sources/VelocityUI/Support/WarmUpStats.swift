@@ -59,8 +59,10 @@ public final class WarmUpLedger {
     }
 }
 
+#if canImport(UIKit)
 extension RenderEnvironment {
     /// Hit/miss counts for `AsyncFeed.warmUp` on this environment's feeds.
     @MainActor
     public var warmUpStats: WarmUpStats { warmUpLedger.stats }
 }
+#endif
