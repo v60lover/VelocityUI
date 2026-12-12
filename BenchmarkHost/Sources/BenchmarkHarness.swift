@@ -98,6 +98,7 @@ final class BenchmarkHarness: NSObject {
         MXMetricManager.shared.add(self)
 
         let link = CADisplayLink(target: self, selector: #selector(displayLinkTick(_:)))
+        link.preferredFrameRateRange = .benchmarkFullRate
         link.add(to: .main, forMode: .common)
         displayLink = link
     }

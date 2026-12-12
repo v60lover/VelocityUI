@@ -63,6 +63,7 @@ final class ScrollDriver {
         passStartTimestamp = .nan
         baseOffsetY = scrollView.contentOffset.y
         let link = CADisplayLink(target: self, selector: #selector(tick(_:)))
+        link.preferredFrameRateRange = .benchmarkFullRate
         link.add(to: .main, forMode: .common)
         displayLink = link
     }
