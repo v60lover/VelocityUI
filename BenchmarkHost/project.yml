@@ -99,7 +99,34 @@ targets:
           - "@executable_path/Frameworks"
           - "@loader_path/Frameworks"
 
+  BenchmarkHostUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: UITests
+    dependencies:
+      - target: BenchmarkHost
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.velocityui.BenchmarkHostUITests
+        PRODUCT_NAME: "$(TARGET_NAME)"
+        DEVELOPMENT_TEAM: KTSADV9433
+        CODE_SIGN_STYLE: Automatic
+        GENERATE_INFOPLIST_FILE: YES
+        TARGETED_DEVICE_FAMILY: "1,2"
+        TEST_TARGET_NAME: BenchmarkHost
+
 schemes:
+  # Release: the measured app must be the optimised build.
+  BenchmarkHostUITests:
+    build:
+      targets:
+        BenchmarkHost: all
+        BenchmarkHostUITests: [test]
+    test:
+      config: Release
+      targets:
+        - BenchmarkHostUITests
   BenchmarkHost:
     build:
       targets:

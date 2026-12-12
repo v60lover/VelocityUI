@@ -39,6 +39,9 @@ struct LaunchArguments {
         /// footprint quiesce, then measure the SAME range a second time — a
         /// cache-hit replay where no decode is expected. This is what Q5 gates on.
         case replay
+        /// A UI test scrolls with real touches; the app only captures until the test taps
+        /// `ExternalCaptureControl`'s stop button, then writes the report to Documents.
+        case external
         /// >2,000-item mixed transcript scrolled to the bottom and back, counting every cache
         /// transition (VelocityUI-fc9e.4). `--items` overrides the item count (default 2400);
         /// `--duration` is the backstop for the reverse pass.
@@ -67,6 +70,8 @@ struct LaunchArguments {
     /// VelocityUI-hbe item 5. Works in both `--live` and the plain manual/picker
     /// flow, since both attach a LiveMetricsController.
     var touchSpeedMultiplier: Double
+    /// `--inject-stall-ms N`: calibration stall, see `BenchmarkHarness.injectedStallMilliseconds`.
+    var injectedStallMilliseconds = 0
     init() {
         let args = ProcessInfo.processInfo.arguments
         runtime = Self.value(for: "--runtime", in: args).flatMap(Runtime.init)
@@ -79,6 +84,7 @@ struct LaunchArguments {
         prefetchWindow = Self.value(for: "--prefetch-window", in: args).flatMap(Int.init) ?? 10
         liveHUD = args.contains("--live")
         touchSpeedMultiplier = Self.value(for: "--touch-speed", in: args).flatMap(Double.init) ?? 1.0
+        injectedStallMilliseconds = Self.value(for: "--inject-stall-ms", in: args).flatMap(Int.init) ?? 0
     }
 
     /// Explicit-value init for unit tests — does not read from ProcessInfo.

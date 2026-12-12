@@ -9,6 +9,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
 
     private var dataset: [BenchmarkItem] = []
     private let harness = BenchmarkHarness()
+    private var externalControl: ExternalCaptureControl?
 
     func application(
         _ application: UIApplication,
@@ -50,6 +51,14 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         } else if let runtime = args.runtime {
             harness.runtimeLabel = runtime.rawValue
             let orchestrator = BenchmarkOrchestrator(args: args, harness: harness)
+            if args.scenario == .external {
+                harness.requestsFullFrameRate = false
+                harness.injectedStallMilliseconds = args.injectedStallMilliseconds
+                rootVC = makeRuntimeVC(runtime: runtime, cell: args.cellKind, imageSource: imageSource, orchestrator: orchestrator)
+                externalControl = ExternalCaptureControl(orchestrator: orchestrator)
+                rootViewController = UINavigationController(rootViewController: rootVC)
+                return true
+            }
             orchestrator.onComplete = { report in
                 // Delimiters let the orchestrator extract the JSON from a console stream
                 // that also contains UIKit chatter, harness warnings, and MetricKit noise.

@@ -251,6 +251,28 @@ final class BenchmarkOrchestratorTests: XCTestCase {
             "warm: stopCapture during settle must suppress the deferred measurement pass")
     }
 
+    // External: a UI test scrolls, so capture starts at once, nothing moves the scroll view,
+    // and the report arrives only when the test asks for it.
+    func testExternalScenarioCapturesWithoutScrollingUntilAskedToFinish() {
+        let harness = MockBenchmarkHarness()
+        let orchestrator = BenchmarkOrchestrator(args: LaunchArguments(scenario: .external), harness: harness)
+        var started = 0
+        var reports = 0
+        orchestrator.onExternalCaptureStarted = { started += 1 }
+        orchestrator.onComplete = { _ in reports += 1 }
+        let sv = makeScrollView(contentHeight: 20_000)
+        orchestrator.scrollViewReady(sv)
+        XCTAssertEqual(harness.startCaptureCount, 1)
+        XCTAssertEqual(harness.lastDiscardSeconds, 0)
+        XCTAssertEqual(started, 1)
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.3))
+        XCTAssertEqual(sv.contentOffset.y, 0, "external: the app must never drive the scroll")
+        XCTAssertEqual(reports, 0)
+        orchestrator.finishExternalCapture()
+        orchestrator.finishExternalCapture()
+        XCTAssertEqual(reports, 1, "the report is delivered once")
+    }
+
     // L2 — idempotency: second scrollViewReady is a no-op after the guard
     func testScrollViewReadyIsIdempotent() {
         let harness = MockBenchmarkHarness()

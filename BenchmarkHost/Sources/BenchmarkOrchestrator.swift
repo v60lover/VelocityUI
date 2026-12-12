@@ -97,6 +97,11 @@ final class BenchmarkOrchestrator {
     /// review finding F2.
     var onAbort: ((String) -> Void)?
 
+    /// Called once an `external` capture is running, so the stop control can appear.
+    var onExternalCaptureStarted: (() -> Void)?
+    /// The feed an `external` capture watches; read to report how far the touches moved it.
+    private(set) weak var externalScrollView: UIScrollView?
+
     init(args: LaunchArguments, harness: any BenchmarkHarnessProtocol) {
         self.args = args
         self.harness = harness
@@ -145,6 +150,10 @@ final class BenchmarkOrchestrator {
             }
         case .replay:
             startReplayWarmup(scrollView: scrollView)
+        case .external:
+            externalScrollView = scrollView
+            harness.startCapture(discardFirstSeconds: 0)
+            onExternalCaptureStarted?()
         case .cacheHorizon:
             // Driven entirely by `CacheHorizonViewController`; never reaches the orchestrator.
             break
@@ -320,6 +329,11 @@ final class BenchmarkOrchestrator {
         ) { [weak self] _ in
             self?.finishCapture()
         }
+    }
+
+    /// Ends an `external` capture; the UI test triggers it once its flings are done.
+    func finishExternalCapture() {
+        finishCapture()
     }
 
     private func finishCapture() {

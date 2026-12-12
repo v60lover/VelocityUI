@@ -58,6 +58,12 @@ final class BenchmarkHarness: NSObject {
     private var captureDiscardSeconds: Double = 0
     private var captureStartCPUSeconds: Double = 0
     private var captureEnvironment: RunEnvironment?
+    /// Off when a real touch drives the scroll (`external` scenario): iOS then picks the rate
+    /// itself, and a display link asking for 120 Hz would change what is being measured.
+    var requestsFullFrameRate = true
+    /// Calibration only: blocks the main thread this long on every 20th frame, so a run can
+    /// prove the hitch metric sees a known stall. 0 = off.
+    var injectedStallMilliseconds = 0
     private var frameTimestamps: [(ts: CFTimeInterval, target: CFTimeInterval)] = []
     /// Kept in lockstep with `frameTimestamps` (same length, appended together every tick) —
     /// index i holds the suspect-event counts drained at the i-th tick. See
@@ -98,7 +104,7 @@ final class BenchmarkHarness: NSObject {
         MXMetricManager.shared.add(self)
 
         let link = CADisplayLink(target: self, selector: #selector(displayLinkTick(_:)))
-        link.preferredFrameRateRange = .benchmarkFullRate
+        if requestsFullFrameRate { link.preferredFrameRateRange = .benchmarkFullRate }
         link.add(to: .main, forMode: .common)
         displayLink = link
     }
@@ -281,6 +287,10 @@ final class BenchmarkHarness: NSObject {
         frameTimestamps.append((ts: link.timestamp, target: link.targetTimestamp))
         perFrameApplyContentCounts.append(perFrameApplyContentCounter.withLock { let v = $0; $0 = 0; return v })
         perFramePipelineTaskSpawnCounts.append(perFramePipelineTaskSpawnCounter.withLock { let v = $0; $0 = 0; return v })
+        if injectedStallMilliseconds > 0, frameTimestamps.count % 20 == 0 {
+            let end = CACurrentMediaTime() + Double(injectedStallMilliseconds) / 1_000
+            while CACurrentMediaTime() < end {}
+        }
     }
 }
 
