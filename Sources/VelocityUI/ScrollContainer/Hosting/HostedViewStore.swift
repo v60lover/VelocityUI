@@ -43,6 +43,8 @@ public final class HostedViewStore {
     /// Views whose content opted into reuse, waiting for another post with the same reuse id.
     var reusePool: [String: [UIView]] = [:]
     var clock = 0
+    /// Owners whose view was parked mid-request; told on the next commit so a request never re-enters a sync.
+    private var ownersToNotify: [ObjectIdentifier: () -> Void] = [:]
     private(set) var buildCount = 0
     var isBackgrounded = false
     nonisolated let usesDisplayLink: Bool
@@ -148,7 +150,10 @@ public final class HostedViewStore {
             }()
             entry.owner?.hostedViewsDidChange()
         }
-        if buildQueue.isEmpty && teardownQueue.isEmpty { commitLink?.setRunning(false) }
+        let notify = ownersToNotify.values
+        ownersToNotify.removeAll()
+        notify.forEach { $0() }
+        if buildQueue.isEmpty && teardownQueue.isEmpty && ownersToNotify.isEmpty { commitLink?.setRunning(false) }
     }
 
     private func nextBuild() -> BlockKey? {
@@ -174,7 +179,10 @@ public final class HostedViewStore {
         guard let victim = leastVisibleAttached(below: entry.fraction) else { return false }
         victim.attached = false
         victim.view?.removeFromSuperview()
-        victim.owner?.hostedViewsDidChange()
+        if let owner = victim.owner {
+            ownersToNotify[ObjectIdentifier(owner)] = { [weak owner] in owner?.hostedViewsDidChange() }
+            setNeedsCommit()
+        }
         trimParking()
         return true
     }

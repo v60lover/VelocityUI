@@ -56,6 +56,18 @@ private final class Owner: HostedViewOwner {
     func hostedViewsDidChange() { nudges += 1 }
 }
 
+/// Re-requests its own slot the moment it is told views changed, as a shelf does.
+@MainActor
+private final class ResyncingOwner: HostedViewOwner {
+    var resync: () -> Void = {}
+    var nudgesInsideRequest = 0
+    static var insideRequest = false
+    func hostedViewsDidChange() {
+        if Self.insideRequest { nudgesInsideRequest += 1 }
+        resync()
+    }
+}
+
 @MainActor
 final class HostedViewStoreTests: XCTestCase {
     private func store(capacity: Int = 3, parking: Int = 8, center: NotificationCenter = NotificationCenter()) -> HostedViewStore {
@@ -104,6 +116,28 @@ final class HostedViewStoreTests: XCTestCase {
         XCTAssertNil(ask(s, 2, MapContent(post: 2, counter: counter), fraction: 0.2, owner: owner), "least visible waits")
         XCTAssertNotNil(ask(s, 0, MapContent(post: 0, counter: counter), fraction: 0.9, owner: owner))
         XCTAssertEqual(counter.builds, 2, "no build for a slot without room")
+    }
+
+    func testParkingAVictimNeverCallsBackIntoAnOwnerDuringARequest() {
+        let s = store(capacity: 1), counter = BuildCounter()
+        let shelf = ResyncingOwner(), feed = Owner()
+        let low = MapContent(post: 0, counter: counter), high = MapContent(post: 1, counter: counter)
+        func askLow() -> UIView? { s.request(key(0), content: box(low), appearanceHash: low.hashValue, fraction: 0.5, owner: shelf) }
+        func askHigh() -> UIView? {
+            ResyncingOwner.insideRequest = true
+            defer { ResyncingOwner.insideRequest = false }
+            return ask(s, 1, high, fraction: 0.9, owner: feed)
+        }
+        _ = askLow(); s.commit()
+        XCTAssertNotNil(askLow())
+        shelf.resync = { _ = askLow() }
+        _ = askHigh(); s.commit()
+        XCTAssertNotNil(askHigh(), "the more visible view takes the only slot")
+        XCTAssertEqual(shelf.nudgesInsideRequest, 0, "owners are told after the request, not inside it")
+        XCTAssertLessThanOrEqual(s.attachedCount, 1)
+        s.commit()
+        XCTAssertNil(askLow(), "the parked view waits for room")
+        XCTAssertLessThanOrEqual(s.attachedCount, 1)
     }
 
     func testReleaseParksAndReturningGetsTheSameViewBack() {
