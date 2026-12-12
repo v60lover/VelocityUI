@@ -237,6 +237,9 @@ public final class FeedScrollView<Item: Identifiable & Sendable>: UIScrollView, 
     var scrollDirection: ScrollDirection = .down
 
     var lastLayoutWidth: CGFloat = 0
+    var contentPadding: FeedContentPadding = .zero {
+        didSet { if contentPadding != oldValue { applyContentPadding() } }
+    }
     /// False until the first `layoutSubviews` width transition has been handled. Distinguishes
     /// the initial `0 -> bounds.width` sentinel (nothing stale to evict) from a genuine width
     /// change (rotation/resize), where prior-width entries ARE stale.
@@ -356,7 +359,8 @@ public final class FeedScrollView<Item: Identifiable & Sendable>: UIScrollView, 
             bitmapCache: environment.bitmapCache,
             contentDeliveryObserver: environment.contentDeliveryObserver,
             rasterDiagnosticsObserver: environment.rasterDiagnosticsObserver,
-            videoPreparation: environment.videoPreparation
+            videoPreparation: environment.videoPreparation,
+            gifActor: environment.gifActor
         )
         self.shelves = ShelfHostCoordinator(
             environment: environment, cellPool: cellPool, mediaDispatcher: mediaDispatcher)
@@ -459,7 +463,7 @@ public final class FeedScrollView<Item: Identifiable & Sendable>: UIScrollView, 
             lastScrollOffsetY = offsetY
         }
 
-        let w = bounds.width
+        let w = layoutWidth(for: bounds.width)
         if w > 0, w != lastLayoutWidth {
             let isFirstLayout = !hasLaidOutOnce
             lastLayoutWidth = w

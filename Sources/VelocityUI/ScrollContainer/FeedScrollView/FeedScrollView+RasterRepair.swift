@@ -35,8 +35,8 @@ extension FeedScrollView {
             tileDemandByIndex[index] = missingTileDemand(demanded, table: tables[index], at: index)
         }
         let capturedTables = tables
-        let capturedWidth = measureWidth(for: bounds.width)
-        let capturedWidths = measureWidths(for: bounds.width)
+        let capturedWidth = measureWidth(for: layoutWidth(for: bounds.width))
+        let capturedWidths = measureWidths(for: layoutWidth(for: bounds.width))
         let capturedScale = max(1, traitCollection.displayScale)
         let pipeline = self.pipeline
         let workingRange = self.workingRange

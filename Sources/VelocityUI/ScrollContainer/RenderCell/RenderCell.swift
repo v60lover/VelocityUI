@@ -367,7 +367,7 @@ public final class RenderCell {
                 if case .video(let video) = fragment.content {
                     applyVideoHost(for: fragment, descriptor: video, container: sub, poster: synchronousContent[fragment.id])
                 } else if case .gif(let gif) = fragment.content {
-                    applyGIFHost(for: fragment, descriptor: gif, container: sub)
+                    applyGIFHost(for: fragment, descriptor: gif, container: sub, firstFrame: synchronousContent[fragment.id])
                 } else if case .live(let live) = fragment.content {
                     applyLiveHost(for: fragment, descriptor: live, container: sub)
                 }

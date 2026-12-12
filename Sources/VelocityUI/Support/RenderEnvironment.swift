@@ -29,6 +29,8 @@ public final class RenderEnvironment: Sendable {
     public let nodeAnimations: NodeAnimationPlayer
     /// Rasters for `IconNode`s, drawn synchronously by cells on mount and on a glyph toggle.
     public let iconRasters: IconRasterCache
+    /// What `AsyncFeed.warmUp` warmed and how much of it was ready at mount.
+    public let warmUpLedger = WarmUpLedger()
 
     /// The working-range / LRU-bounded cache for inactive block bitmaps. A lock-guarded `final class`,
     /// not an actor — the MainActor bind/scroll path reads it synchronously, with zero `await`.

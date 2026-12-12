@@ -19,10 +19,12 @@ public struct AsyncFeed<
 
     /// `internal`, not `private`: `_testItemsDiffer(uiView:)` in AsyncFeed+TestHooks.swift reads this.
     let items: [Item]
-    private let environment: RenderEnvironment
+    /// `internal` so `AsyncFeed+WarmUp.swift` can read it.
+    let environment: RenderEnvironment
     /// `internal` so `AsyncFeed+GridSpan.swift` can read it.
     let layout: GridLayout
-    private let cellBuilder: @MainActor (Item) -> Cell
+    /// `internal` so `AsyncFeed+WarmUp.swift` can read it.
+    let cellBuilder: @MainActor (Item) -> Cell
     private var warmWindow: WarmWindow = .screens(leading: 2, trailing: 1)
     private var reachEndThreshold: Int = 3
     private var onTap: (@MainActor (Item, CGRect) -> Void)? = nil
@@ -37,6 +39,8 @@ public struct AsyncFeed<
     /// `internal` so `AsyncFeed+Refresh.swift` can set and read it.
     var onRefresh: (@MainActor () async -> Void)? = nil
     var itemAnimation: FeedItemAnimation? = .default
+    /// `internal` so `AsyncFeed+ContentPadding.swift` and `warmUp` can set and read it.
+    var contentPadding: FeedContentPadding = .zero
     private var tailFollowMode: TailFollowMode = .off
     private var pinTrigger: Int = 0
     /// `internal` so `AsyncFeed+GridSpan.swift` can set and read it.
@@ -210,6 +214,7 @@ public struct AsyncFeed<
             tailFollowMode: tailFollowMode
         )
         view.spanForItem = gridSpan
+        view.contentPadding = contentPadding
 
         // Route through coordinator rather than capturing self (a value type) in view-stored
         // closures. Coordinator outlives each struct update, so a direct strong capture is safe.
@@ -245,6 +250,7 @@ public struct AsyncFeed<
         coordinator.onReachEnd = onReachEnd
         coordinator.onRefresh = onRefresh
         uiView.spanForItem = gridSpan
+        uiView.contentPadding = contentPadding
         syncDoubleTap(on: uiView, coordinator: coordinator)
         syncLinkTap(on: uiView, coordinator: coordinator)
         syncRefresh(on: uiView, coordinator: coordinator)

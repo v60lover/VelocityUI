@@ -95,7 +95,8 @@ final class ShelfController {
                 bitmapCache: environment.bitmapCache,
                 contentDeliveryObserver: environment.contentDeliveryObserver,
                 rasterDiagnosticsObserver: environment.rasterDiagnosticsObserver,
-                videoPreparation: environment.videoPreparation))
+                videoPreparation: environment.videoPreparation,
+                gifActor: environment.gifActor))
     }
 
     var contentWidth: CGFloat { frames.last?.maxX ?? 0 }

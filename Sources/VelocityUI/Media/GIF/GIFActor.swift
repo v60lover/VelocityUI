@@ -21,12 +21,14 @@ public actor GIFActor {
     let decodeSemaphore: AsyncSemaphore
     private let visibleQueue = DispatchQueue(
         label: "velocityui.gif.decode.visible", qos: .userInitiated, attributes: .concurrent)
-    private let prefetchQueue = DispatchQueue(
+    let prefetchQueue = DispatchQueue(
         label: "velocityui.gif.decode.prefetch", qos: .utility, attributes: .concurrent)
 
     var players: [BlockKey: GIFPlayer] = [:]
     /// Compressed bytes per URL, kept while any player uses them; players share them (doc F8).
     var bytes: [URL: Data] = [:]
+    /// First frames decoded ahead of mount by `prefetchFirstFrame`, keyed like images.
+    nonisolated let firstFrames = PosterStore()
     private var fetches: [URL: Task<Data?, Never>] = [:]
     var pressure = GIFPressureState()
     /// Running totals read by `stats()`.
@@ -137,6 +139,7 @@ public actor GIFActor {
             trim(player, to: 1)
             player.source.removeCaches()
         }
+        firstFrames.removeAll()
     }
 
     /// No-op: the display link lives in the main-actor playback driver, not here.
@@ -163,7 +166,7 @@ public actor GIFActor {
         bytes[url] = nil
     }
 
-    private func fetchBytes(_ url: URL) async -> Data? {
+    func fetchBytes(_ url: URL) async -> Data? {
         if let data = bytes[url] { return data }
         if let running = fetches[url] { return await running.value }
         guard !Task.isCancelled else { return nil }

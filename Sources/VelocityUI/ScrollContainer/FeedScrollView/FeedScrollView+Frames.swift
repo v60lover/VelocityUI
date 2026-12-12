@@ -17,11 +17,11 @@ extension FeedScrollView {
     /// pool never converges. Populates `estimatedIndices` for any index not sourced from a known
     /// survivor height.
     ///
-    /// Container width, honoring the first-layout fallback (`bounds.width` until
-    /// `lastLayoutWidth` is set). Always the raw full width — route measure/cache-key calls
+    /// Width items are laid out in (bounds minus `contentPadding` sides), honoring the
+    /// first-layout fallback until `lastLayoutWidth` is set. Route measure/cache-key calls
     /// through `measureWidth(for:)` instead.
     var containerWidth: CGFloat {
-        lastLayoutWidth > 0 ? lastLayoutWidth : bounds.width
+        lastLayoutWidth > 0 ? lastLayoutWidth : layoutWidth(for: bounds.width)
     }
 
     /// The width to measure a cell's content at, and to key `CacheKey`/`measureNode` calls with.

@@ -135,6 +135,7 @@ extension FeedScrollView {
                 reportMissingRasterLayers(in: cell, fragments: entry.fragments, table: table, ordinals: ordinals)
                 spawnMediaFetches(for: cell, fragments: entering, itemID: table.itemID,
                                   syncMap: syncMap)
+                noteWarmUpMount(itemID: table.itemID, fragments: entry.fragments, syncMap: syncMap)
             } else if let entry = inlineCacheEntry(at: index) {
                 // WorkingRange miss, but LayoutCache already has the entry (prior pipeline pass,
                 // or AsyncFeed.warmUp()). Materialize inline so this cell gets real fragments
@@ -168,6 +169,7 @@ extension FeedScrollView {
                 reportMissingRasterLayers(in: cell, fragments: entry.fragments, table: table, ordinals: ordinals)
                 spawnMediaFetches(for: cell, fragments: entering, itemID: table.itemID,
                                   syncMap: syncMap)
+                noteWarmUpMount(itemID: table.itemID, fragments: entry.fragments, syncMap: syncMap)
             } else {
                 // WorkingRange miss: placeholder gradient at estimated frame.
                 // Real fragments arrive via refineKnownFrames once the pipeline commits.
@@ -182,6 +184,7 @@ extension FeedScrollView {
                     cell.suppressPlaceholderForEmptyMount()
                 }
                 reportEmptyLayoutMount(index: index, placeholderVisible: hasMedia)
+                noteWarmUpMount(itemID: table.itemID, fragments: nil, syncMap: [:])
                 _pendingFragmentIndices.insert(index)
                 // Nothing re-measures an item whose slot was dropped offscreen until the leading
                 // index moves, so ask for a targeted measure of exactly this index.
@@ -294,7 +297,7 @@ extension FeedScrollView {
         let capturedTables = tables
         // The measure width, not the raw container width, so RenderPipeline's CacheKey calls
         // key on the same width every read site uses.
-        let capturedWidths = measureWidths(for: bounds.width)
+        let capturedWidths = measureWidths(for: layoutWidth(for: bounds.width))
         let capturedScale  = max(1, traitCollection.displayScale)  // same guard as spawnMediaFetches
         let capturedDirection = scrollDirection
 

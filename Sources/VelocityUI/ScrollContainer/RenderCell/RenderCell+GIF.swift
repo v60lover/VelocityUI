@@ -6,7 +6,7 @@ import UIKit
 extension RenderCell {
     /// Creates or updates the host of a `.gif` fragment inside its sublayer. First paint is the
     /// thumbnail/BlurHash placeholder; frames arrive once the visibility pass registers the host.
-    func applyGIFHost(for fragment: Fragment, descriptor: GIFDescriptor, container: CALayer) {
+    func applyGIFHost(for fragment: Fragment, descriptor: GIFDescriptor, container: CALayer, firstFrame: CGImage? = nil) {
         let host: GIFCellHost
         if let existing = gifHosts[fragment.id], existing.container === container {
             host = existing
@@ -16,7 +16,9 @@ extension RenderCell {
             gifHosts[fragment.id] = host
         }
         host.update(descriptor: descriptor, size: fragment.frame.size)
-        if !host.hasContents, let poster = mediaPlaceholder(
+        if !host.hasContents, let firstFrame {
+            host.setPoster(firstFrame)
+        } else if !host.hasContents, let poster = mediaPlaceholder(
             thumbnailData: descriptor.thumbnailData, blurHash: descriptor.blurHash,
             cornerRadius: descriptor.cornerRadius, size: fragment.frame.size) {
             host.setPoster(poster)

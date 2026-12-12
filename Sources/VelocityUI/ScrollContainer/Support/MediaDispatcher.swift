@@ -14,6 +14,8 @@ final class MediaDispatcher {
     let imageActor: ImageActor
     /// Nil leaves video fragments poster-less and unprepared.
     let videoPreparation: VideoPreparationActor?
+    /// Nil leaves GIFs on their placeholder until the player shows a frame.
+    let gifActor: GIFActor?
     let visibleBlockStore: VisibleBlockStore
     let bitmapCache: BitmapCache
     private let contentDeliveryObserver: (@Sendable (RenderCell.ContentTransitionKind) -> Void)?
@@ -25,10 +27,12 @@ final class MediaDispatcher {
         bitmapCache: BitmapCache,
         contentDeliveryObserver: (@Sendable (RenderCell.ContentTransitionKind) -> Void)?,
         rasterDiagnosticsObserver: RasterDiagnosticsObserver?,
-        videoPreparation: VideoPreparationActor? = nil
+        videoPreparation: VideoPreparationActor? = nil,
+        gifActor: GIFActor? = nil
     ) {
         self.imageActor = imageActor
         self.videoPreparation = videoPreparation
+        self.gifActor = gifActor
         self.visibleBlockStore = visibleBlockStore
         self.bitmapCache = bitmapCache
         self.contentDeliveryObserver = contentDeliveryObserver
@@ -148,7 +152,15 @@ final class MediaDispatcher {
                 if let poster = cachedPoster(for: descriptor, targetSize: fragment.frame.size, scale: scale) {
                     map[fragment.id] = poster
                 }
-            case .icon, .roundedBackground, .geometry, .gif, .live:
+            case .gif(let descriptor):
+                // A first frame warmed ahead of mount; the player takes over once it has frames.
+                if let url = descriptor.url, let frame = gifActor?.cachedFirstFrame(
+                    for: url, targetSize: fragment.frame.size, scale: scale,
+                    contentMode: VContentMode(rawValue: descriptor.contentMode) ?? .fit,
+                    cornerRadius: descriptor.cornerRadius) {
+                    map[fragment.id] = frame
+                }
+            case .icon, .roundedBackground, .geometry, .live:
                 continue
             }
         }
