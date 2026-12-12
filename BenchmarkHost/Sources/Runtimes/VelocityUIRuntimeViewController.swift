@@ -162,12 +162,26 @@ private struct VelocityUIBenchmarkCell: RenderView {
         )
     }
 
+    private var videoURL: URL? {
+        guard abs(item.id) % 4 == 2 else { return nil }
+        let clips = VideoFeedRow.videoURLs
+        return clips[abs(item.id) / 4 % clips.count]
+    }
+
     var renderBody: VStackNode {
         VStackNode(alignment: .leading, spacing: 8) {
-            AsyncImageNode(url: item.imageURL, aspectRatio: CGFloat(item.aspectRatio), contentMode: .fill)
-                .cornerRadius(CGFloat(item.cornerRadius))
-                .placeholder(thumbnail: item.thumbnailData)
-                .placeholder(blurHash: item.blurHash)
+            // Every fourth post is a video that plays on its own once 60% of it is on screen.
+            if let clip = videoURL {
+                AsyncVideoNode(url: clip, aspectRatio: 16.0 / 9.0, contentMode: .fill)
+                    .autoplay(.onVisible(threshold: 0.6))
+                    .loop(true)
+                    .muted(true)
+            } else {
+                AsyncImageNode(url: item.imageURL, aspectRatio: CGFloat(item.aspectRatio), contentMode: .fill)
+                    .cornerRadius(CGFloat(item.cornerRadius))
+                    .placeholder(thumbnail: item.thumbnailData)
+                    .placeholder(blurHash: item.blurHash)
+            }
             TextNode(Self.caption, font: .body, runs: Self.captionRuns)
                 .lineLimit(item.isExpanded ? nil : 3)
                 .readMore("more", action: "expand")
