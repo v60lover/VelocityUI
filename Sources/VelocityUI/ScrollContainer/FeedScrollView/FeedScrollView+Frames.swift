@@ -108,8 +108,11 @@ extension FeedScrollView {
             let realHeight = entry.layout.totalFrame.height
             guard realHeight > 0 else { continue }
 
+            let wasAboveViewport = !isInBounceRegion && isAboveViewport(resolvedFrames[index])
             let delta = refineFrame(at: index, newHeight: realHeight)
             applyContentHeightDelta(delta)
+            // Everything below grew or shrank by `delta`; move with it so the visible content stays put.
+            if wasAboveViewport, delta != 0 { contentOffset.y += delta }
             refined.append(index)
 
             // Deliver real fragments to cells that were mounted during a WorkingRange miss.

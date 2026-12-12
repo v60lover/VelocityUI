@@ -26,7 +26,8 @@ extension FeedScrollView {
             tables = nextTables
             return
         }
-
+        let anchor = captureScrollAnchor(for: changeSet)
+        defer { restoreScrollAnchor(anchor) }
         let (oldFrames, survivors) = computeSurvivorsAndRecycleRemoved(changeSet: changeSet)
         let plan = decideInvalidation(changeSet: changeSet, survivors: survivors)
 
@@ -42,7 +43,6 @@ extension FeedScrollView {
         }
 
         let tookInPlaceFastPath = reconcileVisibleCells(changeSet: changeSet, plan: plan)
-
         finishItemsChange(itemCountGrew: items.count > oldItems.count, tookInPlaceFastPath: tookInPlaceFastPath)
     }
 
