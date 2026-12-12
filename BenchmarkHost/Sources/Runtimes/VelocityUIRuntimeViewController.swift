@@ -118,16 +118,22 @@ private struct VelocityUIFeedView: View {
 private struct VelocityUIBenchmarkCell: RenderView {
     let item: BenchmarkItem
 
-    private static let caption = "random string \n "
-    private static let linkText = "read the story"
-    private static let captionRuns = [
-        TextRun(length: caption.utf16.count, font: .body, color: .primary),
-        TextRun(
-            length: linkText.utf16.count, font: .body,
-            color: VColorDescriptor(red: 0, green: 0.48, blue: 1, alpha: 1),
-            linkURL: URL(string: "https://example.com/story")
-        )
+    private static let blue = VColorDescriptor(red: 0, green: 0.48, blue: 1, alpha: 1)
+    private static let captionPieces: [(String, ActionID?, URL?)] = [
+        ("random string ", nil, nil),
+        ("@anna", ActionID("user:anna"), nil),
+        (" ", nil, nil),
+        ("#swift", ActionID("tag:swift"), nil),
+        (" \n ", nil, nil),
+        ("read the story", nil, URL(string: "https://example.com/story"))
     ]
+    private static let caption = captionPieces.map(\.0).joined()
+    private static let captionRuns = captionPieces.map { text, action, url in
+        TextRun(
+            length: text.utf16.count, font: .body,
+            color: action == nil && url == nil ? .primary : blue, linkURL: url, action: action
+        )
+    }
 
     var renderBody: VStackNode {
         VStackNode(alignment: .leading, spacing: 8) {
@@ -135,7 +141,7 @@ private struct VelocityUIBenchmarkCell: RenderView {
                 .cornerRadius(CGFloat(item.cornerRadius))
                 .placeholder(thumbnail: item.thumbnailData)
                 .placeholder(blurHash: item.blurHash)
-            TextNode(Self.caption + Self.linkText, font: .body, runs: Self.captionRuns).lineLimit(2)
+            TextNode(Self.caption, font: .body, runs: Self.captionRuns).lineLimit(2)
             HStackNode(spacing: 4) {
                 TextNode("jhon doe")
                 SpacerNode()
