@@ -18,7 +18,7 @@ do {
 
     let stamp = dir.lastPathComponent
     let csv = CSVWriter.render(rows)
-    let md = MarkdownWriter.render(rows, stamp: stamp)
+    let md = MarkdownWriter.render(rows, stamp: stamp, environment: EnvironmentChecker.check(records))
 
     let csvURL = dir.appendingPathComponent("report.csv")
     let mdURL = dir.appendingPathComponent("report.md")

@@ -18,9 +18,10 @@
 import Foundation
 
 public enum MarkdownWriter {
-    public static func render(_ rows: [AggregatedRow], stamp: String) -> String {
+    public static func render(_ rows: [AggregatedRow], stamp: String, environment: EnvironmentSummary? = nil) -> String {
         var out = ""
         out += "# BenchmarkHost report — \(stamp)\n\n"
+        if let environment { out += environmentSection(environment) }
         out += summary(rows)
         out += "\n---\n\n"
         out += questionSection(
@@ -50,6 +51,19 @@ public enum MarkdownWriter {
     }
 
     // MARK: - Sections
+
+    private static func environmentSection(_ env: EnvironmentSummary) -> String {
+        var s = ""
+        if !env.warnings.isEmpty {
+            s += "> ⚠️ **These numbers are not publishable as-is:**\n"
+            for w in env.warnings { s += "> - \(w)\n" }
+            s += "\n"
+        }
+        s += "## Run environment\n\n"
+        for d in env.devices { s += "- \(d.label) — \(d.runCount) runs\n" }
+        s += "\n"
+        return s
+    }
 
     private static func summary(_ rows: [AggregatedRow]) -> String {
         let runtimes = Set(rows.map(\.runtime)).count

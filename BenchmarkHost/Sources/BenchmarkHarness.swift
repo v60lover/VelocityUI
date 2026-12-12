@@ -57,6 +57,7 @@ final class BenchmarkHarness: NSObject {
     private var captureStartTime: CFAbsoluteTime = 0
     private var captureDiscardSeconds: Double = 0
     private var captureStartCPUSeconds: Double = 0
+    private var captureEnvironment: RunEnvironment?
     private var frameTimestamps: [(ts: CFTimeInterval, target: CFTimeInterval)] = []
     /// Kept in lockstep with `frameTimestamps` (same length, appended together every tick) —
     /// index i holds the suspect-event counts drained at the i-th tick. See
@@ -91,6 +92,7 @@ final class BenchmarkHarness: NSObject {
         perFramePipelineTaskSpawnCounter.withLock { $0 = 0 }
         captureStartTime = CFAbsoluteTimeGetCurrent()
         captureStartCPUSeconds = benchmarkProcessCPUTimeSeconds()
+        captureEnvironment = RunEnvironmentProbe.capture()
 
         allocationProbe.start()
         MXMetricManager.shared.add(self)
@@ -151,7 +153,8 @@ final class BenchmarkHarness: NSObject {
                 pipelineTaskSpawnCounts: perFramePipelineTaskSpawnCounts,
                 hitchSlack: hitchSlack
             ),
-            cpuTimeSeconds: cpuSeconds
+            cpuTimeSeconds: cpuSeconds,
+            environment: captureEnvironment.map(RunEnvironmentProbe.finish)
         )
     }
 

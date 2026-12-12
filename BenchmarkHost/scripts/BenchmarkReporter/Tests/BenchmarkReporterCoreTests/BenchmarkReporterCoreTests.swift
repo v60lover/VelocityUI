@@ -290,7 +290,8 @@ final class BenchmarkReporterCoreTests: XCTestCase {
             "task_spawn_count_max",
             "hitches_cov", "unstable",
             "hitch_time_ms_per_s_p50", "hitch_time_ms_per_s_p99",
-            "cpu_time_s_p50"
+            "cpu_time_s_p50",
+            "device"
         ]
         XCTAssertEqual(header.split(separator: ",").map(String.init), expectedFields)
         let lines = csv.split(separator: "\n", omittingEmptySubsequences: true).map(String.init)
@@ -381,7 +382,7 @@ final class BenchmarkReporterCoreTests: XCTestCase {
     func test_csvAndMarkdown_renderHitchTimeAndCPU() {
         let rows = Aggregator.aggregate([makeRecord(runtime: "velocityui", hitchTimeRatio: 3.5, cpuSeconds: 9.75)])
         let csvLine = CSVWriter.render(rows).split(separator: "\n").map(String.init)[1]
-        XCTAssertTrue(csvLine.hasSuffix(",3.5000,3.5000,9.7500"), csvLine)
+        XCTAssertTrue(csvLine.hasSuffix(",3.5000,3.5000,9.7500,unknown"), csvLine)
 
         let md = MarkdownWriter.render(rows, stamp: "test")
         XCTAssertTrue(md.contains("| hitch ms/s p50 | hitch ms/s p99 | CPU s p50 |"))
@@ -391,8 +392,83 @@ final class BenchmarkReporterCoreTests: XCTestCase {
     func test_csvAndMarkdown_missingHitchTimeAndCPURenderAsAbsent() {
         let rows = Aggregator.aggregate([makeRecord(runtime: "velocityui")])
         let csvLine = CSVWriter.render(rows).split(separator: "\n").map(String.init)[1]
-        XCTAssertTrue(csvLine.hasSuffix(",,,"), "absent values must be empty cells, not 0: \(csvLine)")
+        XCTAssertTrue(csvLine.hasSuffix(",,,,unknown"), "absent values must be empty cells, not 0: \(csvLine)")
         XCTAssertTrue(MarkdownWriter.render(rows, stamp: "test").contains("| — | — | — |"))
+    }
+
+    // MARK: - Run environment
+
+    private static func env(
+        model: String = "iPhone17,1",
+        simulator: Bool = false,
+        fps: Int = 120,
+        config: String = "Release",
+        lowPower: Bool = false,
+        thermalEnd: String = "nominal"
+    ) -> BenchmarkReport.RunEnvironment {
+        .init(modelIdentifier: model, isSimulator: simulator, osVersion: "27.2", maxFramesPerSecond: fps,
+              buildConfiguration: config, lowPowerModeEnabled: lowPower,
+              thermalStateAtStart: "nominal", thermalStateAtEnd: thermalEnd)
+    }
+
+    func test_environment_cleanDeviceRunHasNoWarnings() {
+        let summary = EnvironmentChecker.check([makeRecord(runtime: "velocityui", environment: Self.env(), sustainedHz: 119.8)])
+        XCTAssertEqual(summary.warnings, [])
+        XCTAssertEqual(summary.devices, [.init(label: "iPhone17,1 · iOS 27.2 · 120 Hz · Release", runCount: 1)])
+    }
+
+    func test_environment_eachProblemProducesItsOwnWarning() {
+        let records = [
+            makeRecord(runtime: "a", environment: Self.env(model: "iPhone17,3", simulator: true, fps: 60), sustainedHz: 60),
+            makeRecord(runtime: "b", environment: Self.env(config: "Debug"), sustainedHz: 120),
+            makeRecord(runtime: "c", environment: Self.env(lowPower: true), sustainedHz: 120),
+            makeRecord(runtime: "d", environment: Self.env(), sustainedHz: 60),
+            makeRecord(runtime: "e", environment: Self.env(thermalEnd: "serious"), sustainedHz: 120),
+            makeRecord(runtime: "f")
+        ]
+        let w = EnvironmentChecker.check(records).warnings
+        func has(_ fragment: String) -> Bool { w.contains { $0.contains(fragment) } }
+        XCTAssertTrue(has("1 of 6 runs have no device info"), "\(w)")
+        XCTAssertTrue(has("1 of 6 runs are from the simulator"), "\(w)")
+        XCTAssertTrue(has("1 of 6 runs are Debug builds"), "\(w)")
+        XCTAssertTrue(has("1 of 6 runs had Low Power Mode on"), "\(w)")
+        XCTAssertTrue(has("1 of 6 runs are on a 120 Hz screen but sustained under 90 Hz"), "\(w)")
+        XCTAssertTrue(has("1 of 6 runs hit thermal state serious/critical"), "\(w)")
+        XCTAssertTrue(has("different devices"), "\(w)")
+    }
+
+    func test_environment_sixtyHzScreenAtSixtyIsNotFlagged() {
+        let w = EnvironmentChecker.check([makeRecord(runtime: "a", environment: Self.env(fps: 60), sustainedHz: 60)]).warnings
+        XCTAssertEqual(w, [], "a 60 Hz phone running at 60 Hz is a valid (if easier) run")
+    }
+
+    func test_aggregate_splitsRowsByDevice() {
+        let rows = Aggregator.aggregate([
+            makeRecord(runtime: "velocityui", environment: Self.env(model: "iPhone17,1")),
+            makeRecord(runtime: "velocityui", environment: Self.env(model: "iPhone14,2"))
+        ])
+        XCTAssertEqual(rows.count, 2)
+        XCTAssertEqual(Set(rows.map(\.device)).count, 2)
+    }
+
+    func test_markdown_showsBannerAndDevices() {
+        let records = [makeRecord(runtime: "velocityui", environment: Self.env(simulator: true, fps: 60), sustainedHz: 60)]
+        let md = MarkdownWriter.render(Aggregator.aggregate(records), stamp: "t", environment: EnvironmentChecker.check(records))
+        XCTAssertTrue(md.contains("⚠️ **These numbers are not publishable as-is:**"))
+        XCTAssertTrue(md.contains("from the simulator"))
+        XCTAssertTrue(md.contains("- iPhone17,1 · iOS 27.2 · 60 Hz · Release · simulator — 1 runs"))
+    }
+
+    func test_markdown_cleanRunHasNoBanner() {
+        let records = [makeRecord(runtime: "velocityui", environment: Self.env(), sustainedHz: 120)]
+        let md = MarkdownWriter.render(Aggregator.aggregate(records), stamp: "t", environment: EnvironmentChecker.check(records))
+        XCTAssertFalse(md.contains("not publishable"))
+        XCTAssertTrue(md.contains("## Run environment"))
+    }
+
+    func test_oldFormatJSON_environmentDecodesAsNil() throws {
+        let report = try JSONDecoder().decode(BenchmarkReport.self, from: Data(Self.oldFormatReportJSON.utf8))
+        XCTAssertNil(report.environment)
     }
 
     // MARK: - CSV shape
@@ -402,7 +478,7 @@ final class BenchmarkReporterCoreTests: XCTestCase {
         let csv = CSVWriter.render(Aggregator.aggregate([row]))
         let lines = csv.split(separator: "\n", omittingEmptySubsequences: true).map(String.init)
         XCTAssertEqual(lines.count, 2)
-        XCTAssertEqual(lines[0].split(separator: ",").count, 23)
+        XCTAssertEqual(lines[0].split(separator: ",").count, 24)
         XCTAssertTrue(lines[1].hasPrefix("uicollectionview,idiomatic,medium,warm,1,"))
     }
 
@@ -446,6 +522,8 @@ final class BenchmarkReporterCoreTests: XCTestCase {
         thumbnailTransitions: Int = 0,
         hitchTimeRatio: Double? = nil,
         cpuSeconds: Double? = nil,
+        environment: BenchmarkReport.RunEnvironment? = nil,
+        sustainedHz: Double = 59.5,
         runIndex: Int = 1
     ) -> RunRecord {
         let report = BenchmarkReport(
@@ -458,7 +536,7 @@ final class BenchmarkReporterCoreTests: XCTestCase {
                 p50FrameTimeMs: 16.6,
                 p99FrameTimeMs: 18.0,
                 maxFrameTimeMs: 22.0,
-                sustainedFrameRateHz: 59.5,
+                sustainedFrameRateHz: sustainedHz,
                 hitchTimeMs: hitchTimeRatio.map { $0 * 30 },
                 hitchTimeRatioMsPerSec: hitchTimeRatio
             ),
@@ -471,7 +549,8 @@ final class BenchmarkReporterCoreTests: XCTestCase {
             metricKitSnapshots: [],
             grayToImageTransitionCount: grayTransitions,
             thumbnailToImageTransitionCount: thumbnailTransitions,
-            cpuTimeSeconds: cpuSeconds
+            cpuTimeSeconds: cpuSeconds,
+            environment: environment
         )
         return RunRecord(
             runtime: runtime, mode: mode, profile: profile, scenario: scenario,

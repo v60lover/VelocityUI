@@ -19,7 +19,8 @@ public enum CSVWriter {
             "task_spawn_count_max",
             "hitches_cov", "unstable",
             "hitch_time_ms_per_s_p50", "hitch_time_ms_per_s_p99",
-            "cpu_time_s_p50"
+            "cpu_time_s_p50",
+            "device"
         ].joined(separator: ",")
 
         var lines: [String] = [header]
@@ -36,11 +37,18 @@ public enum CSVWriter {
                 fmt(row.hitchesPer1k_cov),
                 row.hitchesPer1k_cov > 0.15 ? "true" : "false",
                 fmtOpt(row.hitchTimeRatio_p50), fmtOpt(row.hitchTimeRatio_p99),
-                fmtOpt(row.cpuTimeSeconds_p50)
+                fmtOpt(row.cpuTimeSeconds_p50),
+                csvField(row.device)
             ]
             lines.append(cells.joined(separator: ","))
         }
         return lines.joined(separator: "\n") + "\n"
+    }
+
+    /// Quotes a field only when it contains a comma or quote.
+    private static func csvField(_ s: String) -> String {
+        guard s.contains(",") || s.contains("\"") else { return s }
+        return "\"" + s.replacingOccurrences(of: "\"", with: "\"\"") + "\""
     }
 
     private static func fmt(_ v: Double) -> String {

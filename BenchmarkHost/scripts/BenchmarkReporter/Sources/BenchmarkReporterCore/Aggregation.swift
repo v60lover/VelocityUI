@@ -9,6 +9,9 @@ import Foundation
 
 public struct AggregatedRow: Sendable {
     public let runtime: String
+    /// `RunEnvironment.label` of the runs in this row, or "unknown" for older reports.
+    /// Part of the grouping key, so runs from different devices never share a row.
+    public let device: String
     public let mode: String
     public let profile: String
     public let scenario: String
@@ -74,6 +77,7 @@ public struct AggregatedRow: Sendable {
 
     public init(
         runtime: String,
+        device: String = AggregatedRow.unknownDevice,
         mode: String,
         profile: String,
         scenario: String,
@@ -99,6 +103,7 @@ public struct AggregatedRow: Sendable {
         cpuTimeSeconds_p50: Double? = nil
     ) {
         self.runtime = runtime
+        self.device = device
         self.mode = mode
         self.profile = profile
         self.scenario = scenario
@@ -125,17 +130,22 @@ public struct AggregatedRow: Sendable {
     }
 }
 
+extension AggregatedRow {
+    public static let unknownDevice = "unknown"
+}
+
 public enum Aggregator {
     /// Groups records by (runtime, mode, profile, scenario) and reduces each
     /// group to one AggregatedRow. Returns rows in stable lexicographic order
     /// so the CSV diff cleanly across runs.
     public static func aggregate(_ records: [RunRecord]) -> [AggregatedRow] {
         struct Key: Hashable {
-            let runtime, mode, profile, scenario: String
+            let runtime, device, mode, profile, scenario: String
         }
         var buckets: [Key: [RunRecord]] = [:]
         for r in records {
-            let key = Key(runtime: r.runtime, mode: r.mode, profile: r.profile, scenario: r.scenario)
+            let device = r.report.environment?.label ?? AggregatedRow.unknownDevice
+            let key = Key(runtime: r.runtime, device: device, mode: r.mode, profile: r.profile, scenario: r.scenario)
             buckets[key, default: []].append(r)
         }
         return buckets
@@ -159,6 +169,7 @@ public enum Aggregator {
                 let cpuTimes = runs.compactMap(\.report.cpuTimeSeconds)
                 return AggregatedRow(
                     runtime: key.runtime,
+                    device: key.device,
                     mode: key.mode,
                     profile: key.profile,
                     scenario: key.scenario,
@@ -186,6 +197,7 @@ public enum Aggregator {
             }
             .sorted { (a, b) in
                 if a.runtime != b.runtime { return a.runtime < b.runtime }
+                if a.device != b.device { return a.device < b.device }
                 if a.mode != b.mode { return a.mode < b.mode }
                 if a.profile != b.profile { return a.profile < b.profile }
                 return a.scenario < b.scenario

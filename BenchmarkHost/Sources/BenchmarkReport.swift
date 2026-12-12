@@ -36,6 +36,8 @@ struct BenchmarkReport: Sendable, Codable {
     /// discard included. Shows whether smooth scrolling is paid for by burning extra cores.
     /// nil when not measured.
     let cpuTimeSeconds: Double?
+    /// Device, OS, refresh rate, build and power/thermal state of the run. nil when not recorded.
+    let environment: RunEnvironment?
 
     init(
         runtime: String,
@@ -49,7 +51,8 @@ struct BenchmarkReport: Sendable, Codable {
         thumbnailToImageTransitionCount: Int? = nil,
         pipelineTaskSpawnCount: Int? = nil,
         perFrameAttribution: [FrameAttribution]? = nil,
-        cpuTimeSeconds: Double? = nil
+        cpuTimeSeconds: Double? = nil,
+        environment: RunEnvironment? = nil
     ) {
         self.runtime = runtime
         self.captureDurationSeconds = captureDurationSeconds
@@ -63,6 +66,7 @@ struct BenchmarkReport: Sendable, Codable {
         self.pipelineTaskSpawnCount = pipelineTaskSpawnCount
         self.perFrameAttribution = perFrameAttribution
         self.cpuTimeSeconds = cpuTimeSeconds
+        self.environment = environment
     }
 
     struct FrameStats: Sendable, Codable {

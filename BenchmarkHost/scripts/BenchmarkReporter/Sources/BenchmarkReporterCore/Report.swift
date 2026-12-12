@@ -34,6 +34,8 @@ public struct BenchmarkReport: Codable, Sendable {
     public let perFrameAttribution: [FrameAttribution]?
     /// Process CPU seconds over the capture window. nil for reports written before it existed.
     public let cpuTimeSeconds: Double?
+    /// Device, OS, refresh rate, build and power/thermal state. nil for older reports.
+    public let environment: RunEnvironment?
 
     public init(
         runtime: String,
@@ -47,7 +49,8 @@ public struct BenchmarkReport: Codable, Sendable {
         thumbnailToImageTransitionCount: Int? = nil,
         pipelineTaskSpawnCount: Int? = nil,
         perFrameAttribution: [FrameAttribution]? = nil,
-        cpuTimeSeconds: Double? = nil
+        cpuTimeSeconds: Double? = nil,
+        environment: RunEnvironment? = nil
     ) {
         self.runtime = runtime
         self.captureDurationSeconds = captureDurationSeconds
@@ -61,6 +64,7 @@ public struct BenchmarkReport: Codable, Sendable {
         self.pipelineTaskSpawnCount = pipelineTaskSpawnCount
         self.perFrameAttribution = perFrameAttribution
         self.cpuTimeSeconds = cpuTimeSeconds
+        self.environment = environment
     }
 
     public struct FrameStats: Codable, Sendable {
@@ -106,6 +110,44 @@ public struct BenchmarkReport: Codable, Sendable {
         /// computes it unconditionally); Optional here exists solely so the reporter can
         /// still parse pre-existing results directories rather than skip every file in them.
         public let netAllocDeltaPerFrameBytes: Double?
+    }
+
+    public struct RunEnvironment: Codable, Sendable, Equatable {
+        public let modelIdentifier: String
+        public let isSimulator: Bool
+        public let osVersion: String
+        public let maxFramesPerSecond: Int
+        public let buildConfiguration: String
+        public let lowPowerModeEnabled: Bool
+        public let thermalStateAtStart: String
+        public let thermalStateAtEnd: String
+
+        public init(
+            modelIdentifier: String,
+            isSimulator: Bool,
+            osVersion: String,
+            maxFramesPerSecond: Int,
+            buildConfiguration: String,
+            lowPowerModeEnabled: Bool,
+            thermalStateAtStart: String,
+            thermalStateAtEnd: String
+        ) {
+            self.modelIdentifier = modelIdentifier
+            self.isSimulator = isSimulator
+            self.osVersion = osVersion
+            self.maxFramesPerSecond = maxFramesPerSecond
+            self.buildConfiguration = buildConfiguration
+            self.lowPowerModeEnabled = lowPowerModeEnabled
+            self.thermalStateAtStart = thermalStateAtStart
+            self.thermalStateAtEnd = thermalStateAtEnd
+        }
+
+        /// One-line device label used to group rows, e.g. "iPhone17,1 · iOS 27.2 · 120 Hz · Release".
+        public var label: String {
+            var parts = [modelIdentifier, "iOS \(osVersion)", "\(maxFramesPerSecond) Hz", buildConfiguration]
+            if isSimulator { parts.append("simulator") }
+            return parts.joined(separator: " · ")
+        }
     }
 
     public struct MetricKitSnapshot: Codable, Sendable {
