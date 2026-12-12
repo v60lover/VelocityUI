@@ -23,6 +23,7 @@ final class PostFeedTests: XCTestCase {
                 case .mention: XCTAssertTrue(token.hasPrefix("@"), token)
                 case .hashtag: XCTAssertTrue(token.hasPrefix("#"), token)
                 case .link: XCTAssertTrue(token.contains("/"), token)
+                case .bold, .italic, .code: XCTFail("the post cell has no rich spans: \(token)")
                 }
                 cursor = span.location + span.length
             }

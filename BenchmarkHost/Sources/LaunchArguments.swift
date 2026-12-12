@@ -20,6 +20,8 @@ struct LaunchArguments {
     /// rich text, a 0-4 photo grid and an actions row, identical in every runtime.
     enum CellKind: String {
         case light, post
+        /// The post cell plus a photo/video shelf, rich text and reaction chips.
+        case heavy
     }
 
     enum VelocityProfile: String {

@@ -103,9 +103,9 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         orchestrator: BenchmarkOrchestrator? = nil
     ) -> UIViewController {
         let items = dataset
-        if cell == .post {
+        if cell != .light {
             return PostFeedFactory.make(
-                runtime: runtime, posts: PostDataset.generate(count: items.count),
+                runtime: runtime, posts: PostDataset.generate(count: items.count, heavy: cell == .heavy),
                 imageSource: imageSource, harness: harness, orchestrator: orchestrator)
         }
         switch runtime {

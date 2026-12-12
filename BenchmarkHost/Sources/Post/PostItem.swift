@@ -6,7 +6,7 @@ import Foundation
 /// fields, so the comparison measures the engine, not a difference in content.
 struct PostItem: Sendable, Identifiable, Equatable {
     struct Span: Sendable, Equatable {
-        enum Kind: Sendable { case mention, hashtag, link }
+        enum Kind: Sendable { case mention, hashtag, link, bold, italic, code }
         /// UTF-16 offsets into `body`, the unit NSAttributedString, AttributedString and TextRun share.
         let location: Int
         let length: Int
@@ -27,6 +27,31 @@ struct PostItem: Sendable, Identifiable, Equatable {
         let aspectRatio: Double
     }
 
+    /// One card of the heavy cell's horizontal shelf.
+    struct ShelfCard: Sendable, Equatable, Identifiable {
+        enum Content: Sendable, Equatable {
+            case photo(URL)
+            case video(Video)
+        }
+        let id: Int
+        let content: Content
+
+        /// The photo, or the video's poster.
+        var imageURL: URL {
+            switch content {
+            case .photo(let url): url
+            case .video(let video): video.posterURL
+            }
+        }
+    }
+
+    struct Reaction: Sendable, Equatable, Identifiable {
+        let id: Int
+        let emoji: String
+        let count: Int
+        var label: String { "\(emoji) \(PostCount.short(count))" }
+    }
+
     let id: Int
     let authorName: String
     let avatarURL: URL
@@ -39,6 +64,10 @@ struct PostItem: Sendable, Identifiable, Equatable {
     let replies: Int
     let boosts: Int
     let likes: Int
+    /// Heavy cell only (`--cell heavy`): replaces `media` and `video` when set.
+    var shelf: [ShelfCard] = []
+    /// Heavy cell only: a fixed grid of reaction chips under the text.
+    var reactions: [Reaction] = []
 
     /// "name  3h", the first line of the post.
     var headerText: String { "\(authorName)  \(timeLabel)" }

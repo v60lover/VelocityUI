@@ -99,6 +99,8 @@ struct VelocityUIPostCell: RenderView {
             TextNode(post.body, font: VPostStyle.body, color: VPostStyle.text, runs: bodyRuns)
             if !post.media.isEmpty { media }
             if let video = post.video { videoNode(video) }
+            if !post.shelf.isEmpty { shelf }
+            if !post.reactions.isEmpty { reactions }
             actions
         }
     }
@@ -118,12 +120,60 @@ struct VelocityUIPostCell: RenderView {
             if span.location > cursor {
                 runs.append(TextRun(length: span.location - cursor, font: VPostStyle.body, color: VPostStyle.text))
             }
-            runs.append(TextRun(length: span.length, font: VPostStyle.body, color: VPostStyle.link))
+            runs.append(Self.run(for: span))
             cursor = span.location + span.length
         }
         let total = post.body.utf16.count
         if cursor < total { runs.append(TextRun(length: total - cursor, font: VPostStyle.body, color: VPostStyle.text)) }
         return runs
+    }
+
+    private static func run(for span: PostItem.Span) -> TextRun {
+        switch span.kind {
+        case .mention, .hashtag, .link: TextRun(length: span.length, font: VPostStyle.body, color: VPostStyle.link)
+        case .bold: TextRun(length: span.length, font: VPostStyle.bold, color: VPostStyle.text)
+        case .italic: TextRun(length: span.length, font: VPostStyle.italic, color: VPostStyle.text)
+        case .code: TextRun(length: span.length, font: VPostStyle.code, color: VPostStyle.codeColor,
+                            backgroundColor: VPostStyle.codeFill)
+        }
+    }
+
+    private var shelf: any RenderNode {
+        ShelfNode(items: post.shelf, id: \.id) { card in Self.shelfCard(card) }
+            .shelfHeight(HeavyStyle.cardSize.height)
+            .cardWidth(HeavyStyle.cardSize.width)
+    }
+
+    /// Shelf videos play from the first visible pixel, like the other runtimes' display callbacks.
+    private static func shelfCard(_ card: PostItem.ShelfCard) -> any RenderNode {
+        let size = HeavyStyle.cardSize
+        switch card.content {
+        case .photo(let url):
+            return AsyncImageNode(url: url, aspectRatio: size.width / size.height, contentMode: .fill)
+                .cornerRadius(PostStyle.mediaCorner)
+                .frame(width: size.width, height: size.height)
+        case .video(let v):
+            return AsyncVideoNode(url: v.url, posterURL: v.posterURL, aspectRatio: size.width / size.height, contentMode: .fill)
+                .cornerRadius(PostStyle.mediaCorner)
+                .autoplay(.onVisible(threshold: 0.01))
+                .muted(true)
+                .loop(true)
+                .frame(width: size.width, height: size.height)
+        }
+    }
+
+    private var reactions: VStackNode {
+        VStackNode(alignment: .leading, spacing: HeavyStyle.chipSpacing) {
+            for row in HeavyStyle.reactionRows(post.reactions) {
+                HStackNode(alignment: .center, spacing: HeavyStyle.chipSpacing) {
+                    for reaction in row {
+                        TextNode(reaction.label, font: VPostStyle.chip, color: VPostStyle.count, lineLimit: 1)
+                            .frame(width: HeavyStyle.chipSize.width, height: HeavyStyle.chipSize.height)
+                            .background(VPostStyle.chipFill, cornerRadius: HeavyStyle.chipCorner)
+                    }
+                }
+            }
+        }
     }
 
     private func photo(_ m: PostItem.Media, _ frame: CGRect) -> any RenderNode {
@@ -189,6 +239,13 @@ enum VPostStyle {
     static let count = color(PostStyle.count)
     static let link = color(PostStyle.link)
     static let hairline = color(PostStyle.hairline)
+    static let bold = font(HeavyStyle.boldFont, .semibold)
+    static let italic = VFontDescriptor(size: HeavyStyle.italicFont.pointSize, weight: body.weight, traits: .italic)
+    static let code = VFontDescriptor(size: HeavyStyle.codeFont.pointSize, weight: body.weight, family: HeavyStyle.codeFamily)
+    static let codeColor = color(HeavyStyle.codeColor)
+    static let codeFill = color(HeavyStyle.codeFill)
+    static let chip = font(HeavyStyle.chipFont, .regular)
+    static let chipFill = color(HeavyStyle.chipFill)
 
     /// UIKit and SwiftUI size a symbol by font point size; IconNode aspect-fits it in a square box.
     /// A box as wide as the symbol gives the same glyph. `clampHeight` frames it to the symbol's

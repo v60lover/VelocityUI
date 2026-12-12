@@ -56,7 +56,15 @@ enum PostStyle {
             attributes: [.font: bodyFont, .foregroundColor: text]
         )
         for span in post.spans {
-            s.addAttribute(.foregroundColor, value: link, range: NSRange(location: span.location, length: span.length))
+            let r = NSRange(location: span.location, length: span.length)
+            switch span.kind {
+            case .mention, .hashtag, .link: s.addAttribute(.foregroundColor, value: link, range: r)
+            case .bold: s.addAttribute(.font, value: HeavyStyle.boldFont, range: r)
+            case .italic: s.addAttribute(.font, value: HeavyStyle.italicFont, range: r)
+            case .code:
+                s.addAttributes([.font: HeavyStyle.codeFont, .foregroundColor: HeavyStyle.codeColor,
+                                 .backgroundColor: HeavyStyle.codeFill], range: r)
+            }
         }
         return s
     }
@@ -95,5 +103,37 @@ enum PostMediaGrid {
         ]
         default: return []
         }
+    }
+}
+
+/// Sizes and fonts the heavy cell adds on top of `PostStyle`.
+enum HeavyStyle {
+    static let cardSize = CGSize(width: 150, height: 200)
+    /// VelocityUI's ShelfNode has a fixed 8 pt gap; the other shelves copy it.
+    static let cardSpacing: CGFloat = 8
+    static let reactionCount = 10
+    static let reactionsPerRow = 5
+    static let chipSize = CGSize(width: 56, height: 26)
+    static let chipSpacing: CGFloat = 6
+    static let chipFill = UIColor(white: 0.94, alpha: 1)
+
+    static let boldFont = UIFont.systemFont(ofSize: 15, weight: .semibold)
+    static let italicFont = UIFont.italicSystemFont(ofSize: 15)
+    static let codeFamily = "Menlo-Regular"
+    static let codeFont = UIFont(name: codeFamily, size: 14) ?? .monospacedSystemFont(ofSize: 14, weight: .regular)
+    static let codeColor = UIColor(red: 0.75, green: 0.16, blue: 0.24, alpha: 1)
+    static let codeFill = UIColor(white: 0.94, alpha: 1)
+    static let chipFont = UIFont.systemFont(ofSize: 12, weight: .regular)
+    static let chipCorner: CGFloat = 13
+
+    /// Ten chips in two fixed rows, so no runtime has to flow-wrap them.
+    static func reactionRows(_ reactions: [PostItem.Reaction]) -> [[PostItem.Reaction]] {
+        stride(from: 0, to: reactions.count, by: reactionsPerRow).map {
+            Array(reactions[$0..<min($0 + reactionsPerRow, reactions.count)])
+        }
+    }
+
+    static func chipAttributed(_ reaction: PostItem.Reaction) -> NSAttributedString {
+        NSAttributedString(string: reaction.label, attributes: [.font: chipFont, .foregroundColor: PostStyle.count])
     }
 }

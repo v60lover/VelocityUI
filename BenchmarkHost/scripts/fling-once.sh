@@ -3,7 +3,7 @@
 # iOS records the scroll hitch metrics, then writes one JSON that holds the app's own report
 # (memory, CPU, gray cells) plus a "systemScroll" object with the system-measured numbers.
 #
-# Usage: fling-once.sh <device-id> <runtime> <fast|medium> <flings> <out.json> [stall-ms]
+# Usage: [BENCH_CELL=post|heavy] fling-once.sh <device-id> <runtime> <fast|medium> <flings> <out.json> [stall-ms]
 # Expects `xcodebuild build-for-testing -scheme BenchmarkHostUITests` to have run.
 set -euo pipefail
 
@@ -12,7 +12,7 @@ HOST_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
-TEST_RUNNER_BENCH_RUNTIME="$RUNTIME" TEST_RUNNER_BENCH_SPEED="$SPEED" \
+TEST_RUNNER_BENCH_RUNTIME="$RUNTIME" TEST_RUNNER_BENCH_SPEED="$SPEED" TEST_RUNNER_BENCH_CELL="${BENCH_CELL:-post}" \
 TEST_RUNNER_BENCH_FLINGS="$FLINGS" TEST_RUNNER_BENCH_STALL_MS="$STALL" \
 xcodebuild test-without-building \
   -project "$HOST_DIR/BenchmarkHost.xcodeproj" -scheme BenchmarkHostUITests \

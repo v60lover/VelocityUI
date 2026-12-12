@@ -8,8 +8,9 @@ final class RuntimePickerViewController: UITableViewController {
     /// Toggled from the nav bar: all photos 1:1 (a typical uniform feed) vs mixed 1:2…2:1 ratios.
     private var squarePhotos = false
     /// Toggled from the nav bar: the runtime rows open the light feed or the heavy post feed.
-    private var postCells = false
+    private var cellKind = LaunchArguments.CellKind.light
     private lazy var posts = PostDataset.generate(count: mixedItems.count)
+    private lazy var heavyPosts = PostDataset.generate(count: mixedItems.count, heavy: true)
     private var items: [BenchmarkItem] { squarePhotos ? squareItems : mixedItems }
     private let imageSource: any ImageSource
     private let harness: BenchmarkHarness
@@ -53,12 +54,16 @@ final class RuntimePickerViewController: UITableViewController {
 
     private func updateCellKindButton() {
         navigationItem.leftBarButtonItem = UIBarButtonItem(
-            title: postCells ? "Cell: post" : "Cell: light", style: .plain,
+            title: "Cell: \(cellKind.rawValue)", style: .plain,
             target: self, action: #selector(toggleCellKind))
     }
 
     @objc private func toggleCellKind() {
-        postCells.toggle()
+        switch cellKind {
+        case .light: cellKind = .post
+        case .post: cellKind = .heavy
+        case .heavy: cellKind = .light
+        }
         updateCellKindButton()
     }
 
@@ -249,8 +254,9 @@ final class RuntimePickerViewController: UITableViewController {
     }
 
     private func makeRuntimeVC(runtime: LaunchArguments.Runtime) -> UIViewController {
-        if postCells {
-            return PostFeedFactory.make(runtime: runtime, posts: posts, imageSource: imageSource, harness: harness)
+        if cellKind != .light {
+            return PostFeedFactory.make(runtime: runtime, posts: cellKind == .heavy ? heavyPosts : posts,
+                                        imageSource: imageSource, harness: harness)
         }
         switch runtime {
         case .velocityUI:        return VelocityUIRuntimeViewController(items: items, imageSource: imageSource, harness: harness)

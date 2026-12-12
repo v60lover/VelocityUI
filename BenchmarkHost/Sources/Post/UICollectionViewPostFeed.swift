@@ -70,6 +70,7 @@ final class UICollectionViewPostFeedViewController: UIViewController {
         indexPaths.filter { $0.item < posts.count }.flatMap { ip -> [URL] in
             let post = posts[ip.item]
             return [post.avatarURL] + post.media.map(\.url) + (post.video.map { [$0.posterURL] } ?? [])
+                + post.shelf.map(\.imageURL)
         }
     }
 }
@@ -107,6 +108,8 @@ private final class PostCollectionCell: UICollectionViewCell {
     private var mediaAspect: NSLayoutConstraint?
     private let videoView = PostVideoView()
     private var video: PostItem.Video?
+    private let shelfView = PostShelfView()
+    private let reactionsView = PostReactionsView()
     private var countLabels: [UILabel] = []
     private var loads: [Task<Void, Never>] = []
     private var postID = -1
@@ -148,7 +151,7 @@ private final class PostCollectionCell: UICollectionViewCell {
         actions.spacing = PostStyle.actionSpacing
         actions.alignment = .center
 
-        let column = UIStackView(arrangedSubviews: [headerRow, bodyLabel, mediaView, videoView, actions])
+        let column = UIStackView(arrangedSubviews: [headerRow, bodyLabel, mediaView, videoView, shelfView, reactionsView, actions])
         column.axis = .vertical
         column.spacing = PostStyle.columnSpacing
         column.alignment = .fill
@@ -195,11 +198,13 @@ private final class PostCollectionCell: UICollectionViewCell {
     }
 
     func startVideo() {
+        shelfView.setOnScreen(true)
         guard let video, videoView.player == nil else { return }
         videoView.player = PostLoopingPlayer(url: video.url)
     }
 
     func stopVideo() {
+        shelfView.setOnScreen(false)
         videoView.player?.stop()
         videoView.player = nil
     }
@@ -223,6 +228,11 @@ private final class PostCollectionCell: UICollectionViewCell {
             mediaAspect?.isActive = true
         }
 
+        shelfView.isHidden = post.shelf.isEmpty
+        shelfView.configure(cards: post.shelf, imageSource: imageSource)
+        reactionsView.isHidden = post.reactions.isEmpty
+        reactionsView.configure(post.reactions)
+
         video = post.video
         videoView.isHidden = post.video == nil
         if let video = post.video { load(video.posterURL, into: videoView.poster, imageSource: imageSource) }
@@ -236,12 +246,7 @@ private final class PostCollectionCell: UICollectionViewCell {
     private func load(_ url: URL, into view: UIImageView, imageSource: any ImageSource) {
         let id = postID
         loads.append(Task { @MainActor [weak self, weak view] in
-            let image: UIImage?
-            if imageSource is IdiomaticImageSource {
-                image = try? await ImagePipeline.benchmark.image(for: url)
-            } else {
-                image = await imageSource.imageData(at: url).flatMap(UIImage.init(data:))
-            }
+            let image = await UIKitPostImage.load(url, imageSource: imageSource)
             guard !Task.isCancelled, let self, self.postID == id else { return }
             view?.image = image
         })
@@ -287,7 +292,7 @@ private final class PostMediaGridView: UIView {
 }
 
 /// Poster image with an AVPlayerLayer on top, rounded like the photos.
-private final class PostVideoView: UIView {
+final class PostVideoView: UIView {
     let poster = UIImageView()
     private let playerView = PostPlayerLayerView()
     var player: PostLoopingPlayer? {

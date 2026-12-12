@@ -115,6 +115,12 @@ struct SwiftUIPostRow: View {
                     if let video = post.video {
                         SwiftUIPostVideo(video: video, imageSource: imageSource)
                     }
+                    if !post.shelf.isEmpty {
+                        SwiftUIPostShelf(cards: post.shelf, imageSource: imageSource)
+                    }
+                    if !post.reactions.isEmpty {
+                        SwiftUIReactions(reactions: post.reactions)
+                    }
                     actions
                 }
             }
@@ -142,8 +148,15 @@ struct SwiftUIPostRow: View {
         s.font = Font(PostStyle.bodyFont)
         s.foregroundColor = Color(PostStyle.text)
         for span in post.spans {
-            if let r = Range(NSRange(location: span.location, length: span.length), in: s) {
-                s[r].foregroundColor = Color(PostStyle.link)
+            guard let r = Range(NSRange(location: span.location, length: span.length), in: s) else { continue }
+            switch span.kind {
+            case .mention, .hashtag, .link: s[r].foregroundColor = Color(PostStyle.link)
+            case .bold: s[r].font = Font(HeavyStyle.boldFont)
+            case .italic: s[r].font = Font(HeavyStyle.italicFont)
+            case .code:
+                s[r].font = Font(HeavyStyle.codeFont)
+                s[r].foregroundColor = Color(HeavyStyle.codeColor)
+                s[r].backgroundColor = Color(HeavyStyle.codeFill)
             }
         }
         return s
@@ -222,7 +235,7 @@ private struct SwiftUIPostVideo: View {
     }
 }
 
-private struct SwiftUIPlayerLayer: UIViewRepresentable {
+struct SwiftUIPlayerLayer: UIViewRepresentable {
     let player: AVPlayer
 
     func makeUIView(context: Context) -> PostPlayerLayerView {
@@ -238,7 +251,7 @@ private struct SwiftUIPlayerLayer: UIViewRepresentable {
 
 /// Idiomatic mode: NukeUI's LazyImage. Raw mode: bytes from the shared RawImageSource, decoded
 /// with UIImage(data:) — the same naive path the light feed's raw mode uses.
-private struct SwiftUIPostImage: View {
+struct SwiftUIPostImage: View {
     let url: URL
     let imageSource: any ImageSource
     @State private var raw: UIImage?

@@ -81,6 +81,8 @@ private final class TexturePostCellNode: ASCellNode, @unchecked Sendable {
     private let body = ASTextNode()
     private let tiles: [ASNetworkImageNode]
     private let videoNode: ASVideoNode?
+    private let shelf: TexturePostShelf?
+    private let chips: TextureReactionChips
     private let actionIcons: [ASImageNode]
     private let actionCounts: [ASTextNode?]
     private let hairline = ASDisplayNode()
@@ -104,6 +106,8 @@ private final class TexturePostCellNode: ASCellNode, @unchecked Sendable {
             node.url = video.posterURL
             return node
         }
+        self.shelf = post.shelf.isEmpty ? nil : TexturePostShelf(cards: post.shelf, imageSource: imageSource)
+        self.chips = TextureReactionChips(post.reactions)
         self.actionIcons = PostStyle.actionSymbols.map { symbol in
             let n = ASImageNode()
             n.image = UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: PostStyle.iconSize))?
@@ -203,6 +207,8 @@ private final class TexturePostCellNode: ASCellNode, @unchecked Sendable {
         if let videoNode, let video = post.video {
             columnChildren.append(ASRatioLayoutSpec(ratio: 1 / CGFloat(video.aspectRatio), child: videoNode))
         }
+        if let shelf { columnChildren.append(shelf.node) }
+        if !chips.isEmpty { columnChildren.append(chips.layoutSpec()) }
         columnChildren.append(actionsRow())
         let column = ASStackLayoutSpec(direction: .vertical, spacing: PostStyle.columnSpacing,
                                        justifyContent: .start, alignItems: .stretch, children: columnChildren)

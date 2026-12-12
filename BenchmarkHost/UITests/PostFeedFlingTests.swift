@@ -17,7 +17,7 @@ final class PostFeedFlingTests: XCTestCase {
         let velocity = XCUIGestureVelocity(rawValue: env["BENCH_SPEED"] == "medium" ? 2_500 : 6_000)
 
         let app = XCUIApplication()
-        app.launchArguments = ["--runtime", runtime, "--cell", "post", "--scenario", "external", "--items", "1000",
+        app.launchArguments = ["--runtime", runtime, "--cell", env["BENCH_CELL"] ?? "post", "--scenario", "external", "--items", "1000",
                                "--inject-stall-ms", env["BENCH_STALL_MS"] ?? "0"]
         app.launch()
 

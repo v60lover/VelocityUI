@@ -5,9 +5,10 @@ import Foundation
 /// Deterministic posts: the same seed gives the same text, spans, media and counts on every run
 /// and in every runtime.
 enum PostDataset {
-    static func generate(count: Int, seed: UInt64 = 0) -> [PostItem] {
+    static func generate(count: Int, seed: UInt64 = 0, heavy: Bool = false) -> [PostItem] {
         var rng = PostRNG(state: seed &+ 0x9E37_79B9_7F4A_7C15)
-        return (0..<count).map { makePost(id: $0, rng: &rng) }
+        let posts = (0..<count).map { makePost(id: $0, rng: &rng) }
+        return heavy ? posts.map(HeavyPost.make) : posts
     }
 
     private static func makePost(id: Int, rng: inout PostRNG) -> PostItem {
