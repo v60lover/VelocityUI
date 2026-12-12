@@ -8,44 +8,29 @@
 [![Platform](https://img.shields.io/badge/Platform-iOS%2017%2B-1575F9?logo=apple&logoColor=white)](https://developer.apple.com/ios/)
 [![SPM](https://img.shields.io/badge/SwiftPM-compatible-brightgreen?logo=swift&logoColor=white)](https://www.swift.org/package-manager/)
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
-[![Status](https://img.shields.io/badge/status-early%20beta-orange.svg)](#versioning)
+[![Status](https://img.shields.io/badge/status-early%20beta-orange.svg)](CHANGELOG.md)
 
-**High-performance scrolling feeds and grids for iOS — built in Swift 6.**
+**High-performance scrolling feeds and grids for iOS, built in Swift 6.**
 
-> *Texture rebuilt from scratch with Swift 6, async/await, structured concurrency, and a
-> SwiftUI-syntax DSL — with none of SwiftUI's rendering pipeline in the hot path.*
+VelocityUI is Texture rebuilt with Swift Concurrency and a SwiftUI-style DSL. Feeds mix images,
+GIFs, video and styled text without dropping frames: layout runs off the main thread, the scroll
+path never awaits, and every cell is a pooled `CALayer` (no `UICollectionView`, no `UIView` per
+cell).
 
-VelocityUI is a Swift Package for building buttery feeds and grids that mix images, GIFs, and
-video, plus styled text that scrolls without dropping frames. The scroll path never touches the main-actor async machinery, layout
-runs off the main thread, and every cell is a pooled `CALayer` — no `UICollectionView`, no
-`UIView`-per-cell, no `CATextLayer`.
+> **Early beta (`0.5.0`).** The engine works end to end, but the public API may still change
+> before `1.0`. Release notes: [`CHANGELOG.md`](CHANGELOG.md).
 
-> **Status: early beta (`0.5.0`).** The engine works end-to-end and is exercised by 130+
-> tests, but the public API is still moving and features land branch by branch. Not yet
-> recommended for production. See [Versioning](#versioning) below.
+## Install
 
----
-
-## Quick start
-
-### Install
-
-Add VelocityUI as a Swift Package dependency:
+iOS 17+, Swift 6, Swift Package Manager. No third-party dependencies.
 
 ```swift
-// Package.swift
 dependencies: [
     .package(url: "https://github.com/v60lover/VelocityUI.git", from: "0.5.0")
 ]
 ```
 
-Or in Xcode: **File → Add Package Dependencies…** and paste the repo URL.
-
-### A minimal feed
-
-A feed needs three things: your data (`Identifiable & Sendable & Equatable`), a
-`RenderEnvironment` (the composition root — construct it **once** and reuse it), and a cell
-builder that returns a `RenderView`.
+## A minimal feed
 
 ```swift
 import SwiftUI
@@ -57,7 +42,6 @@ struct Post: Identifiable, Sendable, Equatable {
     let caption: String
 }
 
-// A cell is a RenderView: it describes one item as a tree of render nodes.
 struct PostCell: RenderView {
     let post: Post
 
@@ -71,157 +55,30 @@ struct PostCell: RenderView {
 
 struct FeedScreen: View {
     let posts: [Post]
-
-    // Build the environment once — it owns every cache, actor, and pool for this feed.
-    @State private var env = RenderEnvironment()
+    @State private var env = RenderEnvironment()   // create once per feed
 
     var body: some View {
-        AsyncFeed(items: posts, environment: env) { post in
-            PostCell(post: post)
-        }
-        .prefetchScreens(leading: 2, trailing: 1)   // warm 2 screens ahead, 1 behind
-        .onTap { post, _ in print("tapped \(post.id)") }
-        .ignoresSafeArea()
+        AsyncFeed(items: posts, environment: env) { PostCell(post: $0) }
+            .prefetchScreens(leading: 2, trailing: 1)
+            .onTap { post, _ in print("tapped \(post.id)") }
     }
 }
 ```
 
-`AsyncFeed` is a `UIViewRepresentable`, so it drops straight into any SwiftUI hierarchy. The
-default layout is a single vertical column (`.vertical()`); pass a `GridLayout` for multi-column
-grids.
+`AsyncFeed` is a regular SwiftUI view. Changing `items` animates inserts and removals by default
+(`.itemAnimation(nil)` turns that off). Pass a `GridLayout` for multi-column grids.
 
-### Animated inserts and removals
+## Examples
 
-Changing `items` animates by default: new items fade in, removed ones fade out, and the items
-around them slide into place. Changes off screen apply instantly, and Reduce Motion turns
-animation off. Items inserted above the viewport never move what the user is reading.
+- [`Examples/MastodonClient`](Examples/MastodonClient): a Threads-style Mastodon client.
+- [`BenchmarkHost`](BenchmarkHost): side-by-side scroll benchmarks against other frameworks.
 
-```swift
-AsyncFeed(items: posts, environment: env) { PostCell(post: $0) }
-    .itemAnimation(FeedItemAnimation(duration: 0.35))   // or .itemAnimation(nil) for none
+## Learn more
 
-// Skip the animation for one update only:
-var transaction = Transaction()
-transaction.disablesAnimations = true
-withTransaction(transaction) { posts = freshFromServer }
-```
-
----
-
-## Why it exists
-
-No existing library combines all of these at once:
-
-1. A SwiftUI-style declarative developer API
-2. Parallel, off-main layout (pure functions fanned out over a `TaskGroup`)
-3. `CALayer`-direct rendering (no `UICollectionView`, no `UIView` per cell)
-4. An async media pipeline for images, GIFs, and video
-5. React-inspired structural diffing
-6. Swift 6 strict concurrency, top to bottom
-7. A **synchronous** scroll fast-path with zero async hops
-
-| Alternative | Where it falls short |
-|---|---|
-| Texture / AsyncDisplayKit | ObjC++ core, no Swift Concurrency, effectively unmaintained |
-| SwiftUI native | All `body` eval, layout, and text sizing on `@MainActor` |
-| `UICollectionView` + `UIHostingConfiguration` | Still runs the SwiftUI view graph per cell |
-| Airbnb Epoxy | Declarative wrapper only — no async layout engine, no media pipeline |
-
----
-
-## Optimizations
-
-These are the decisions that keep frames on time:
-
-- **Zero-async scroll path.** `updateVisibleCells` is fully synchronous — no `await`, no `Task`
-  spawn while the finger is down. Layout is already resolved before scrolling reaches a cell.
-- **Off-main parallel layout.** `measureNode` is a `nonisolated` pure function; the pipeline
-  fans measurement out across the cooperative pool with a `TaskGroup`, so text sizing never
-  blocks the main actor.
-- **Ring-buffer working range.** Resolved layouts live in a contiguous ring buffer, giving
-  `O(1)` lookup during scroll — never a `[Int: Layout]` dictionary.
-- **Text rendered to bitmaps, never `CATextLayer`.** Text is laid out with `NSTextLayoutManager`
-  (TextKit 2), rasterized to a `CGImage`, and set as plain `CALayer.contents`. Measurement and
-  render agree to within 1pt.
-- **Rounding at decode time.** No `cornerRadius` / `masksToBounds` on the hot path — corners are
-  clipped into the bitmap in a `CGContext` when the image is decoded.
-- **Uniform pixel format.** Every image is normalised to BGRA8888 premultiplied at decode time,
-  so the compositor never converts on the main thread.
-- **Isolated decode.** Media decoding runs on bounded, custom `DispatchQueue`-backed executors,
-  kept off Swift's cooperative pool so a burst of decodes can't starve layout.
-- **Allocation-free structural diff** with a three-tier classifier (identity / layout / media),
-  so a scroll or a content edit only re-does the work that actually changed.
-- **Text raster cache.** Each text block is rasterized once (tall paragraphs as bitmap tiles) and
-  kept in `BitmapCache`, so scrolling back over long text never re-draws it.
-
-Hard size/structure rules (400-line file cap, no test hooks in production types, one
-responsibility per extension file) are documented in `ARCHITECTURE-RULES.md` and machine-checked
-by `scripts/check-architecture.sh` in CI.
-
----
-
-## Planned
-
-- Inline links and text selection polish.
-- Accessibility pass for text and media cells.
-- Public API stabilization and documentation before the `1.0` line.
-
----
-
-## Inspiration & prior art
-
-- **Texture / AsyncDisplayKit** — the reference point for async, off-main layout and node-based
-  rendering. VelocityUI is the "what if we rebuilt this idea in modern Swift" answer.
-- **React** — structural diffing and the description/reconciliation split.
-- **Jetpack Compose** — clean separation of *describe* vs *measure* vs *render*.
-- **Pinterest / Netflix** feed engineering — media-pipeline patterns (working ranges, decode
-  prioritization, placeholder-first paint).
-- **Nuke / FLAnimatedImage** — image decoding and GIF playback design.
-
----
-
-## Requirements
-
-- iOS 17.0+ (`View` is `@MainActor`-isolated on 17; ~93% device coverage in 2026)
-- Swift 6 / Xcode 16+
-- Swift Package Manager (no CocoaPods)
-
-See [Quick start](#quick-start) for the install snippet and a runnable example.
-
----
-
-## Versioning
-
-Current estimate: **`0.5.0`.**
-
-Why pre-1.0 and why beta:
-
-- The four-layer engine, grid layout, shelves, and media pipeline (images, GIFs, video) all
-  work end-to-end and are covered by 130+ tests — this is well past an alpha or a
-  proof of concept.
-- But the public DSL is still changing between branches, and several planned features (links, accessibility) are open. That's squarely
-  `0.x`, and the honest label is **beta**, not release-candidate.
-
-The version moves toward `1.0` when the public API is frozen and documented.
-
-Release notes live in [`CHANGELOG.md`](CHANGELOG.md). The current version is also readable at
-runtime via `VelocityUIVersion.current`. On each release, keep three things in sync: the git tag,
-`VelocityUIVersion.current`, and the `CHANGELOG.md` heading.
-
----
+- [`ARCHITECTURE.md`](ARCHITECTURE.md): how the four layers fit together.
+- [`ARCHITECTURE-RULES.md`](ARCHITECTURE-RULES.md): hard size and structure rules, checked in CI.
+- [`COMPARISON.md`](COMPARISON.md): how VelocityUI compares to Texture, SwiftUI and others.
 
 ## License
 
-Licensed under the **Apache License 2.0** — see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE).
-
-It's free and permissive: you can use, modify, and ship VelocityUI in commercial and closed-
-source apps. What it asks in return is attribution — keep the license and the `NOTICE` file with
-the source, and preserve the copyright/notice headers. Apache-2.0 also grants patent rights,
-which is why it's the common choice for serious Swift/iOS libraries.
-
-A note on expectations: no standard permissive license can *force* a visible in-app credit
-(the old BSD "advertising clause" tried and is now discouraged). If you'd like to credit
-VelocityUI somewhere users can see it, that's genuinely appreciated — but it's a request in this
-README, not a legal requirement.
-
-VelocityUI has no third-party package dependencies.
+Apache 2.0. See [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE).
