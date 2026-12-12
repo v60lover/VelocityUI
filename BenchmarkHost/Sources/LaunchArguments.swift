@@ -16,6 +16,12 @@ struct LaunchArguments {
         case raw
     }
 
+    /// `light`: one photo per row (the original feed). `post`: a social-feed post with avatar,
+    /// rich text, a 0-4 photo grid and an actions row, identical in every runtime.
+    enum CellKind: String {
+        case light, post
+    }
+
     enum VelocityProfile: String {
         case slow, medium, max
     }
@@ -40,6 +46,7 @@ struct LaunchArguments {
     }
 
     var runtime: Runtime?
+    var cellKind: CellKind
     var imageMode: ImageMode
     var velocityProfile: VelocityProfile
     var scenario: Scenario
@@ -63,6 +70,7 @@ struct LaunchArguments {
     init() {
         let args = ProcessInfo.processInfo.arguments
         runtime = Self.value(for: "--runtime", in: args).flatMap(Runtime.init)
+        cellKind = Self.value(for: "--cell", in: args).flatMap(CellKind.init) ?? .light
         imageMode = Self.value(for: "--image-mode", in: args).flatMap(ImageMode.init) ?? .idiomatic
         velocityProfile = Self.value(for: "--velocity-profile", in: args).flatMap(VelocityProfile.init) ?? .medium
         scenario = Self.value(for: "--scenario", in: args).flatMap(Scenario.init) ?? .warm
@@ -78,6 +86,7 @@ struct LaunchArguments {
         scenario: Scenario,
         velocityProfile: VelocityProfile = .medium,
         runtime: Runtime? = nil,
+        cellKind: CellKind = .light,
         imageMode: ImageMode = .idiomatic,
         itemCount: Int = 300,
         measurementDuration: TimeInterval = 30,
@@ -88,6 +97,7 @@ struct LaunchArguments {
         self.scenario = scenario
         self.velocityProfile = velocityProfile
         self.runtime = runtime
+        self.cellKind = cellKind
         self.imageMode = imageMode
         self.itemCount = itemCount
         self.measurementDuration = measurementDuration

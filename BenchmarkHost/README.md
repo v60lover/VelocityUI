@@ -42,6 +42,7 @@ screen needs for `ASVideoNode`. Re-apply it when regenerating `Vendor/Texture`.
 | `--velocity-profile` | `slow`, `medium`, `max` | `medium` |
 | `--scenario` | `cold`, `warm`, `slow-scroll-first-three-items` | `warm` |
 | `--items` | integer | `100` |
+| `--cell` | `light`, `post` | `light` |
 
 ## Scenarios
 
@@ -50,6 +51,15 @@ screen needs for `ASVideoNode`. Re-apply it when regenerating `Vendor/Texture`.
 | `cold` | Fresh process, no warm-up, measurement starts immediately |
 | `warm` | 1s process-settle delay; first 1s of frames discarded from stats |
 | `slow-scroll-first-three-items` | Slow-read (300 pt/s) scroll from offset 0. Measures gray→image transitions for the first 3 items. VelocityUI should show `grayToImageTransitionCount = 0` once prefetch lands. Run with `--scenario slow-scroll-first-three-items --runtime velocityui`. |
+
+## Cells
+
+| Cell | What one row is |
+|------|-----------------|
+| `light` | One photo. The original feed, kept so older results stay comparable. Note: the VelocityUI screen also shows a caption, a read-more token and a video every fourth row, which the other runtimes do not. |
+| `post` | A social-feed post, the same in all five runtimes: 36pt round avatar, name and time, 1-10 lines of text with mentions, hashtags, links and emoji, 0-4 photos (one photo keeps its shape, 2-4 share a 16:9 grid), an actions row with counts, a hairline. Data comes from `PostDataset` (fixed seed). In `run.sh`, `--cell post` writes to `results/<stamp>-post`. |
+
+Each runtime builds the post cell its own usual way: SwiftUI stacks with `Text(AttributedString)` and `LazyImage`; a self-sizing Auto Layout `UICollectionViewCell` with `UILabel` and Nuke; a Texture `ASCellNode` with layout specs, `ASTextNode` and `ASNetworkImageNode`; the VelocityUI DSL.
 
 ## Known Asymmetries
 
@@ -60,3 +70,6 @@ The following asymmetries cannot be removed by the harness and must be accounted
 - **Idiomatic image pipeline** differs per runtime: Nuke (SwiftUI/UICollectionView), PINRemoteImage (Texture), ImageActor (VelocityUI). Same-pipeline mode removes this variable.
 - **ProMotion (120Hz)** devices may show different hitches-per-1000-frames vs 60Hz devices; always report device SKU with results.
 - Simulator numbers are diagnostic only — not reportable.
+- **Post cell, VelocityUI photo grid:** `HStackNode` gives each non-text child all the width still free, so photos side by side get explicit frames computed from the screen width once. The other runtimes split the width with their own layout systems on every layout pass.
+- **Post cell, rounding:** SwiftUI uses `clipShape`, UIKit uses `layer.cornerRadius` (offscreen pass), Texture and VelocityUI round at decode time. Each is the runtime's usual way.
+- **Post cell, GIF:** not included yet. An idiomatic GIF in SwiftUI needs a third-party library, which is a separate fairness choice.

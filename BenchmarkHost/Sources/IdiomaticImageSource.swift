@@ -10,6 +10,10 @@ struct IdiomaticImageSource: ImageSource {
         guard let (data, _) = try? await ImagePipeline.benchmark.data(for: item.imageURL) else { return nil }
         return data
     }
+
+    func imageData(at url: URL) async -> Data? {
+        try? await ImagePipeline.benchmark.data(for: url).0
+    }
 }
 
 // MARK: - Shared benchmark pipeline

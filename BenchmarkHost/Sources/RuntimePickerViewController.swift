@@ -7,6 +7,9 @@ final class RuntimePickerViewController: UITableViewController {
     private let squareItems: [BenchmarkItem]
     /// Toggled from the nav bar: all photos 1:1 (a typical uniform feed) vs mixed 1:2…2:1 ratios.
     private var squarePhotos = false
+    /// Toggled from the nav bar: the runtime rows open the light feed or the heavy post feed.
+    private var postCells = false
+    private lazy var posts = PostDataset.generate(count: mixedItems.count)
     private var items: [BenchmarkItem] { squarePhotos ? squareItems : mixedItems }
     private let imageSource: any ImageSource
     private let harness: BenchmarkHarness
@@ -45,6 +48,18 @@ final class RuntimePickerViewController: UITableViewController {
         tableView.estimatedRowHeight = 60
         navigationController?.navigationBar.prefersLargeTitles = true
         updatePhotoModeButton()
+        updateCellKindButton()
+    }
+
+    private func updateCellKindButton() {
+        navigationItem.leftBarButtonItem = UIBarButtonItem(
+            title: postCells ? "Cell: post" : "Cell: light", style: .plain,
+            target: self, action: #selector(toggleCellKind))
+    }
+
+    @objc private func toggleCellKind() {
+        postCells.toggle()
+        updateCellKindButton()
     }
 
     private func updatePhotoModeButton() {
@@ -234,6 +249,9 @@ final class RuntimePickerViewController: UITableViewController {
     }
 
     private func makeRuntimeVC(runtime: LaunchArguments.Runtime) -> UIViewController {
+        if postCells {
+            return PostFeedFactory.make(runtime: runtime, posts: posts, imageSource: imageSource, harness: harness)
+        }
         switch runtime {
         case .velocityUI:        return VelocityUIRuntimeViewController(items: items, imageSource: imageSource, harness: harness)
         case .swiftUILazyVStack: return SwiftUILazyVStackRuntimeViewController(items: items, imageSource: imageSource, harness: harness)

@@ -29,6 +29,7 @@ PROFILES="slow,medium,max"
 SCENARIOS="cold,warm,replay"
 ITEMS=1000
 DURATION=30
+CELL="light"
 OUTPUT=""
 SKIP_BUILD=0
 SKIP_INSTALL=0
@@ -54,6 +55,8 @@ Matrix overrides:
                           scenario Q5 gates on — see VelocityUI-ah8.4)
   --items N               Dataset size (default 1000)
   --duration N            Measurement seconds per run (default 30)
+  --cell light|post       Feed cell: one photo per row, or a social post with avatar,
+                          rich text, 0-4 photos and actions (default light)
 
 Output:
   --output DIR            Results directory (default: results/<UTC-timestamp>)
@@ -91,6 +94,7 @@ while [[ $# -gt 0 ]]; do
     --scenarios) SCENARIOS="$2"; shift 2 ;;
     --items) ITEMS="$2"; shift 2 ;;
     --duration) DURATION="$2"; shift 2 ;;
+    --cell) CELL="$2"; shift 2 ;;
     --output) OUTPUT="$2"; shift 2 ;;
     --skip-build) SKIP_BUILD=1; shift ;;
     --skip-install) SKIP_INSTALL=1; shift ;;
@@ -127,6 +131,8 @@ fi
 if [[ -z "$OUTPUT" ]]; then
   STAMP="$(date -u +"%Y-%m-%dT%H-%M-%SZ")"
   OUTPUT="$HOST_DIR/results/$STAMP"
+  # Result file names carry no cell kind, so post runs get their own directory.
+  [[ "$CELL" == "post" ]] && OUTPUT="$OUTPUT-post"
 fi
 mkdir -p "$OUTPUT"
 echo "results → $OUTPUT"
@@ -258,6 +264,7 @@ launch_one() {
       --scenario "$scenario" \
       --items "$ITEMS" \
       --duration "$DURATION" \
+      --cell "$CELL" \
       > "$raw" 2>&1 || true
   else
     # devicectl --console attaches stdout and blocks until the app exits.
@@ -272,6 +279,7 @@ launch_one() {
       --scenario "$scenario" \
       --items "$ITEMS" \
       --duration "$DURATION" \
+      --cell "$CELL" \
       > "$raw" 2>&1 || true
   fi
 

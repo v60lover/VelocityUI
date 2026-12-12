@@ -1,0 +1,185 @@
+// VelocityUIPostFeed.swift
+//
+// Asymmetry: VelocityUI's HStackNode gives each non-text child the width still free, so two
+// photos side by side need explicit frames. The screen passes the text-column width in once;
+// the other runtimes split the width with their own layout systems.
+
+import SwiftUI
+import UIKit
+@_spi(Diagnostics) import VelocityUI
+
+@MainActor
+final class VelocityUIPostFeedViewController: UIViewController {
+    private let posts: [PostItem]
+    private let harness: BenchmarkHarness
+    private let orchestrator: BenchmarkOrchestrator?
+    private let environment: RenderEnvironment
+    private var liveMetrics: LiveMetricsController?
+
+    init(posts: [PostItem], harness: BenchmarkHarness, orchestrator: BenchmarkOrchestrator? = nil) {
+        self.posts = posts
+        self.harness = harness
+        self.orchestrator = orchestrator
+        self.environment = RenderEnvironment(diagnostics: RenderDiagnostics(
+            contentDelivery: { kind in
+                switch kind {
+                case .fromGrayPlaceholder: harness.recordGrayToImageTransition()
+                case .fromThumbnailPlaceholder: harness.recordThumbnailToImageTransition()
+                }
+            },
+            pipelineTaskSpawn: { harness.recordPipelineTaskSpawn() }
+        ))
+        super.init(nibName: nil, bundle: nil)
+        title = "VelocityUI — Posts"
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        let columnWidth = PostStyle.columnWidth(cellWidth: view.bounds.width)
+        let feed = AsyncFeed(items: posts, environment: environment) { post in
+            VelocityUIPostCell(post: post, columnWidth: columnWidth)
+        }
+        .prefetchWindow(ahead: 10, behind: 5)
+        let hostVC = UIHostingController(rootView: feed)
+        addChild(hostVC)
+        hostVC.view.frame = view.bounds
+        hostVC.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(hostVC.view)
+        hostVC.didMove(toParent: self)
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        guard let scrollView = view.firstScrollView else { return }
+        orchestrator?.scrollViewReady(scrollView)
+        if orchestrator == nil, liveMetrics == nil {
+            let c = LiveMetricsController(scrollView: scrollView, harness: harness, imageMode: LaunchArguments().imageMode, runtimeLabel: "VelocityUI — Posts")
+            c.start()
+            liveMetrics = c
+        }
+    }
+}
+
+struct VelocityUIPostCell: RenderView {
+    let post: PostItem
+    let columnWidth: CGFloat
+
+    var renderBody: VStackNode {
+        VStackNode(alignment: .leading, spacing: 0) {
+            HStackNode(alignment: .top, spacing: PostStyle.gutter) {
+                AsyncImageNode(url: post.avatarURL, aspectRatio: 1, contentMode: .fill)
+                    .cornerRadius(PostStyle.avatarSize / 2)
+                    .frame(width: PostStyle.avatarSize, height: PostStyle.avatarSize)
+                column
+            }
+            .padding(VEdgeInsets(top: PostStyle.verticalInset, leading: PostStyle.sideInset,
+                                 bottom: PostStyle.verticalInset, trailing: PostStyle.sideInset))
+            SpacerNode(minLength: PostStyle.hairlineHeight).background(VPostStyle.hairline)
+        }
+    }
+
+    private var column: VStackNode {
+        VStackNode(alignment: .leading, spacing: PostStyle.columnSpacing) {
+            HStackNode(alignment: .center, spacing: 8) {
+                TextNode(post.headerText, font: VPostStyle.body, color: VPostStyle.secondary, lineLimit: 1,
+                         lineBreakMode: .byTruncatingTail, runs: headerRuns)
+                SpacerNode()
+                IconNode(systemName: "ellipsis", size: 15, weight: .semibold, tint: VPostStyle.text)
+            }
+            TextNode(post.body, font: VPostStyle.body, color: VPostStyle.text, runs: bodyRuns)
+            if !post.media.isEmpty { media }
+            actions
+        }
+    }
+
+    private var headerRuns: [TextRun] {
+        let nameLength = post.authorName.utf16.count
+        return [
+            TextRun(length: nameLength, font: VPostStyle.name, color: VPostStyle.text),
+            TextRun(length: post.headerText.utf16.count - nameLength, font: VPostStyle.body, color: VPostStyle.secondary),
+        ]
+    }
+
+    private var bodyRuns: [TextRun] {
+        var runs: [TextRun] = []
+        var cursor = 0
+        for span in post.spans {
+            if span.location > cursor {
+                runs.append(TextRun(length: span.location - cursor, font: VPostStyle.body, color: VPostStyle.text))
+            }
+            runs.append(TextRun(length: span.length, font: VPostStyle.body, color: VPostStyle.link))
+            cursor = span.location + span.length
+        }
+        let total = post.body.utf16.count
+        if cursor < total { runs.append(TextRun(length: total - cursor, font: VPostStyle.body, color: VPostStyle.text)) }
+        return runs
+    }
+
+    private func photo(_ m: PostItem.Media, _ frame: CGRect) -> any RenderNode {
+        AsyncImageNode(url: m.url, aspectRatio: frame.width / frame.height, contentMode: .fill)
+            .cornerRadius(PostStyle.mediaCorner)
+            .frame(width: frame.width, height: frame.height)
+    }
+
+    private var media: any RenderNode {
+        let m = post.media
+        let f = PostMediaGrid.frames(count: m.count, width: columnWidth, aspect: PostMediaGrid.boxAspect(m))
+        let s = PostStyle.gridSpacing
+        switch m.count {
+        case 1:
+            return photo(m[0], f[0])
+        case 2:
+            return HStackNode(alignment: .top, spacing: s) { photo(m[0], f[0]); photo(m[1], f[1]) }
+        case 3:
+            return HStackNode(alignment: .top, spacing: s) {
+                photo(m[0], f[0])
+                VStackNode(alignment: .leading, spacing: s) { photo(m[1], f[1]); photo(m[2], f[2]) }
+            }
+        default:
+            return VStackNode(alignment: .leading, spacing: s) {
+                HStackNode(alignment: .top, spacing: s) { photo(m[0], f[0]); photo(m[1], f[1]) }
+                HStackNode(alignment: .top, spacing: s) { photo(m[2], f[2]); photo(m[3], f[3]) }
+            }
+        }
+    }
+
+    private var actions: HStackNode {
+        let counts = PostStyle.actionCounts(post)
+        return HStackNode(alignment: .center, spacing: PostStyle.actionSpacing) {
+            for (symbol, count) in zip(PostStyle.actionSymbols, counts) {
+                HStackNode(alignment: .center, spacing: PostStyle.actionInnerSpacing) {
+                    IconNode(systemName: symbol, size: PostStyle.iconSize, weight: .regular, tint: VPostStyle.text)
+                    if count > 0 {
+                        TextNode(PostCount.short(count), font: VPostStyle.meta, color: VPostStyle.count, lineLimit: 1)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// PostStyle's UIKit fonts and colours as VelocityUI descriptors.
+enum VPostStyle {
+    static let body = font(PostStyle.bodyFont, .regular)
+    static let name = font(PostStyle.nameFont, .semibold)
+    static let meta = font(PostStyle.metaFont, .regular)
+    static let text = color(PostStyle.text)
+    static let secondary = color(PostStyle.secondary)
+    static let count = color(PostStyle.count)
+    static let link = color(PostStyle.link)
+    static let hairline = color(PostStyle.hairline)
+
+    /// VFontDescriptor stores a UIFont.Weight as its Double bit pattern (see MastodonClient Style).
+    private static func font(_ f: UIFont, _ weight: UIFont.Weight) -> VFontDescriptor {
+        VFontDescriptor(size: f.pointSize, weight: Int(Int64(bitPattern: Double(weight.rawValue).bitPattern)))
+    }
+
+    private static func color(_ c: UIColor) -> VColorDescriptor {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        c.getRed(&r, green: &g, blue: &b, alpha: &a)
+        return VColorDescriptor(red: r, green: g, blue: b, alpha: a)
+    }
+}

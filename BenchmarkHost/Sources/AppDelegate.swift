@@ -46,7 +46,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
             // Interactive live-HUD mode: open this runtime directly with no orchestrator,
             // so its LiveMetricsHUD attaches for hand-scroll profiling (no measured pass).
             harness.runtimeLabel = runtime.rawValue
-            rootVC = makeRuntimeVC(runtime: runtime, items: dataset, imageSource: imageSource)
+            rootVC = makeRuntimeVC(runtime: runtime, cell: args.cellKind, imageSource: imageSource)
         } else if let runtime = args.runtime {
             harness.runtimeLabel = runtime.rawValue
             let orchestrator = BenchmarkOrchestrator(args: args, harness: harness)
@@ -65,7 +65,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
                 FileHandle.standardError.write(Data("BenchmarkOrchestrator abort: \(message)\n".utf8))
                 exit(1)
             }
-            rootVC = makeRuntimeVC(runtime: runtime, items: dataset, imageSource: imageSource, orchestrator: orchestrator)
+            rootVC = makeRuntimeVC(runtime: runtime, cell: args.cellKind, imageSource: imageSource, orchestrator: orchestrator)
         } else {
             rootVC = RuntimePickerViewController(items: dataset, imageSource: imageSource, harness: harness)
         }
@@ -86,10 +86,16 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
 
     private func makeRuntimeVC(
         runtime: LaunchArguments.Runtime,
-        items: [BenchmarkItem],
+        cell: LaunchArguments.CellKind,
         imageSource: any ImageSource,
         orchestrator: BenchmarkOrchestrator? = nil
     ) -> UIViewController {
+        let items = dataset
+        if cell == .post {
+            return PostFeedFactory.make(
+                runtime: runtime, posts: PostDataset.generate(count: items.count),
+                imageSource: imageSource, harness: harness, orchestrator: orchestrator)
+        }
         switch runtime {
         case .velocityUI:        return VelocityUIRuntimeViewController(items: items, imageSource: imageSource, harness: harness, orchestrator: orchestrator)
         case .swiftUILazyVStack: return SwiftUILazyVStackRuntimeViewController(items: items, imageSource: imageSource, harness: harness, orchestrator: orchestrator)
