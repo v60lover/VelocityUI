@@ -1,9 +1,9 @@
 // TexturePostFeed.swift
 //
-// Texture's own recipe: ASCellNode with automaticallyManagesSubnodes, layout specs built from
+// Texture as it comes: ASCellNode with automaticallyManagesSubnodes, layout specs built from
 // stacks and a ratio spec, ASTextNode for attributed text, ASNetworkImageNode (PINRemoteImage)
-// rounded at decode time with imageModificationBlock, ASVideoNode for video (autoplay, repeat,
-// muted). Measurement and text layout run off main.
+// rounded with cornerRadius, ASVideoNode for video (autoplay, repeat, muted), default range
+// tuning. Measurement and text layout run off main.
 
 @preconcurrency import AsyncDisplayKit
 import AVFoundation
@@ -28,10 +28,6 @@ final class TexturePostFeedViewController: ASDKViewController<ASCollectionNode> 
         title = "Texture — Posts"
         collectionNode.dataSource = self
         collectionNode.delegate = self
-        // Same lead as the light Texture screen: about VelocityUI's 10-item working range.
-        collectionNode.setTuningParameters(
-            ASRangeTuningParameters(leadingBufferScreenfuls: 2, trailingBufferScreenfuls: 1),
-            for: .full, rangeType: .preload)
     }
 
     @available(*, unavailable)
@@ -73,8 +69,6 @@ extension TexturePostFeedViewController: @preconcurrency ASCollectionDataSource,
 // @unchecked Sendable: mutable state (loadTask) is touched only from Texture's main-thread callbacks.
 private final class TexturePostCellNode: ASCellNode, @unchecked Sendable {
     private let post: PostItem
-    private let imageSource: any ImageSource
-    private let isIdiomatic: Bool
     private let avatar = ASNetworkImageNode()
     private let header = ASTextNode()
     private let ellipsis = ASImageNode()
@@ -86,13 +80,9 @@ private final class TexturePostCellNode: ASCellNode, @unchecked Sendable {
     private let actionIcons: [ASImageNode]
     private let actionCounts: [ASTextNode?]
     private let hairline = ASDisplayNode()
-    private var loadTask: Task<Void, Never>?
-    private let placeholder = UIColor(white: 0.92, alpha: 1)
 
     init(post: PostItem, imageSource: any ImageSource) {
         self.post = post
-        self.imageSource = imageSource
-        self.isIdiomatic = imageSource is IdiomaticImageSource
         self.tiles = post.media.map { _ in ASNetworkImageNode() }
         self.videoNode = post.video.map { video in
             let node = ASVideoNode()
@@ -137,17 +127,11 @@ private final class TexturePostCellNode: ASCellNode, @unchecked Sendable {
 
         body.attributedText = PostStyle.bodyAttributed(post)
 
-        let corner = PostStyle.mediaCorner
         for tile in tiles {
             tile.contentMode = .scaleAspectFill
-            // Shown only until the image arrives: a fill behind the transparent rounded corners
-            // would make them look square.
-            tile.backgroundColor = placeholder
-            tile.delegate = self
-            // Rounds at decode time, like the light Texture screen.
-            tile.imageModificationBlock = { [weak tile] image, _ in
-                TextureImageRounding.roundedCrop(image, to: tile?.calculatedSize ?? .zero, cornerRadius: corner)
-            }
+            tile.backgroundColor = UIColor(white: 0.92, alpha: 1)
+            tile.cornerRadius = PostStyle.mediaCorner
+            tile.clipsToBounds = true
             tile.style.flexGrow = 1
             tile.style.flexBasis = ASDimensionMake(0)
         }
@@ -155,11 +139,9 @@ private final class TexturePostCellNode: ASCellNode, @unchecked Sendable {
         hairline.backgroundColor = PostStyle.hairline
         hairline.style.height = ASDimensionMake(PostStyle.hairlineHeight)
 
-        if isIdiomatic {
-            // ASNetworkImageNode downloads once the cell enters the preload range.
-            avatar.url = post.avatarURL
-            for (tile, m) in zip(tiles, post.media) { tile.url = m.url }
-        }
+        // ASNetworkImageNode downloads once the cell enters the preload range.
+        avatar.url = post.avatarURL
+        for (tile, m) in zip(tiles, post.media) { tile.url = m.url }
     }
 
     override func didEnterPreloadState() {
@@ -169,31 +151,6 @@ private final class TexturePostCellNode: ASCellNode, @unchecked Sendable {
             if let videoNode, let video = post.video, videoNode.asset == nil {
                 videoNode.asset = AVURLAsset(url: video.url)
             }
-        }
-        guard !isIdiomatic else { return }
-        MainActor.assumeIsolated {
-            loadTask?.cancel()
-            let source = imageSource
-            let urls = [post.avatarURL] + post.media.map(\.url)
-            let nodes = [avatar] + tiles
-            loadTask = Task { @MainActor in
-                for (url, node) in zip(urls, nodes) {
-                    guard let data = await source.imageData(at: url), !Task.isCancelled else { return }
-                    node.image = UIImage(data: data)
-                    node.backgroundColor = nil
-                }
-            }
-        }
-    }
-
-    override func didExitPreloadState() {
-        super.didExitPreloadState()
-        MainActor.assumeIsolated {
-            tiles.forEach { $0.backgroundColor = placeholder }
-            guard !isIdiomatic else { return }
-            loadTask?.cancel()
-            loadTask = nil
-            ([avatar] + tiles).forEach { $0.image = nil }
         }
     }
 
@@ -249,11 +206,5 @@ private final class TexturePostCellNode: ASCellNode, @unchecked Sendable {
         }
         return ASStackLayoutSpec(direction: .horizontal, spacing: PostStyle.actionSpacing, justifyContent: .start,
                                  alignItems: .center, children: pairs)
-    }
-}
-
-extension TexturePostCellNode: ASNetworkImageNodeDelegate {
-    @objc func imageNode(_ imageNode: ASNetworkImageNode, didLoad image: UIImage, info: ASNetworkImageLoadInfo) {
-        MainActor.assumeIsolated { imageNode.backgroundColor = nil }
     }
 }

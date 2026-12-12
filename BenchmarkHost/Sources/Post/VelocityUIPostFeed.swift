@@ -43,7 +43,6 @@ final class VelocityUIPostFeedViewController: UIViewController {
         let feed = AsyncFeed(items: posts, environment: environment, layout: .vertical(spacing: 0)) { post in
             VelocityUIPostCell(post: post, columnWidth: columnWidth)
         }
-        .prefetchWindow(ahead: 10, behind: 5)
         // A representable stops at the safe area; List and UIScrollView scroll beneath the home
         // indicator and the nav bar, so the feed must too or its bottom 34 pt stay blank.
         .ignoresSafeArea()

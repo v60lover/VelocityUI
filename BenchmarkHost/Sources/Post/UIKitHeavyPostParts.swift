@@ -3,16 +3,14 @@
 // The heavy cell's extra parts in plain UIKit: a horizontal UICollectionView shelf inside the
 // post cell, and reaction chips as UILabels rounded with layer.cornerRadius.
 
-import Nuke
 import UIKit
 
+/// UIKit has no image loader of its own: the out-of-the-box path is URLSession + UIImage(data:).
 enum UIKitPostImage {
     @MainActor
     static func load(_ url: URL, imageSource: any ImageSource) async -> UIImage? {
-        if imageSource is IdiomaticImageSource {
-            return try? await ImagePipeline.benchmark.image(for: url)
-        }
-        return await imageSource.imageData(at: url).flatMap(UIImage.init(data:))
+        guard let (data, _) = try? await URLSession.shared.data(from: url) else { return nil }
+        return UIImage(data: data)
     }
 }
 

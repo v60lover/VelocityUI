@@ -2,9 +2,9 @@
 //
 // The standard UIKit recipe: compositional layout with estimated heights, a self-sizing Auto
 // Layout cell built from stack views, UILabel attributed text, UIImageView rounded with
-// layer.cornerRadius, Nuke for images plus UICollectionView prefetching.
+// layer.cornerRadius, URLSession + UIImage(data:) for images. Nothing tuned: no image library,
+// no prefetching.
 
-import Nuke
 import UIKit
 
 final class UICollectionViewPostFeedViewController: UIViewController {
@@ -15,8 +15,6 @@ final class UICollectionViewPostFeedViewController: UIViewController {
     private var dataSource: UICollectionViewDiffableDataSource<Int, PostItem.ID>!
     private var collectionView: UICollectionView!
     private var liveMetrics: LiveMetricsController?
-    private lazy var prefetcher = ImagePrefetcher(pipeline: .benchmark)
-    private var isIdiomatic: Bool { imageSource is IdiomaticImageSource }
 
     init(posts: [PostItem], imageSource: any ImageSource, harness: BenchmarkHarness, orchestrator: BenchmarkOrchestrator? = nil) {
         self.posts = posts
@@ -38,7 +36,6 @@ final class UICollectionViewPostFeedViewController: UIViewController {
         collectionView = UICollectionView(frame: view.bounds, collectionViewLayout: layout)
         collectionView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         collectionView.backgroundColor = .systemBackground
-        collectionView.prefetchDataSource = self
         collectionView.delegate = self
         view.addSubview(collectionView)
 
@@ -64,26 +61,6 @@ final class UICollectionViewPostFeedViewController: UIViewController {
             c.start()
             liveMetrics = c
         }
-    }
-
-    private func urls(_ indexPaths: [IndexPath]) -> [URL] {
-        indexPaths.filter { $0.item < posts.count }.flatMap { ip -> [URL] in
-            let post = posts[ip.item]
-            return [post.avatarURL] + post.media.map(\.url) + (post.video.map { [$0.posterURL] } ?? [])
-                + post.shelf.map(\.imageURL)
-        }
-    }
-}
-
-extension UICollectionViewPostFeedViewController: UICollectionViewDataSourcePrefetching {
-    func collectionView(_ collectionView: UICollectionView, prefetchItemsAt indexPaths: [IndexPath]) {
-        guard isIdiomatic else { return }
-        prefetcher.startPrefetching(with: urls(indexPaths))
-    }
-
-    func collectionView(_ collectionView: UICollectionView, cancelPrefetchingForItemsAt indexPaths: [IndexPath]) {
-        guard isIdiomatic else { return }
-        prefetcher.stopPrefetching(with: urls(indexPaths))
     }
 }
 

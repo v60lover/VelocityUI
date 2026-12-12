@@ -1,9 +1,8 @@
 // SwiftUIPostFeed.swift
 //
 // One row view shared by the LazyVStack and List screens, written the plain SwiftUI way:
-// stacks, Text(AttributedString), LazyImage (Nuke) or raw bytes, clipShape for rounding.
+// stacks, Text(AttributedString), AsyncImage, clipShape for rounding. Nothing tuned.
 
-import NukeUI
 import AVFoundation
 import SwiftUI
 import UIKit
@@ -249,36 +248,17 @@ struct SwiftUIPlayerLayer: UIViewRepresentable {
     }
 }
 
-/// Idiomatic mode: NukeUI's LazyImage. Raw mode: bytes from the shared RawImageSource, decoded
-/// with UIImage(data:) — the same naive path the light feed's raw mode uses.
+/// SwiftUI's own AsyncImage, as it comes: no third-party loader, no cache beyond URLCache.shared.
 struct SwiftUIPostImage: View {
     let url: URL
     let imageSource: any ImageSource
-    @State private var raw: UIImage?
-
-    private static let placeholder = Color(white: 0.92)
 
     var body: some View {
-        if imageSource is IdiomaticImageSource {
-            LazyImage(url: url) { state in
-                if let image = state.image {
-                    image.resizable().scaledToFill()
-                } else {
-                    Self.placeholder
-                }
-            }
-            .pipeline(.benchmark)
-        } else {
-            Group {
-                if let raw {
-                    Image(uiImage: raw).resizable().scaledToFill()
-                } else {
-                    Self.placeholder
-                }
-            }
-            .task(id: url) {
-                guard let data = await imageSource.imageData(at: url) else { return }
-                raw = UIImage(data: data)
+        AsyncImage(url: url) { phase in
+            if let image = phase.image {
+                image.resizable().scaledToFill()
+            } else {
+                Color(white: 0.92)
             }
         }
     }
