@@ -88,7 +88,7 @@ struct VelocityUIPostCell: RenderView {
                 TextNode(post.headerText, font: VPostStyle.body, color: VPostStyle.secondary, lineLimit: 1,
                          lineBreakMode: .byTruncatingTail, runs: headerRuns)
                 SpacerNode()
-                VPostStyle.icon("ellipsis", 15, .semibold)
+                VPostStyle.icon("ellipsis", 15, .semibold, clampHeight: false)
             }
             TextNode(post.body, font: VPostStyle.body, color: VPostStyle.text, runs: bodyRuns)
             if !post.media.isEmpty { media }
@@ -174,15 +174,17 @@ enum VPostStyle {
     static let hairline = color(PostStyle.hairline)
 
     /// UIKit and SwiftUI size a symbol by font point size; IconNode aspect-fits it in a square box.
-    /// A box as wide as the symbol gives the same glyph, and a frame as tall as the symbol keeps
-    /// the row as tall as in UIKit (the glyph fills exactly that height inside the square).
-    static func icon(_ symbol: String, _ pointSize: CGFloat, _ weight: UIImage.SymbolWeight) -> any RenderNode {
+    /// A box as wide as the symbol gives the same glyph. `clampHeight` frames it to the symbol's
+    /// height so a row of wide icons is no taller than in UIKit; off for the flat ellipsis, whose
+    /// dots the frame would clip.
+    static func icon(_ symbol: String, _ pointSize: CGFloat, _ weight: UIImage.SymbolWeight,
+                     clampHeight: Bool = true) -> any RenderNode {
         let config = UIImage.SymbolConfiguration(pointSize: pointSize, weight: weight)
         let size = UIImage(systemName: symbol, withConfiguration: config)?.size ?? CGSize(width: pointSize, height: pointSize)
         let box = max(size.width, size.height)
         let vWeight = VIconWeight(rawValue: weight.rawValue) ?? .regular
-        return IconNode(systemName: symbol, size: box, weight: vWeight, tint: text)
-            .frame(width: size.width, height: size.height)
+        let node = IconNode(systemName: symbol, size: box, weight: vWeight, tint: text)
+        return clampHeight ? node.frame(width: size.width, height: size.height) : node
     }
 
     /// VFontDescriptor stores a UIFont.Weight as its Double bit pattern (see MastodonClient Style).
