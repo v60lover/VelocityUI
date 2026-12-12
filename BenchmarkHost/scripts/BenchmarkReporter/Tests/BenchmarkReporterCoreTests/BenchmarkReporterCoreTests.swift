@@ -288,7 +288,9 @@ final class BenchmarkReporterCoreTests: XCTestCase {
             "peak_rss_bytes_max",
             "fps_p50", "fps_p99",
             "task_spawn_count_max",
-            "hitches_cov", "unstable"
+            "hitches_cov", "unstable",
+            "hitch_time_ms_per_s_p50", "hitch_time_ms_per_s_p99",
+            "cpu_time_s_p50"
         ]
         XCTAssertEqual(header.split(separator: ",").map(String.init), expectedFields)
         let lines = csv.split(separator: "\n", omittingEmptySubsequences: true).map(String.init)
@@ -338,6 +340,61 @@ final class BenchmarkReporterCoreTests: XCTestCase {
         XCTAssertFalse(md.contains("No-decode invariant violated"))
     }
 
+    // MARK: - Hitch time ratio + CPU time
+
+    func test_oldFormatJSON_hitchTimeAndCPUDecodeAsNil() throws {
+        let report = try JSONDecoder().decode(BenchmarkReport.self, from: Data(Self.oldFormatReportJSON.utf8))
+        XCTAssertNil(report.frameStats.hitchTimeMs)
+        XCTAssertNil(report.frameStats.hitchTimeRatioMsPerSec)
+        XCTAssertNil(report.cpuTimeSeconds)
+    }
+
+    func test_newFormatJSON_hitchTimeAndCPUDecode() throws {
+        let json = Self.oldFormatReportJSON
+            .replacingOccurrences(of: "\"hitchCount\": 0", with: "\"hitchCount\": 0, \"hitchTimeMs\": 42.5, \"hitchTimeRatioMsPerSec\": 1.4")
+            .replacingOccurrences(of: "\"metricKitSnapshots\": []", with: "\"metricKitSnapshots\": [], \"cpuTimeSeconds\": 12.25")
+        let report = try JSONDecoder().decode(BenchmarkReport.self, from: Data(json.utf8))
+        XCTAssertEqual(report.frameStats.hitchTimeMs ?? -1, 42.5, accuracy: 0.001)
+        XCTAssertEqual(report.frameStats.hitchTimeRatioMsPerSec ?? -1, 1.4, accuracy: 0.001)
+        XCTAssertEqual(report.cpuTimeSeconds ?? -1, 12.25, accuracy: 0.001)
+    }
+
+    func test_aggregate_hitchTimeAndCPUPercentiles_skipMissingRuns() {
+        let runs = [
+            makeRecord(runtime: "texture", hitchTimeRatio: 2, cpuSeconds: 10, runIndex: 1),
+            makeRecord(runtime: "texture", hitchTimeRatio: 8, cpuSeconds: 14, runIndex: 2),
+            makeRecord(runtime: "texture", hitchTimeRatio: nil, cpuSeconds: nil, runIndex: 3)
+        ]
+        let row = Aggregator.aggregate(runs)[0]
+        XCTAssertEqual(row.hitchTimeRatio_p50 ?? -1, 2, accuracy: 0.001)
+        XCTAssertEqual(row.hitchTimeRatio_p99 ?? -1, 8, accuracy: 0.001)
+        XCTAssertEqual(row.cpuTimeSeconds_p50 ?? -1, 10, accuracy: 0.001)
+    }
+
+    func test_aggregate_allRunsMissingHitchTimeAndCPU_yieldsNil() {
+        let row = Aggregator.aggregate([makeRecord(runtime: "velocityui")])[0]
+        XCTAssertNil(row.hitchTimeRatio_p50)
+        XCTAssertNil(row.hitchTimeRatio_p99)
+        XCTAssertNil(row.cpuTimeSeconds_p50)
+    }
+
+    func test_csvAndMarkdown_renderHitchTimeAndCPU() {
+        let rows = Aggregator.aggregate([makeRecord(runtime: "velocityui", hitchTimeRatio: 3.5, cpuSeconds: 9.75)])
+        let csvLine = CSVWriter.render(rows).split(separator: "\n").map(String.init)[1]
+        XCTAssertTrue(csvLine.hasSuffix(",3.5000,3.5000,9.7500"), csvLine)
+
+        let md = MarkdownWriter.render(rows, stamp: "test")
+        XCTAssertTrue(md.contains("| hitch ms/s p50 | hitch ms/s p99 | CPU s p50 |"))
+        XCTAssertTrue(md.contains("| 3.50 | 3.50 | 9.75 |"))
+    }
+
+    func test_csvAndMarkdown_missingHitchTimeAndCPURenderAsAbsent() {
+        let rows = Aggregator.aggregate([makeRecord(runtime: "velocityui")])
+        let csvLine = CSVWriter.render(rows).split(separator: "\n").map(String.init)[1]
+        XCTAssertTrue(csvLine.hasSuffix(",,,"), "absent values must be empty cells, not 0: \(csvLine)")
+        XCTAssertTrue(MarkdownWriter.render(rows, stamp: "test").contains("| — | — | — |"))
+    }
+
     // MARK: - CSV shape
 
     func test_csv_headerAndRowShape() {
@@ -345,7 +402,7 @@ final class BenchmarkReporterCoreTests: XCTestCase {
         let csv = CSVWriter.render(Aggregator.aggregate([row]))
         let lines = csv.split(separator: "\n", omittingEmptySubsequences: true).map(String.init)
         XCTAssertEqual(lines.count, 2)
-        XCTAssertEqual(lines[0].split(separator: ",").count, 20)
+        XCTAssertEqual(lines[0].split(separator: ",").count, 23)
         XCTAssertTrue(lines[1].hasPrefix("uicollectionview,idiomatic,medium,warm,1,"))
     }
 
@@ -387,6 +444,8 @@ final class BenchmarkReporterCoreTests: XCTestCase {
         taskSpawns: Int = 0,
         grayTransitions: Int = 0,
         thumbnailTransitions: Int = 0,
+        hitchTimeRatio: Double? = nil,
+        cpuSeconds: Double? = nil,
         runIndex: Int = 1
     ) -> RunRecord {
         let report = BenchmarkReport(
@@ -399,7 +458,9 @@ final class BenchmarkReporterCoreTests: XCTestCase {
                 p50FrameTimeMs: 16.6,
                 p99FrameTimeMs: 18.0,
                 maxFrameTimeMs: 22.0,
-                sustainedFrameRateHz: 59.5
+                sustainedFrameRateHz: 59.5,
+                hitchTimeMs: hitchTimeRatio.map { $0 * 30 },
+                hitchTimeRatioMsPerSec: hitchTimeRatio
             ),
             memoryStats: .init(
                 peakPhysFootprintBytes: 64_000_000,
@@ -409,7 +470,8 @@ final class BenchmarkReporterCoreTests: XCTestCase {
             taskSpawnCount: taskSpawns,
             metricKitSnapshots: [],
             grayToImageTransitionCount: grayTransitions,
-            thumbnailToImageTransitionCount: thumbnailTransitions
+            thumbnailToImageTransitionCount: thumbnailTransitions,
+            cpuTimeSeconds: cpuSeconds
         )
         return RunRecord(
             runtime: runtime, mode: mode, profile: profile, scenario: scenario,

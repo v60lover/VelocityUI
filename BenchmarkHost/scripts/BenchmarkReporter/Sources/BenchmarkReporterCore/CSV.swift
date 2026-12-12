@@ -17,7 +17,9 @@ public enum CSVWriter {
             "peak_rss_bytes_max",
             "fps_p50", "fps_p99",
             "task_spawn_count_max",
-            "hitches_cov", "unstable"
+            "hitches_cov", "unstable",
+            "hitch_time_ms_per_s_p50", "hitch_time_ms_per_s_p99",
+            "cpu_time_s_p50"
         ].joined(separator: ",")
 
         var lines: [String] = [header]
@@ -32,7 +34,9 @@ public enum CSVWriter {
                 fmt(row.fps_p50), fmt(row.fps_p99),
                 "\(row.taskSpawnCount_max)",
                 fmt(row.hitchesPer1k_cov),
-                row.hitchesPer1k_cov > 0.15 ? "true" : "false"
+                row.hitchesPer1k_cov > 0.15 ? "true" : "false",
+                fmtOpt(row.hitchTimeRatio_p50), fmtOpt(row.hitchTimeRatio_p99),
+                fmtOpt(row.cpuTimeSeconds_p50)
             ]
             lines.append(cells.joined(separator: ","))
         }

@@ -32,6 +32,8 @@ public struct BenchmarkReport: Codable, Sendable {
     /// Per-frame suspect attribution (VelocityUI-let Phase 1). nil when not measured by this
     /// scenario, or for reports written before this field was added.
     public let perFrameAttribution: [FrameAttribution]?
+    /// Process CPU seconds over the capture window. nil for reports written before it existed.
+    public let cpuTimeSeconds: Double?
 
     public init(
         runtime: String,
@@ -44,7 +46,8 @@ public struct BenchmarkReport: Codable, Sendable {
         grayToImageTransitionCount: Int? = nil,
         thumbnailToImageTransitionCount: Int? = nil,
         pipelineTaskSpawnCount: Int? = nil,
-        perFrameAttribution: [FrameAttribution]? = nil
+        perFrameAttribution: [FrameAttribution]? = nil,
+        cpuTimeSeconds: Double? = nil
     ) {
         self.runtime = runtime
         self.captureDurationSeconds = captureDurationSeconds
@@ -57,6 +60,7 @@ public struct BenchmarkReport: Codable, Sendable {
         self.thumbnailToImageTransitionCount = thumbnailToImageTransitionCount
         self.pipelineTaskSpawnCount = pipelineTaskSpawnCount
         self.perFrameAttribution = perFrameAttribution
+        self.cpuTimeSeconds = cpuTimeSeconds
     }
 
     public struct FrameStats: Codable, Sendable {
@@ -67,6 +71,31 @@ public struct BenchmarkReport: Codable, Sendable {
         public let p99FrameTimeMs: Double
         public let maxFrameTimeMs: Double
         public let sustainedFrameRateHz: Double
+        /// nil for reports written before hitch time was recorded.
+        public let hitchTimeMs: Double?
+        public let hitchTimeRatioMsPerSec: Double?
+
+        public init(
+            totalFrames: Int,
+            hitchCount: Int,
+            hitchesPerThousand: Double,
+            p50FrameTimeMs: Double,
+            p99FrameTimeMs: Double,
+            maxFrameTimeMs: Double,
+            sustainedFrameRateHz: Double,
+            hitchTimeMs: Double? = nil,
+            hitchTimeRatioMsPerSec: Double? = nil
+        ) {
+            self.totalFrames = totalFrames
+            self.hitchCount = hitchCount
+            self.hitchesPerThousand = hitchesPerThousand
+            self.p50FrameTimeMs = p50FrameTimeMs
+            self.p99FrameTimeMs = p99FrameTimeMs
+            self.maxFrameTimeMs = maxFrameTimeMs
+            self.sustainedFrameRateHz = sustainedFrameRateHz
+            self.hitchTimeMs = hitchTimeMs
+            self.hitchTimeRatioMsPerSec = hitchTimeRatioMsPerSec
+        }
     }
 
     public struct MemoryStats: Codable, Sendable {

@@ -32,6 +32,10 @@ struct BenchmarkReport: Sendable, Codable {
     /// that landed during it. Lets offline analysis attribute dropped frames to a dominant
     /// suspect from a captured report alone. nil when not measured by this scenario.
     let perFrameAttribution: [FrameAttribution]?
+    /// Process user + system CPU seconds spent during the whole capture window, warm-up
+    /// discard included. Shows whether smooth scrolling is paid for by burning extra cores.
+    /// nil when not measured.
+    let cpuTimeSeconds: Double?
 
     init(
         runtime: String,
@@ -44,7 +48,8 @@ struct BenchmarkReport: Sendable, Codable {
         grayToImageTransitionCount: Int? = nil,
         thumbnailToImageTransitionCount: Int? = nil,
         pipelineTaskSpawnCount: Int? = nil,
-        perFrameAttribution: [FrameAttribution]? = nil
+        perFrameAttribution: [FrameAttribution]? = nil,
+        cpuTimeSeconds: Double? = nil
     ) {
         self.runtime = runtime
         self.captureDurationSeconds = captureDurationSeconds
@@ -57,6 +62,7 @@ struct BenchmarkReport: Sendable, Codable {
         self.thumbnailToImageTransitionCount = thumbnailToImageTransitionCount
         self.pipelineTaskSpawnCount = pipelineTaskSpawnCount
         self.perFrameAttribution = perFrameAttribution
+        self.cpuTimeSeconds = cpuTimeSeconds
     }
 
     struct FrameStats: Sendable, Codable {
@@ -67,6 +73,33 @@ struct BenchmarkReport: Sendable, Codable {
         let p99FrameTimeMs: Double
         let maxFrameTimeMs: Double
         let sustainedFrameRateHz: Double
+        /// Sum of lateness (actual minus expected interval) over hitch frames only, in ms.
+        /// Unlike `hitchCount`, one 50 ms stall weighs as much as ten 5 ms stalls.
+        let hitchTimeMs: Double
+        /// `hitchTimeMs` per second of measured frames. Apple's bands: <5 good, 5-10 warning, >10 critical.
+        let hitchTimeRatioMsPerSec: Double
+
+        init(
+            totalFrames: Int,
+            hitchCount: Int,
+            hitchesPerThousand: Double,
+            p50FrameTimeMs: Double,
+            p99FrameTimeMs: Double,
+            maxFrameTimeMs: Double,
+            sustainedFrameRateHz: Double,
+            hitchTimeMs: Double = 0,
+            hitchTimeRatioMsPerSec: Double = 0
+        ) {
+            self.totalFrames = totalFrames
+            self.hitchCount = hitchCount
+            self.hitchesPerThousand = hitchesPerThousand
+            self.p50FrameTimeMs = p50FrameTimeMs
+            self.p99FrameTimeMs = p99FrameTimeMs
+            self.maxFrameTimeMs = maxFrameTimeMs
+            self.sustainedFrameRateHz = sustainedFrameRateHz
+            self.hitchTimeMs = hitchTimeMs
+            self.hitchTimeRatioMsPerSec = hitchTimeRatioMsPerSec
+        }
     }
 
     struct MemoryStats: Sendable, Codable {

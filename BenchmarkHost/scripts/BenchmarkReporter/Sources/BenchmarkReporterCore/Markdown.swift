@@ -71,8 +71,8 @@ public enum MarkdownWriter {
             s += "_No data._\n\n---\n\n"
             return s
         }
-        s += "| runtime | mode | profile | scenario | runs | hitches/1k p50 | hitches/1k p99 | frame ms p50 | frame ms p99 | frame ms max | burst MB p99 | peak RSS (MB) | fps p50 | tasks max |\n"
-        s += "|---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|\n"
+        s += "| runtime | mode | profile | scenario | runs | hitches/1k p50 | hitches/1k p99 | frame ms p50 | frame ms p99 | frame ms max | burst MB p99 | peak RSS (MB) | fps p50 | tasks max | hitch ms/s p50 | hitch ms/s p99 | CPU s p50 |\n"
+        s += "|---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|\n"
         for r in rows {
             let unstable = r.hitchesPer1k_cov > 0.15 ? " ⚠" : ""
             let rss = Double(r.peakRSSBytes_max) / (1024 * 1024)
@@ -85,7 +85,10 @@ public enum MarkdownWriter {
             s += "| \(fmtMB(r.footprintBurstBytes_p99)) "
             s += "| \(String(format: "%.1f", rss)) "
             s += "| \(fmt(r.fps_p50)) "
-            s += "| \(r.taskSpawnCount_max) |\n"
+            s += "| \(r.taskSpawnCount_max) "
+            s += "| \(fmtOpt(r.hitchTimeRatio_p50)) "
+            s += "| \(fmtOpt(r.hitchTimeRatio_p99)) "
+            s += "| \(fmtOpt(r.cpuTimeSeconds_p50)) |\n"
         }
         s += "\n---\n\n"
         return s
@@ -192,6 +195,7 @@ public enum MarkdownWriter {
         s += "- Variance flag: coefficient of variation on hitches/1k frames > 15% across runs. Surfaced inline (⚠) and in NOTES.\n"
         s += "- `cold` skips the warm-up scroll; `warm` waits 1s for process settle, then measures a fresh-content scroll with the first second of frames discarded — steady-state user experience, not cache-hit replay. The `warmupDiscardedSeconds` field in each JSON report documents the discard window applied.\n"
         s += "- `replay` is the Phase 1 contract scenario: a warm-up pass fills the cache over a range bounded to fit inside it (~30 items), then the SAME range is measured a second time — a cache-hit replay with no decode expected. `burst MB p50/p99` is the mean footprint burst-step size in MB (not a rate — see AllocationProbe.summarize); `net alloc B/frame p50/p99` is the true per-frame allocation rate ((last-first)/(count-1) across the capture window) and is what Q5 gates on for `replay` rows.\n"
+        s += "- `hitch ms/s` is hitch time ratio: total lateness of hitch frames (ms) per second of measured frames. Unlike hitches/1k, one 50 ms stall weighs as much as ten 5 ms stalls. Apple's bands: <5 good, 5-10 warning, >10 critical. `CPU s` is process user+system CPU seconds over the whole capture window (warm-up discard included). `—` = not recorded (older result JSON).\n"
         s += "- Simulator numbers are NOT publishable. Run the full matrix on a physical device (`scripts/run.sh --device …`).\n"
         s += "- Q5 pass column: `—` = not a gated row (cold/warm, or a non-velocityui runtime). `❓` = a gated `replay` row from a result JSON written before net-alloc tracking existed (pre-VelocityUI-ah8.4) — absent data, never silently scored as a pass.\n"
         return s

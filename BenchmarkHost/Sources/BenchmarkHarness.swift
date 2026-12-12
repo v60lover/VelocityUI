@@ -56,6 +56,7 @@ final class BenchmarkHarness: NSObject {
     private var displayLink: CADisplayLink?
     private var captureStartTime: CFAbsoluteTime = 0
     private var captureDiscardSeconds: Double = 0
+    private var captureStartCPUSeconds: Double = 0
     private var frameTimestamps: [(ts: CFTimeInterval, target: CFTimeInterval)] = []
     /// Kept in lockstep with `frameTimestamps` (same length, appended together every tick) —
     /// index i holds the suspect-event counts drained at the i-th tick. See
@@ -89,6 +90,7 @@ final class BenchmarkHarness: NSObject {
         perFrameApplyContentCounter.withLock { $0 = 0 }
         perFramePipelineTaskSpawnCounter.withLock { $0 = 0 }
         captureStartTime = CFAbsoluteTimeGetCurrent()
+        captureStartCPUSeconds = benchmarkProcessCPUTimeSeconds()
 
         allocationProbe.start()
         MXMetricManager.shared.add(self)
@@ -102,6 +104,7 @@ final class BenchmarkHarness: NSObject {
         displayLink?.invalidate()
         displayLink = nil
         let duration = CFAbsoluteTimeGetCurrent() - captureStartTime
+        let cpuSeconds = benchmarkProcessCPUTimeSeconds() - captureStartCPUSeconds
 
         let (peakFootprint, avgAllocDelta, netAllocDelta, allocSamples) = allocationProbe.stop()
         let earlyLate = AllocationProbe.summarizeEarlyLate(samples: allocSamples)
@@ -147,7 +150,8 @@ final class BenchmarkHarness: NSObject {
                 applyContentCounts: perFrameApplyContentCounts,
                 pipelineTaskSpawnCounts: perFramePipelineTaskSpawnCounts,
                 hitchSlack: hitchSlack
-            )
+            ),
+            cpuTimeSeconds: cpuSeconds
         )
     }
 
@@ -322,6 +326,7 @@ func benchmarkComputeFrameStats(
 
     var frameTimes: [Double] = []
     var hitchCount = 0
+    var hitchTime: CFTimeInterval = 0
 
     for i in 1..<effective.count {
         let actualDelta   = effective[i].ts     - effective[i - 1].ts
@@ -329,8 +334,10 @@ func benchmarkComputeFrameStats(
         frameTimes.append(actualDelta * 1_000)
         if benchmarkIsHitch(actualDelta: actualDelta, expectedDelta: expectedDelta, hitchSlack: hitchSlack) {
             hitchCount += 1
+            hitchTime += actualDelta - expectedDelta
         }
     }
+    let spanSeconds = effective[effective.count - 1].ts - effective[0].ts
 
     let sorted = frameTimes.sorted()
     let total  = frameTimes.count
@@ -345,7 +352,9 @@ func benchmarkComputeFrameStats(
         p50FrameTimeMs: p50,
         p99FrameTimeMs: p99,
         maxFrameTimeMs: maxMs,
-        sustainedFrameRateHz: p50 > 0 ? 1_000.0 / p50 : 0
+        sustainedFrameRateHz: p50 > 0 ? 1_000.0 / p50 : 0,
+        hitchTimeMs: hitchTime * 1_000,
+        hitchTimeRatioMsPerSec: spanSeconds > 0 ? hitchTime * 1_000 / spanSeconds : 0
     )
 }
 

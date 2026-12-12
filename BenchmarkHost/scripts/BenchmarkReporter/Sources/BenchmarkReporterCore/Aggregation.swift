@@ -64,6 +64,14 @@ public struct AggregatedRow: Sendable {
     /// suppressed — if the run-to-run signal is noisy, the reader needs to know.
     public let hitchesPer1k_cov: Double
 
+    /// Hitch time ratio (ms late per second of frames) — p50 / p99 across runs.
+    /// nil when no run in the bucket carries it (older result JSONs).
+    public let hitchTimeRatio_p50: Double?
+    public let hitchTimeRatio_p99: Double?
+
+    /// Process CPU seconds over the capture — p50 across runs. nil when absent from every run.
+    public let cpuTimeSeconds_p50: Double?
+
     public init(
         runtime: String,
         mode: String,
@@ -85,7 +93,10 @@ public struct AggregatedRow: Sendable {
         taskSpawnCount_max: Int,
         grayToImageTransitionCount_max: Int,
         thumbnailToImageTransitionCount_max: Int,
-        hitchesPer1k_cov: Double
+        hitchesPer1k_cov: Double,
+        hitchTimeRatio_p50: Double? = nil,
+        hitchTimeRatio_p99: Double? = nil,
+        cpuTimeSeconds_p50: Double? = nil
     ) {
         self.runtime = runtime
         self.mode = mode
@@ -108,6 +119,9 @@ public struct AggregatedRow: Sendable {
         self.grayToImageTransitionCount_max = grayToImageTransitionCount_max
         self.thumbnailToImageTransitionCount_max = thumbnailToImageTransitionCount_max
         self.hitchesPer1k_cov = hitchesPer1k_cov
+        self.hitchTimeRatio_p50 = hitchTimeRatio_p50
+        self.hitchTimeRatio_p99 = hitchTimeRatio_p99
+        self.cpuTimeSeconds_p50 = cpuTimeSeconds_p50
     }
 }
 
@@ -141,6 +155,8 @@ public enum Aggregator {
                 let taskSpawns = runs.map(\.report.taskSpawnCount)
                 let grayTransitions = runs.map { $0.report.grayToImageTransitionCount ?? 0 }
                 let thumbnailTransitions = runs.map { $0.report.thumbnailToImageTransitionCount ?? 0 }
+                let hitchRatios = runs.compactMap(\.report.frameStats.hitchTimeRatioMsPerSec)
+                let cpuTimes = runs.compactMap(\.report.cpuTimeSeconds)
                 return AggregatedRow(
                     runtime: key.runtime,
                     mode: key.mode,
@@ -162,7 +178,10 @@ public enum Aggregator {
                     taskSpawnCount_max: taskSpawns.max() ?? 0,
                     grayToImageTransitionCount_max: grayTransitions.max() ?? 0,
                     thumbnailToImageTransitionCount_max: thumbnailTransitions.max() ?? 0,
-                    hitchesPer1k_cov: Stats.coefficientOfVariation(hitches)
+                    hitchesPer1k_cov: Stats.coefficientOfVariation(hitches),
+                    hitchTimeRatio_p50: hitchRatios.isEmpty ? nil : Stats.percentile(hitchRatios, 50),
+                    hitchTimeRatio_p99: hitchRatios.isEmpty ? nil : Stats.percentile(hitchRatios, 99),
+                    cpuTimeSeconds_p50: cpuTimes.isEmpty ? nil : Stats.percentile(cpuTimes, 50)
                 )
             }
             .sorted { (a, b) in
