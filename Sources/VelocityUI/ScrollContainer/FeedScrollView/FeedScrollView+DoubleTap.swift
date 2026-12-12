@@ -54,12 +54,14 @@ extension FeedScrollView {
         }
     }
 
-    /// A touch on an `.action` node never starts a double tap, so buttons stay instant and two
-    /// quick taps on one are two taps. Also refused during a text selection and off any item.
+    /// A touch on an `.action` node or a live link never starts a double tap, so buttons and links
+    /// stay instant and two quick taps on one are two taps. Also refused during a text selection
+    /// and off any item.
     func doubleTapShouldReceive(at contentPoint: CGPoint) -> Bool {
         if textSelection.isActive { return false }
         guard let index = resolveTappedIndex(at: contentPoint), index < items.count else { return false }
         return resolveTappedAction(at: contentPoint, in: index) == nil
+            && resolveTappedLink(at: contentPoint, in: index) == nil
     }
 
     /// Non-`@objc` body of the double-tap handler, so tests can drive it directly.

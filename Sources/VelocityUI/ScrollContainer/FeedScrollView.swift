@@ -70,6 +70,11 @@ public final class FeedScrollView<Item: Identifiable & Sendable>: UIScrollView, 
     /// coordinates. A press that moves becomes a scroll and never fires this.
     public var onLongPress: (@MainActor (Item, LongPressTarget, CGRect) -> Void)?
 
+    /// Called when a tap lands on a `TextRun(linkURL:)` span, with the item, the URL and the
+    /// touched line of the link in window coordinates. Links fire instantly, even with
+    /// `onDoubleTap` set. `nil` (default): link text behaves like plain text.
+    public var onLinkTap: (@MainActor (Item, URL, CGRect) -> Void)?
+
     /// The active text selection (highlights, Copy menu). Idle unless the user long-presses text.
     let textSelection = TextSelectionController()
 
@@ -515,7 +520,15 @@ public final class FeedScrollView<Item: Identifiable & Sendable>: UIScrollView, 
         }
         guard let index = resolveTappedIndex(at: contentPoint), index < items.count,
               let contentFrame = frameMap[index] else { return }
-        if let hit = resolveShelfCardAction(at: contentPoint, in: index) ?? resolveTappedAction(at: contentPoint, in: index) {
+        if let hit = resolveShelfCardAction(at: contentPoint, in: index) {
+            onNodeTap?(items[index], hit.actionID, convert(hit.rect, to: nil))
+            return
+        }
+        if let link = resolveTappedLink(at: contentPoint, in: index) {
+            onLinkTap?(items[index], link.url, convert(link.rect, to: nil))
+            return
+        }
+        if let hit = resolveTappedAction(at: contentPoint, in: index) {
             onNodeTap?(items[index], hit.actionID, convert(hit.rect, to: nil))
             return
         }

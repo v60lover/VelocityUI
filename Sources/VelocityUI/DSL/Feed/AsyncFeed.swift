@@ -31,6 +31,8 @@ public struct AsyncFeed<
     var onDoubleTap: (@MainActor (Item, CGRect) -> Void)? = nil
     /// `internal` so `AsyncFeed+LongPress.swift` can set it.
     var onLongPress: (@MainActor (Item, LongPressTarget, CGRect) -> Void)? = nil
+    /// `internal` so `AsyncFeed+LinkTap.swift` can set and read it.
+    var onLinkTap: (@MainActor (Item, URL, CGRect) -> Void)? = nil
     private var onReachEnd: (@MainActor () async -> Void)? = nil
     /// `internal` so `AsyncFeed+Refresh.swift` can set and read it.
     var onRefresh: (@MainActor () async -> Void)? = nil
@@ -144,6 +146,7 @@ public struct AsyncFeed<
         var onNodeTap: (@MainActor (Item, ActionID, CGRect) -> Void)?
         var onDoubleTap: (@MainActor (Item, CGRect) -> Void)?
         var onLongPress: (@MainActor (Item, LongPressTarget, CGRect) -> Void)?
+        var onLinkTap: (@MainActor (Item, URL, CGRect) -> Void)?
         var onReachEnd: (@MainActor () async -> Void)?
         var onRefresh: (@MainActor () async -> Void)?
 
@@ -158,6 +161,7 @@ public struct AsyncFeed<
         func handleLongPress(_ item: Item, _ target: LongPressTarget, _ frame: CGRect) {
             onLongPress?(item, target, frame)
         }
+        func handleLinkTap(_ item: Item, _ url: URL, _ frame: CGRect) { onLinkTap?(item, url, frame) }
         func handleReachEnd() async { await onReachEnd?() }
         func handleRefresh() async { await onRefresh?() }
         func build(_ item: Item) -> any RenderNode {
@@ -192,6 +196,7 @@ public struct AsyncFeed<
         coordinator.onNodeTap = onNodeTap
         coordinator.onDoubleTap = onDoubleTap
         coordinator.onLongPress = onLongPress
+        coordinator.onLinkTap = onLinkTap
         coordinator.onReachEnd = onReachEnd
         coordinator.onRefresh = onRefresh
         coordinator.lastPinTrigger = pinTrigger
@@ -214,6 +219,7 @@ public struct AsyncFeed<
         view.onLongPress = { item, target, frame in coordinator.handleLongPress(item, target, frame) }
         view.onReachEnd = { await coordinator.handleReachEnd() }
         syncDoubleTap(on: view, coordinator: coordinator)
+        syncLinkTap(on: view, coordinator: coordinator)
         syncRefresh(on: view, coordinator: coordinator)
 
         return view
@@ -234,10 +240,12 @@ public struct AsyncFeed<
         coordinator.onNodeTap = onNodeTap
         coordinator.onDoubleTap = onDoubleTap
         coordinator.onLongPress = onLongPress
+        coordinator.onLinkTap = onLinkTap
         coordinator.onReachEnd = onReachEnd
         coordinator.onRefresh = onRefresh
         uiView.spanForItem = gridSpan
         syncDoubleTap(on: uiView, coordinator: coordinator)
+        syncLinkTap(on: uiView, coordinator: coordinator)
         syncRefresh(on: uiView, coordinator: coordinator)
 
         // Prefetch window is init-time only. Debug-assert values unchanged.
@@ -279,6 +287,7 @@ public struct AsyncFeed<
         coordinator.onNodeTap = nil
         coordinator.onDoubleTap = nil
         coordinator.onLongPress = nil
+        coordinator.onLinkTap = nil
         coordinator.onReachEnd = nil
         coordinator.onRefresh = nil
         uiView.onRefresh = nil
