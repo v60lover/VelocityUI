@@ -83,6 +83,15 @@ final class HostedViewStoreTests: XCTestCase {
         XCTAssertNotNil(ask(s, 1, MapContent(post: 1, counter: counter), fraction: 0.2, owner: owner))
     }
 
+    func testEqualVisibilityBuildsTheEarliestRequestFirst() {
+        let s = store(), owner = Owner(), counter = BuildCounter()
+        for i in 0..<5 { _ = ask(s, i, MapContent(post: i, counter: counter), fraction: 1, owner: owner) }
+        for _ in 0..<3 { s.commit() }
+        for i in 0..<3 {
+            XCTAssertNotNil(ask(s, i, MapContent(post: i, counter: counter), fraction: 1, owner: owner), "top view \(i) built")
+        }
+    }
+
     func testCapacityParksTheLeastVisibleView() {
         let s = store(capacity: 2), owner = Owner(), counter = BuildCounter()
         let fractions: [CGFloat] = [0.9, 0.5, 0.2]

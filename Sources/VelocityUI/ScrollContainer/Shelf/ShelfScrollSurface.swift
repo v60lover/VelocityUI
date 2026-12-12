@@ -18,6 +18,10 @@ final class ShelfScrollSurface: UIScrollView, UIScrollViewDelegate {
     private(set) var tapRecognizer: UITapGestureRecognizer?
     /// UIKit clears `isDecelerating` on touch-down, before the pan's begin check runs.
     private var decelerationInterrupted = false
+    /// True when a point (surface content space) is on a hosted view. Cleared by `reset()`.
+    var hostedViewAt: ((CGPoint) -> Bool)?
+    /// True when a view is a hosted view of this shelf or inside one. Cleared by `reset()`.
+    var containsHostedView: ((UIView) -> Bool)?
     /// Snap config for the current shelf. Cleared by `reset()`.
     var snap = Snap()
 
@@ -101,6 +105,8 @@ final class ShelfScrollSurface: UIScrollView, UIScrollViewDelegate {
         onScroll = nil
         onTap = nil
         onInteractionChange = nil
+        hostedViewAt = nil
+        containsHostedView = nil
         decelerationInterrupted = false
         applySnap(.continuous, cardWidth: 0, spacing: 0)
         detachContentLayer()
@@ -130,6 +136,8 @@ final class ShelfScrollSurface: UIScrollView, UIScrollViewDelegate {
     override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
         if gestureRecognizer === panGestureRecognizer {
             let pan = panGestureRecognizer
+            // Two fingers on a hosted view (pinch, two-finger pan) belong to that view.
+            if pan.numberOfTouches >= 2, hostedViewAt?(pan.location(in: self)) == true { return false }
             guard Self.shouldBeginPan(
                 velocity: pan.velocity(in: self),
                 translation: pan.translation(in: self),
@@ -144,8 +152,9 @@ final class ShelfScrollSurface: UIScrollView, UIScrollViewDelegate {
     @objc func gestureRecognizer(
         _ gestureRecognizer: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer
     ) -> Bool {
-        gestureRecognizer === panGestureRecognizer
-            && Self.shelfPanBlocksEdgePan(otherIsScreenEdgePan: other is UIScreenEdgePanGestureRecognizer,
+        guard gestureRecognizer === panGestureRecognizer else { return false }
+        if other is UIPanGestureRecognizer, let view = other.view, containsHostedView?(view) == true { return true }
+        return Self.shelfPanBlocksEdgePan(otherIsScreenEdgePan: other is UIScreenEdgePanGestureRecognizer,
                                           offsetX: contentOffset.x)
     }
 

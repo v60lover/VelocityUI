@@ -514,7 +514,7 @@ public final class FeedScrollView<Item: Identifiable & Sendable>: UIScrollView, 
     public override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
         if gestureRecognizer === panGestureRecognizer, textSelection.isActive || !hostedPanAllowsFeed() { return false }
         if gestureRecognizer is UILongPressGestureRecognizer,
-           hostedViews.hostedView(at: gestureRecognizer.location(in: self)) != nil { return false }
+           hostedViewHit(at: gestureRecognizer.location(in: self)) != nil { return false }
         return super.gestureRecognizerShouldBegin(gestureRecognizer)
     }
 

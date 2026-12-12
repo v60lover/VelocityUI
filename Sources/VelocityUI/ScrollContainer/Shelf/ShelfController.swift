@@ -49,6 +49,9 @@ final class ShelfController {
     let mediaTracker: MediaVisibilityTracker
     var mediaRefs: [MediaFragmentRef] = []
     var mediaPlacement: ShelfMediaPlacement?
+    let hostedViews: HostedViewCoordinator
+    /// How much of the shelf the feed shows, 0...1; scales its hosted views' visibility.
+    var outerVisibleFraction: CGFloat = 1
 
     init(
         slot: ShelfResidencySlot,
@@ -69,6 +72,8 @@ final class ShelfController {
         self.cellPool = cellPool
         self.mediaDispatcher = mediaDispatcher
         self.mediaTracker = MediaVisibilityTracker(sink: environment.mediaVisibilitySink)
+        self.hostedViews = HostedViewCoordinator(store: environment.hostedViews)
+        hostedViews.onChange = { [weak self] in self?.syncHostedViews() }
         contentLayer.actions = ["position": NSNull(), "bounds": NSNull(), "sublayers": NSNull()]
         rebuildFrames()
         rebuildMediaRefs()
@@ -150,6 +155,7 @@ final class ShelfController {
                 mountCard(at: index)
             }
         }
+        syncHostedViews()
         CATransaction.commit()
         reportMedia()
         if !slot.repair.pendingIndices.isEmpty { requestRepairIfNeeded() }
@@ -283,6 +289,7 @@ final class ShelfController {
     func setTables(_ newTables: [NodeTable]) {
         let oldTables = tables
         tables = newTables
+        hostedViews.tablesDidChange()
         for index in 0..<oldTables.count {
             if index >= newTables.count || oldTables[index].layoutHash != newTables[index].layoutHash {
                 slot.workingRange.invalidate(at: index)
@@ -319,6 +326,7 @@ final class ShelfController {
             cellPool.returnToPool(cell)
         }
         visibleCells.removeAll()
+        hostedViews.tearDownAll()
         slot.repair.cancel()
         surface?.onScroll = nil
         surface = nil

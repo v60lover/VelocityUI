@@ -27,10 +27,22 @@ extension FeedScrollView {
         return canScroll ? .hosted : .feed
     }
 
+    /// The hosted view under `point` (feed content space), in the feed or in a shelf card.
+    func hostedViewHit(at point: CGPoint) -> (view: UIView, verticalScroll: HostedVerticalScroll)? {
+        if let hit = hostedViews.hostedView(at: point) { return hit }
+        for host in shelves.hosts.values where host.frame.contains(point) {
+            guard let surface = host.controller.surface,
+                  let hit = host.controller.hostedView(atSurfacePoint: convert(point, to: surface)) else { continue }
+            // Horizontal drags in a shelf card belong to the shelf, never to the inner view.
+            return (hit.view, .feed)
+        }
+        return nil
+    }
+
     /// Feed pan begin check for a drag that starts on a hosted view.
     func hostedPanAllowsFeed() -> Bool {
         let pan = panGestureRecognizer
-        guard let hit = hostedViews.hostedView(at: pan.location(in: self)) else { return true }
+        guard let hit = hostedViewHit(at: pan.location(in: self)) else { return true }
         let owner = Self.hostedDragOwner(
             policy: hit.verticalScroll, translation: pan.translation(in: self),
             touches: pan.numberOfTouches, inner: Self.innerScrollState(in: hit.view),
@@ -41,7 +53,9 @@ extension FeedScrollView {
     /// A pan inside a hosted view waits for the feed pan to decide, so a vertical drag can never
     /// be taken by the view's own pan first.
     func feedPanMustWait(for other: UIGestureRecognizer) -> Bool {
-        other is UIPanGestureRecognizer && hostedViews.isInsideHostedView(other.view)
+        guard other is UIPanGestureRecognizer, let view = other.view else { return false }
+        if hostedViews.isInsideHostedView(view) { return true }
+        return shelves.hosts.values.contains { $0.controller.hostedViews.isInsideHostedView(view) }
     }
 
     /// The first scroll view in a hosted view's tree and which ways it can still move.

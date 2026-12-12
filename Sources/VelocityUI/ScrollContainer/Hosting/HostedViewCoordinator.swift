@@ -68,11 +68,25 @@ final class HostedViewCoordinator: HostedViewOwner {
 
     // MARK: - Scroll path
 
-    /// Places views and placeholders for mounted items in `keep`; releases every other slot.
+    /// Feed entry: views go into `view` above `anchor`, placeholders right below it.
     func sync(
         in view: UIView, below anchor: UIView, tables: [NodeTable], itemFrames: [CGRect],
         cells: [Int: RenderCell], fragments: (Int) -> [Fragment]?, keep: Range<Int>,
         viewportTop: CGFloat, viewportBottom: CGFloat
+    ) {
+        sync(viewParent: view, placeholderParent: view.layer, placeholderBelow: anchor.layer,
+             tables: tables, itemFrames: itemFrames, cells: cells, fragments: fragments, keep: keep,
+             viewport: CGRect(x: -.greatestFiniteMagnitude / 4, y: viewportTop,
+                              width: .greatestFiniteMagnitude / 2, height: viewportBottom - viewportTop))
+    }
+
+    /// Places views and placeholders for mounted items in `keep`; releases every other slot.
+    /// With no `viewParent` (a shelf without a scroll surface) every slot shows its placeholder.
+    /// `fractionScale` folds in the container's own visibility, e.g. a shelf half off screen.
+    func sync(
+        viewParent: UIView?, placeholderParent: CALayer, placeholderBelow: CALayer?,
+        tables: [NodeTable], itemFrames: [CGRect], cells: [Int: RenderCell],
+        fragments: (Int) -> [Fragment]?, keep: Range<Int>, viewport: CGRect, fractionScale: CGFloat = 1
     ) {
         rebuildRefsIfNeeded(tables)
         if refs.isEmpty && slots.isEmpty { return }
@@ -91,21 +105,25 @@ final class HostedViewCoordinator: HostedViewOwner {
             slot.itemIndex = ref.itemIndex
             slot.frame = frame
             slot.verticalScroll = ref.descriptor.verticalScroll
-            let fraction = visibleFraction(of: frame, top: viewportTop, bottom: viewportBottom)
+            let fraction = viewParent == nil ? 0 : visibleFraction(of: frame, in: viewport) * fractionScale
             let hosted = fraction > 0
                 ? store.request(ref.key, content: ref.content, appearanceHash: ref.descriptor.appearanceHash,
                                 fraction: fraction, owner: self)
                 : nil
             if fraction <= 0, slot.view != nil { store.release(ref.key) }
-            place(slot, view: hosted, frame: frame, in: view, below: anchor)
+            place(slot, view: hosted, frame: frame, in: viewParent, placeholderParent: placeholderParent,
+                  below: placeholderBelow)
         }
         staleBuffer.removeAll(keepingCapacity: true)
         for (key, slot) in slots where slot.seenPass != pass { staleBuffer.append(key) }
         for key in staleBuffer { remove(key) }
     }
 
-    private func place(_ slot: Slot, view hosted: UIView?, frame: CGRect, in view: UIView, below anchor: UIView) {
-        if let hosted {
+    private func place(
+        _ slot: Slot, view hosted: UIView?, frame: CGRect, in view: UIView?,
+        placeholderParent: CALayer, below anchor: CALayer?
+    ) {
+        if let hosted, let view {
             if hosted.superview !== view { view.addSubview(hosted) }
             if hosted.frame != frame { hosted.frame = frame }
             slot.view = hosted
@@ -118,7 +136,12 @@ final class HostedViewCoordinator: HostedViewOwner {
             slot.placeholder = layer
             return layer
         }()
-        if ph.superlayer !== view.layer { view.layer.insertSublayer(ph, below: anchor.layer) }
+        if ph.superlayer !== placeholderParent {
+            if let anchor { placeholderParent.insertSublayer(ph, below: anchor) } else {
+                ph.zPosition = 1
+                placeholderParent.addSublayer(ph)
+            }
+        }
         if ph.frame != frame {
             CATransaction.begin()
             CATransaction.setDisableActions(true)
@@ -180,6 +203,7 @@ final class HostedViewCoordinator: HostedViewOwner {
 
     private func retire(_ layer: CALayer) {
         layer.removeAllAnimations()
+        layer.zPosition = 0
         layer.removeFromSuperlayer()
         idlePlaceholders.append(layer)
     }
@@ -204,9 +228,11 @@ final class HostedViewCoordinator: HostedViewOwner {
         return nil
     }
 
-    private func visibleFraction(of frame: CGRect, top: CGFloat, bottom: CGFloat) -> CGFloat {
-        guard frame.height > 0 else { return 0 }
-        return max(0, min(frame.maxY, bottom) - max(frame.minY, top)) / frame.height
+    private func visibleFraction(of frame: CGRect, in viewport: CGRect) -> CGFloat {
+        guard frame.width > 0, frame.height > 0 else { return 0 }
+        let w = max(0, min(frame.maxX, viewport.maxX) - max(frame.minX, viewport.minX))
+        let h = max(0, min(frame.maxY, viewport.maxY) - max(frame.minY, viewport.minY))
+        return (w / frame.width) * (h / frame.height)
     }
 }
 #endif

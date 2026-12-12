@@ -152,10 +152,12 @@ public final class HostedViewStore {
     }
 
     private func nextBuild() -> BlockKey? {
-        var best: (key: BlockKey, fraction: CGFloat)?
+        // Ties go to the earliest request of the pass, i.e. the view nearest the top.
+        var best: (key: BlockKey, fraction: CGFloat, lastUse: Int)?
         for key in buildQueue {
             guard let e = entries[key], e.view == nil, hasRoom(for: e) else { continue }
-            if best == nil || e.fraction > best!.fraction { best = (key, e.fraction) }
+            if let b = best, e.fraction < b.fraction || (e.fraction == b.fraction && e.lastUse >= b.lastUse) { continue }
+            best = (key, e.fraction, e.lastUse)
         }
         return best?.key
     }

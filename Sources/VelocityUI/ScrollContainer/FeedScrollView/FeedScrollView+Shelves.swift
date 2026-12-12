@@ -23,6 +23,13 @@ extension FeedScrollView {
             in: self, below: interactionOverlay, tables: tables, itemFrames: resolvedFrames,
             cells: visibleCells, fragments: { currentFragments(at: $0) }, keep: keep,
             viewportTop: top, viewportBottom: top + bounds.height)
+        for host in shelves.hosts.values {
+            let f = host.frame
+            let fraction = f.height > 0 ? max(0, min(f.maxY, top + bounds.height) - max(f.minY, top)) / f.height : 0
+            guard fraction != host.controller.outerVisibleFraction || fraction > 0 else { continue }
+            host.controller.outerVisibleFraction = fraction
+            host.controller.syncHostedViews()
+        }
     }
 
     /// Boundary-event half: residency from the shelves in the prefetch window. Never per frame.

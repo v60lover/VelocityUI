@@ -19,6 +19,8 @@ extension ShelfController {
         surface.applySnap(configuration.snap, cardWidth: configuration.cardWidth, spacing: configuration.spacing)
         surface.onScroll = { [weak self] x in self?.scrollOffsetDidChange(x) }
         surface.onInteractionChange = { [weak self] active in self?.setInteracting(active) }
+        surface.hostedViewAt = { [weak self] point in self?.hostedView(atSurfacePoint: point) != nil }
+        surface.containsHostedView = { [weak self] view in self?.hostedViews.isInsideHostedView(view) ?? false }
         scrollOffsetDidChange(surface.contentOffset.x)
     }
 
@@ -28,6 +30,8 @@ extension ShelfController {
         guard let surface else { return }
         surface.onScroll = nil
         surface.onInteractionChange = nil
+        surface.hostedViewAt = nil
+        surface.containsHostedView = nil
         finishDetach(offsetX: surface.contentOffset.x)
     }
 
@@ -50,6 +54,7 @@ extension ShelfController {
         adopt(surface: nil)
         setOffset(x)
         contentLayer.frame = CGRect(x: -x, y: 0, width: contentWidth, height: configuration.height)
+        syncHostedViews()
     }
 }
 #endif
