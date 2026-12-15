@@ -45,6 +45,8 @@ public struct AsyncFeed<
     private var pinTrigger: Int = 0
     /// `internal` so `AsyncFeed+GridSpan.swift` can set and read it.
     var gridSpan: (@MainActor (Item) -> GridSpan)? = nil
+    /// `internal` so `AsyncFeed+ZoomSource.swift` can set and read it.
+    var zoomSource: FeedZoomSource<Item.ID>? = nil
 
     // MARK: - Init
 
@@ -215,6 +217,7 @@ public struct AsyncFeed<
         )
         view.spanForItem = gridSpan
         view.contentPadding = contentPadding
+        view.zoomSource = zoomSource
 
         // Route through coordinator rather than capturing self (a value type) in view-stored
         // closures. Coordinator outlives each struct update, so a direct strong capture is safe.
@@ -251,6 +254,7 @@ public struct AsyncFeed<
         coordinator.onRefresh = onRefresh
         uiView.spanForItem = gridSpan
         uiView.contentPadding = contentPadding
+        uiView.zoomSource = zoomSource
         syncDoubleTap(on: uiView, coordinator: coordinator)
         syncLinkTap(on: uiView, coordinator: coordinator)
         syncRefresh(on: uiView, coordinator: coordinator)

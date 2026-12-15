@@ -91,6 +91,7 @@ extension FeedScrollView {
                 // are a single pointer read and `continue`.
                 if keptCell.layer.superlayer == nil {
                     keptCell.layer.frame = resolvedFrames[index]
+                    syncZoomHidden(keptCell, at: index)
                     layer.addSublayer(keptCell.layer)
                     if index < items.count {
                         mountAccessibilityElement(for: index, frame: resolvedFrames[index], item: items[index])
@@ -193,6 +194,7 @@ extension FeedScrollView {
             }
 
             syncNodeAnimations(in: cell, at: index)
+            syncZoomHidden(cell, at: index)
             layer.addSublayer(cell.layer)
             visibleCells[index] = cell
             if index < items.count {

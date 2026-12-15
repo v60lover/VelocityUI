@@ -75,6 +75,12 @@ public final class FeedScrollView<Item: Identifiable & Sendable>: UIScrollView, 
     /// `onDoubleTap` set. `nil` (default): link text behaves like plain text.
     public var onLinkTap: (@MainActor (Item, URL, CGRect) -> Void)?
 
+    /// Lets a zoom transition find, snapshot and hide this feed's cells. Held weakly; the app owns
+    /// the source. See `FeedScrollView+ZoomSource.swift`.
+    public weak var zoomSource: FeedZoomSource<Item.ID>? {
+        didSet { zoomSourceDidChange(from: oldValue) }
+    }
+
     /// The active text selection (highlights, Copy menu). Idle unless the user long-presses text.
     let textSelection = TextSelectionController()
 

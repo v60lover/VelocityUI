@@ -1,0 +1,39 @@
+// RenderCell+ZoomSnapshot.swift
+
+#if canImport(UIKit)
+import UIKit
+import CoreGraphics
+
+extension RenderCell {
+
+    /// The image shown by the largest image, GIF or video fragment among `fragments`, read from
+    /// the layers already on screen. GIF frames and video posters live on a host sublayer, so
+    /// each fragment's layer is searched depth-first. A fragment whose layer holds no image yet
+    /// is skipped in favor of the next largest.
+    func zoomSnapshot(fragments: [Fragment]) -> CGImage? {
+        var best: (area: CGFloat, image: CGImage)?
+        for fragment in fragments {
+            switch fragment.content {
+            case .image, .gif, .video: break
+            default: continue
+            }
+            let area = fragment.frame.width * fragment.frame.height
+            if let current = best, current.area >= area { continue }
+            guard let sub = sublayers[layerIdentity(for: fragment)],
+                  let image = Self.firstImage(in: sub) else { continue }
+            best = (area, image)
+        }
+        return best?.image
+    }
+
+    private static func firstImage(in layer: CALayer) -> CGImage? {
+        if let contents = layer.contents, CFGetTypeID(contents as CFTypeRef) == CGImage.typeID {
+            return (contents as! CGImage)
+        }
+        for sub in layer.sublayers ?? [] {
+            if let image = firstImage(in: sub) { return image }
+        }
+        return nil
+    }
+}
+#endif
