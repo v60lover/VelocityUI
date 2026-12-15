@@ -45,3 +45,6 @@ BenchmarkHost/Resources/PostVideos/
 notes.txt
 PIPELINE_MAP.md
 VelocityVault/
+
+# Local design draft (not tracked)
+ZOOM_TRANSITION_DESIGN.md
