@@ -11,6 +11,37 @@ Releases before 1.0 (`0.x`) could include breaking API changes in a minor versio
 ### Planned
 - Sectioned grids.
 
+## [1.1.0] — 2026-12-16
+
+Zoom transitions, Instagram and Pinterest style: a post grows out of its feed cell into a full
+screen detail and shrinks back into the cell. No breaking changes.
+
+### Added
+- **Zoom transition**: `.zoomSource(_:)` on a feed and `.zoomDetail(item:source:content:)` on a
+  SwiftUI view open a detail out of the tapped cell and close it back into that cell. The cell stays
+  hidden while the detail is open.
+- **Drag to dismiss**: drag the detail right or down; it follows the finger and shrinks, and the
+  feed shows through behind it. Let go far enough or fast enough and it lands in its cell; otherwise
+  it springs back.
+- **Close into the current item**: when the detail pages to another item, the close lands in that
+  item's cell, scrolling the feed to it first. If the item is gone, the detail fades out in place.
+- **Profile mode**: `.zoomDetail(item:source:destination:content:)` opens a grid into a vertical
+  feed of the same items, scrolled to the tapped one. The close lands in the grid cell of the item
+  that fills most of the screen.
+- **Video handoff**: in profile mode, a playing video keeps playing through the open and the close
+  on the same player, without restarting. The grid's other videos pause while the detail is open.
+  Both feeds must share one `RenderEnvironment`.
+- `FeedZoomSource` finds, snapshots, reveals and hides a feed item by its ID.
+- `.zoomHero()`, `.zoomHero(id:)` and `ZoomHeroPlaceholder` mark the detail's photo, so the photo
+  itself flies between the cell and the detail.
+- Reduce Motion: the zoom becomes a short crossfade, and the drag moves the detail without
+  shrinking it.
+
+### Changed
+- `.fill` images without rounded corners keep their whole preview and show the slot's center, so a
+  zoom opens on the full photo. A tall photo in a square cell uses up to 3x the bitmap memory, 16:9
+  about 1.8x; square photos and rounded images are unchanged.
+
 ## [1.0.0] — 2026-12-12
 
 First stable release. VelocityUI is now a focused library for feeds, grids and shelves with images,
@@ -122,7 +153,8 @@ the public API is still moving.
 - Requires iOS 17+, Swift 6, Xcode 16+.
 - Licensed under Apache-2.0.
 
-[Unreleased]: https://github.com/v60lover/VelocityUI/compare/1.0.0...HEAD
+[Unreleased]: https://github.com/v60lover/VelocityUI/compare/1.1.0...HEAD
+[1.1.0]: https://github.com/v60lover/VelocityUI/compare/1.0.0...1.1.0
 [1.0.0]: https://github.com/v60lover/VelocityUI/compare/12880cb...1.0.0
 [0.5.0]: https://github.com/v60lover/VelocityUI/compare/0.4.0...0.5.0
 [0.4.0]: https://github.com/v60lover/VelocityUI/releases/tag/0.4.0

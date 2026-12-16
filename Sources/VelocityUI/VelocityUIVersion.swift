@@ -6,5 +6,5 @@
 /// and CHANGELOG.md in sync on every release.
 public enum VelocityUIVersion {
     /// The current library version, e.g. `"1.0.0"`.
-    public static let current = "1.0.0"
+    public static let current = "1.1.0"
 }
