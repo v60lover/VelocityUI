@@ -77,30 +77,55 @@ final class ImageActorContentModeTests: XCTestCase {
         XCTAssertTrue(isGreen(pixel(image, x: 90, y: 50)))
     }
 
-    func testFillIntoSquareSlotCropsCentred() async throws {
+    /// The pixel a slot shows at (x, y) in slot pixels, reading `image` through the cell's
+    /// centred crop (`RenderCell.centerCrop`), as the layer's `contentsRect` does.
+    private func shownPixel(_ image: CGImage, slot: CGSize, x: Int, y: Int) -> Pixel {
+        let crop = RenderCell.centerCrop(image: CGSize(width: image.width, height: image.height), slot: slot)
+        let ix = (crop.minX + (CGFloat(x) + 0.5) / slot.width * crop.width) * CGFloat(image.width)
+        let iy = (crop.minY + (CGFloat(y) + 0.5) / slot.height * crop.height) * CGFloat(image.height)
+        return pixel(image, x: Int(ix), y: Int(iy))
+    }
+
+    /// A `.fill` image keeps its whole preview (for the zoom transition); the slot still shows
+    /// only the centred crop.
+    func testFillKeepsTheWholePreviewAndTheSlotShowsTheCentre() async throws {
         let url = try makeStripedPNG(width: 200, height: 100, edge: 50)
+        let slot = CGSize(width: 100, height: 100)
         guard let image = await ImageActor().image(
-            for: url, targetSize: CGSize(width: 100, height: 100), contentMode: .fill,
-            cornerRadius: 0, scale: 1
+            for: url, targetSize: slot, contentMode: .fill, cornerRadius: 0, scale: 1
         ) else { return XCTFail("decode returned nil") }
-        XCTAssertEqual(image.width, 100)
+        XCTAssertEqual(image.width, 200, "The whole 2:1 preview, just covering the slot")
         XCTAssertEqual(image.height, 100)
-        // Centred crop of the middle 100x100 source columns: all red, no green edges.
+        XCTAssertTrue(isGreen(pixel(image, x: 10, y: 50)), "The edges the slot hides are kept")
         for (x, y) in [(2, 50), (50, 2), (50, 97), (97, 50), (50, 50)] {
-            XCTAssertTrue(isRed(pixel(image, x: x, y: y)), "pixel (\(x),\(y)) must be red under aspect-fill")
+            XCTAssertTrue(isRed(shownPixel(image, slot: slot, x: x, y: y)), "slot pixel (\(x),\(y)) must be red")
         }
     }
 
-    func testFillIntoTallSlotCropsHorizontally() async throws {
+    /// A panorama keeps at most three slot-lengths, still centred.
+    func testFillIntoTallSlotCapsTheWholePreview() async throws {
+        let url = try makeStripedPNG(width: 200, height: 100, edge: 50)
+        let slot = CGSize(width: 50, height: 100)
+        guard let image = await ImageActor().image(
+            for: url, targetSize: slot, contentMode: .fill, cornerRadius: 0, scale: 1
+        ) else { return XCTFail("decode returned nil") }
+        XCTAssertEqual(image.width, 150, "Capped at 3x the slot width")
+        XCTAssertEqual(image.height, 100)
+        XCTAssertTrue(isRed(shownPixel(image, slot: slot, x: 2, y: 50)))
+        XCTAssertTrue(isRed(shownPixel(image, slot: slot, x: 47, y: 50)))
+    }
+
+    /// Rounded corners are baked on the slot, so a rounded `.fill` image is still cropped at decode.
+    func testRoundedFillStillCropsAtDecode() async throws {
         let url = try makeStripedPNG(width: 200, height: 100, edge: 50)
         guard let image = await ImageActor().image(
-            for: url, targetSize: CGSize(width: 50, height: 100), contentMode: .fill,
-            cornerRadius: 0, scale: 1
+            for: url, targetSize: CGSize(width: 100, height: 100), contentMode: .fill,
+            cornerRadius: 10, scale: 1
         ) else { return XCTFail("decode returned nil") }
-        XCTAssertEqual(image.width, 50)
+        XCTAssertEqual(image.width, 100)
         XCTAssertEqual(image.height, 100)
-        XCTAssertTrue(isRed(pixel(image, x: 2, y: 50)))
-        XCTAssertTrue(isRed(pixel(image, x: 47, y: 50)))
+        XCTAssertTrue(isRed(pixel(image, x: 50, y: 50)))
+        XCTAssertTrue(isRed(pixel(image, x: 3, y: 50)), "No green source edge inside the slot")
     }
 
     func testContentModeIsPartOfCacheKey() async throws {

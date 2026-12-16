@@ -484,7 +484,9 @@ actor ImageActor {
 
                 let normalised = normaliseAndRound(
                     thumb,
-                    targetSize: capturedSize,
+                    targetSize: wholePreviewSize(
+                        slot: capturedSize, source: rawSize.map { orientedSize($0, props: srcProps) },
+                        mode: capturedMode, cornerRadius: capturedRadius),
                     cornerRadius: capturedRadius,
                     scale: capturedScale,
                     contentMode: capturedMode

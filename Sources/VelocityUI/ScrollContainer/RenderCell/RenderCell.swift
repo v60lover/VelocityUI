@@ -374,6 +374,13 @@ final class RenderCell {
             }
 
             sub.frame = fragment.frame
+            // Placeholders (BlurHash, thumbnail) are meant to stretch over the slot; only the real
+            // image may be a whole preview that needs its centre picked out.
+            if case .image = fragment.content, !placeholderPaintedFragmentIDs.contains(fragment.id) {
+                syncImageCrop(sub)
+            } else {
+                resetImageCrop(sub)
+            }
 
             #if DEBUG
             assertLayerInvariants(sub)
@@ -637,6 +644,12 @@ final class RenderCell {
         sub.add(fade, forKey: "contents-fade")
         sub.contents = image  // explicit animation is unaffected by setDisableActions
         appliedRasterIdentityByFragmentID[id] = ObjectIdentifier(image)
+        if mediaFragmentIDs.contains(id) {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            syncImageCrop(sub)
+            CATransaction.commit()
+        }
 
         // Clear placeholder tint without animating it
         CATransaction.begin()
