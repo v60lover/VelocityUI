@@ -15,6 +15,9 @@ final class ZoomDismissGesture: NSObject, UIGestureRecognizerDelegate {
     private let pan = UIPanGestureRecognizer()
     private var dim: UIView?
     private weak var touchedView: UIView?
+    private var watcher: ZoomSizeWatcher?
+    /// Read at each drag start: Reduce Motion moves the detail without shrinking it.
+    private var scales = true
     private let canBegin: () -> Bool
     /// Asked to close the detail; receives the dim alpha the close should start from.
     private let onClose: (CGFloat) -> Void
@@ -38,10 +41,12 @@ final class ZoomDismissGesture: NSObject, UIGestureRecognizerDelegate {
         switch pan.state {
         case .began:
             onBegin?()
+            scales = !UIAccessibility.isReduceMotionEnabled
             dim = makeDim(below: view, in: container)
+            watcher = ZoomSizeWatcher(in: container) { [weak self] in self?.snapBackForResize() }
             fallthrough
         case .changed:
-            view.transform = ZoomDrag.transform(translation, width: width)
+            view.transform = ZoomDrag.transform(translation, width: width, scales: scales)
             dim?.alpha = ZoomDrag.dim(progress: ZoomDrag.progress(translation, width: width))
         case .ended where ZoomDrag.shouldClose(
             translation: translation, velocity: pan.velocity(in: container), width: width):
@@ -49,6 +54,7 @@ final class ZoomDismissGesture: NSObject, UIGestureRecognizerDelegate {
             // The close transition draws its own dim from this alpha.
             dim?.removeFromSuperview()
             dim = nil
+            dropWatcher()
             onClose(alpha)
         case .ended, .cancelled, .failed:
             springBack(view)
@@ -57,7 +63,27 @@ final class ZoomDismissGesture: NSObject, UIGestureRecognizerDelegate {
         }
     }
 
+    /// The screen changed size mid-drag: the drag's geometry is stale, so the detail snaps back
+    /// to full screen at once and the drag ends.
+    private func snapBackForResize() {
+        guard let view, let container = view.superview else { return }
+        dropWatcher()
+        dim?.removeFromSuperview()
+        dim = nil
+        view.transform = .identity
+        view.frame = container.bounds
+        // Ends this drag: the handler sees .cancelled, with nothing left to spring back.
+        pan.isEnabled = false
+        pan.isEnabled = true
+    }
+
+    private func dropWatcher() {
+        watcher?.removeFromSuperview()
+        watcher = nil
+    }
+
     private func springBack(_ view: UIView) {
+        dropWatcher()
         let dim = self.dim
         self.dim = nil
         let animator = UIViewPropertyAnimator(duration: ZoomAnimator.duration, dampingRatio: 0.85)
@@ -73,6 +99,7 @@ final class ZoomDismissGesture: NSObject, UIGestureRecognizerDelegate {
         let dim = UIView(frame: container.bounds)
         dim.backgroundColor = .black
         dim.isUserInteractionEnabled = false
+        dim.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         container.insertSubview(dim, belowSubview: view)
         return dim
     }

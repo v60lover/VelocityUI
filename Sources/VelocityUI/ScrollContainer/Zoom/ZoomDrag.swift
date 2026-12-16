@@ -23,9 +23,10 @@ enum ZoomDrag {
 
     static func dim(progress: CGFloat) -> CGFloat { ZoomAnimator.dimAlpha * (1 - progress) }
 
-    /// The detail's transform: moved by the finger, shrunk around its center.
-    static func transform(_ translation: CGPoint, width: CGFloat) -> CGAffineTransform {
-        let factor = scale(progress: progress(translation, width: width))
+    /// The detail's transform: moved by the finger, shrunk around its center. With `scales` off
+    /// (Reduce Motion) it only moves.
+    static func transform(_ translation: CGPoint, width: CGFloat, scales: Bool = true) -> CGAffineTransform {
+        let factor = scales ? scale(progress: progress(translation, width: width)) : 1
         return CGAffineTransform(translationX: translation.x, y: translation.y).scaledBy(x: factor, y: factor)
     }
 

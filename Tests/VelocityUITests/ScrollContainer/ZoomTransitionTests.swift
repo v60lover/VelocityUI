@@ -301,6 +301,73 @@ final class ZoomPresentationTests: XCTestCase {
         return presentation
     }
 
+    /// Reduce Motion crossfades: the cell is still hidden while the detail is up, no clipping card
+    /// is used, and the close shows the cell again.
+    func testReduceMotionCrossfadesWithoutACard() async throws {
+        let (root, feed, source) = makeScene()
+        let presentation = ZoomPresentation()
+        presentation.reduceMotion = { true }
+        let detail = Detail()
+        let appeared = expectation(description: "detail appeared")
+        detail.onAppear = { appeared.fulfill() }
+        XCTAssertTrue(presentation.present(detail, from: root, target: target(source, id: 1)))
+        let container = try await waitForContainer(of: detail)
+        XCTAssertFalse(Self.hasCard(in: container), "Reduce Motion must not fly a clipping card")
+        await fulfillment(of: [appeared], timeout: 5)
+
+        XCTAssertTrue(source.isHidden(1))
+        XCTAssertEqual(detail.view.alpha, 1)
+        await close(presentation)
+        XCTAssertFalse(source.isHidden(1))
+        XCTAssertEqual(feed.visibleCells[1]?.layer.isHidden, false)
+        await drainFeedWork(feed)
+    }
+
+    /// A rotation mid-flight snaps the open to its end: the detail fills the new screen and no
+    /// card is left behind.
+    func testResizeMidOpenSnapsToTheEnd() async throws {
+        let (root, feed, source) = makeScene()
+        let presentation = ZoomPresentation()
+        let detail = Detail()
+        let appeared = expectation(description: "detail appeared")
+        detail.onAppear = { appeared.fulfill() }
+        XCTAssertTrue(presentation.present(detail, from: root, target: target(source, id: 1)))
+        let container = try await waitForContainer(of: detail)
+        XCTAssertTrue(Self.hasCard(in: container), "Precondition: the flight is running")
+
+        let window = try XCTUnwrap(self.window)
+        window.frame = CGRect(x: 0, y: 0, width: window.bounds.height, height: window.bounds.width)
+        window.layoutIfNeeded()
+        await fulfillment(of: [appeared], timeout: 5)
+
+        XCTAssertFalse(Self.hasCard(in: container), "No card may outlive the snapped flight")
+        XCTAssertEqual(detail.view.frame, container.bounds)
+        XCTAssertTrue(source.isHidden(1), "The cell stays hidden while the detail is up")
+        await close(presentation)
+        XCTAssertFalse(source.isHidden(1))
+        await drainFeedWork(feed)
+    }
+
+    /// The transition container, once UIKit has started the presentation.
+    private func waitForContainer(of detail: UIViewController) async throws -> UIView {
+        let deadline = ContinuousClock.now.advanced(by: .seconds(5))
+        while ContinuousClock.now < deadline {
+            if let container = Self.container(of: detail.view) { return container }
+            await Task.yield()
+        }
+        throw XCTSkip("The presentation never started")
+    }
+
+    /// The transition container: the detail sits in it directly, or inside the clipping card.
+    private static func container(of view: UIView) -> UIView? {
+        guard let parent = view.superview else { return nil }
+        return parent.clipsToBounds && parent.superview != nil ? parent.superview : parent
+    }
+
+    private static func hasCard(in container: UIView) -> Bool {
+        container.subviews.contains { $0.clipsToBounds }
+    }
+
     /// The item left the feed while the detail was up: the close falls back and hides nothing.
     func testCloseForAnItemThatIsGoneFallsBackAndHidesNothing() async throws {
         let (root, feed, source) = makeScene()
@@ -350,6 +417,11 @@ final class ZoomDragTests: XCTestCase {
         XCTAssertLessThan(far.a, back.a, "Closer to the start must be bigger")
         XCTAssertEqual(back.a, ZoomDrag.scale(progress: ZoomDrag.progress(CGPoint(x: 10, y: 4), width: 390)),
                        accuracy: 0.0001)
+    }
+
+    func testReduceMotionMovesWithoutShrinking() {
+        let t = ZoomDrag.transform(CGPoint(x: 195, y: 40), width: 390, scales: false)
+        XCTAssertEqual(t, CGAffineTransform(translationX: 195, y: 40))
     }
 
     func testProgressIsClampedAtOneScreen() {

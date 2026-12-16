@@ -32,24 +32,30 @@ final class ZoomAnimator: NSObject, UIViewControllerAnimatedTransitioning {
     enum Direction { case open, close }
 
     static let duration: TimeInterval = 0.35
+    /// The Reduce Motion crossfade: shorter, since nothing travels.
+    static let fadeDuration: TimeInterval = 0.2
     nonisolated static let dimAlpha: CGFloat = 0.6
 
     let direction: Direction
     private let target: ZoomTarget
     /// Feed dim at the start of a close: full after a back tap, less after a drag.
     private let startDim: CGFloat
+    /// Reduce Motion: a crossfade in place of the flight.
+    private let fades: Bool
     private let onFinish: (Bool) -> Void
 
     init(direction: Direction, target: ZoomTarget, startDim: CGFloat = ZoomAnimator.dimAlpha,
+         reduceMotion: Bool = UIAccessibility.isReduceMotionEnabled,
          onFinish: @escaping (Bool) -> Void = { _ in }) {
         self.direction = direction
         self.target = target
         self.startDim = startDim
+        self.fades = reduceMotion
         self.onFinish = onFinish
     }
 
     func transitionDuration(using transitionContext: UIViewControllerContextTransitioning?) -> TimeInterval {
-        Self.duration
+        fades ? Self.fadeDuration : Self.duration
     }
 
     func animateTransition(using transitionContext: UIViewControllerContextTransitioning) {
@@ -77,28 +83,34 @@ final class ZoomAnimator: NSObject, UIViewControllerAnimatedTransitioning {
         let sourceRect = target.frame().map { container.convert($0, from: nil) }
         target.setHidden(true)
 
-        guard let source = sourceRect, source.width > 0, source.height > 0 else {
+        guard !fades, let source = sourceRect, source.width > 0, source.height > 0 else {
             toView.alpha = 0
-            toView.transform = CGAffineTransform(scaleX: 0.92, y: 0.92)
-            run(animations: {
+            if !fades { toView.transform = CGAffineTransform(scaleX: 0.92, y: 0.92) }
+            run(in: container, animations: {
                 toView.alpha = 1
                 toView.transform = .identity
                 dim.alpha = Self.dimAlpha
-            }, completion: { dim.removeFromSuperview(); self.finish(context, unhide: false) })
+            }, completion: {
+                toView.frame = container.bounds
+                dim.removeFromSuperview()
+                self.finish(context, unhide: false)
+            })
             return
         }
 
         let card = makeCard(frame: source, in: container)
         card.addSubview(toView)
         place(toView, showing: photo, in: source.size)
-        run(animations: {
+        run(in: container, animations: {
             card.frame = full
             toView.transform = .identity
             toView.center = CGPoint(x: full.width / 2, y: full.height / 2)
             dim.alpha = Self.dimAlpha
         }, completion: {
-            toView.frame = full
+            toView.transform = .identity
             container.addSubview(toView)
+            // The container's bounds, not `full`: a rotation may have snapped the flight to its end.
+            toView.frame = container.bounds
             card.removeFromSuperview()
             dim.removeFromSuperview()
             self.finish(context, unhide: false)
@@ -120,11 +132,12 @@ final class ZoomAnimator: NSObject, UIViewControllerAnimatedTransitioning {
         let dim = makeDim(in: container, alpha: startDim)
         let destinationRect = destinationFrame().map { container.convert($0, from: nil) }
 
-        guard let destination = destinationRect, destination.width > 0, destination.height > 0 else {
+        guard !fades, let destination = destinationRect, destination.width > 0, destination.height > 0 else {
             container.bringSubviewToFront(fromView)
-            run(animations: {
+            let fades = self.fades
+            run(in: container, animations: {
                 fromView.alpha = 0
-                fromView.transform = fromView.transform.scaledBy(x: 0.92, y: 0.92)
+                if !fades { fromView.transform = fromView.transform.scaledBy(x: 0.92, y: 0.92) }
                 dim.alpha = 0
             }, completion: {
                 dim.removeFromSuperview()
@@ -139,7 +152,7 @@ final class ZoomAnimator: NSObject, UIViewControllerAnimatedTransitioning {
         fromView.transform = CGAffineTransform(scaleX: startScale, y: startScale)
         fromView.center = CGPoint(x: visual.width / 2, y: visual.height / 2)
         let end = ZoomGeometry.placement(photo: photo, cardSize: destination.size, viewSize: size)
-        run(animations: {
+        run(in: container, animations: {
             card.frame = destination
             fromView.transform = CGAffineTransform(scaleX: end.scale, y: end.scale)
             fromView.center = end.center
@@ -181,10 +194,20 @@ final class ZoomAnimator: NSObject, UIViewControllerAnimatedTransitioning {
         onFinish(completed)
     }
 
-    private func run(animations: @escaping () -> Void, completion: @escaping () -> Void) {
-        let animator = UIViewPropertyAnimator(duration: Self.duration, dampingRatio: 1)
+    /// Runs the flight. If `container` changes size meanwhile (a rotation), the flight jumps to its
+    /// end at once, so the completion still unhides the cell and drops the card.
+    private func run(in container: UIView, animations: @escaping () -> Void, completion: @escaping () -> Void) {
+        let animator = UIViewPropertyAnimator(duration: fades ? Self.fadeDuration : Self.duration, dampingRatio: 1)
+        let watcher = ZoomSizeWatcher(in: container) { [weak animator] in
+            guard let animator, animator.state == .active else { return }
+            animator.stopAnimation(false)
+            animator.finishAnimation(at: .end)
+        }
         animator.addAnimations(animations)
-        animator.addCompletion { _ in completion() }
+        animator.addCompletion { _ in
+            watcher.removeFromSuperview()
+            completion()
+        }
         animator.startAnimation()
     }
 
@@ -193,6 +216,7 @@ final class ZoomAnimator: NSObject, UIViewControllerAnimatedTransitioning {
         dim.backgroundColor = .black
         dim.alpha = alpha
         dim.isUserInteractionEnabled = false
+        dim.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         container.insertSubview(dim, at: 0)
         return dim
     }

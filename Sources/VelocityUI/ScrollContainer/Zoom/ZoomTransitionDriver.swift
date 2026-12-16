@@ -12,21 +12,24 @@ final class ZoomTransitionDriver: NSObject, UIViewControllerTransitioningDelegat
     var onDismissed: (() -> Void)?
     /// Dim alpha for the next close to start from; set when a drag hands off to it.
     var closeStartDim: CGFloat?
+    let reduceMotion: () -> Bool
 
-    init(target: ZoomTarget) {
+    init(target: ZoomTarget, reduceMotion: @escaping () -> Bool) {
         self.target = target
+        self.reduceMotion = reduceMotion
     }
 
     func animationController(
         forPresented presented: UIViewController, presenting: UIViewController, source: UIViewController
     ) -> UIViewControllerAnimatedTransitioning? {
-        ZoomAnimator(direction: .open, target: target)
+        ZoomAnimator(direction: .open, target: target, reduceMotion: reduceMotion())
     }
 
     func animationController(forDismissed dismissed: UIViewController) -> UIViewControllerAnimatedTransitioning? {
         let startDim = closeStartDim ?? ZoomAnimator.dimAlpha
         closeStartDim = nil
-        return ZoomAnimator(direction: .close, target: target, startDim: startDim) { [weak self] completed in
+        return ZoomAnimator(direction: .close, target: target, startDim: startDim,
+                            reduceMotion: reduceMotion()) { [weak self] completed in
             if completed { self?.onDismissed?() }
         }
     }
@@ -42,6 +45,8 @@ final class ZoomPresentation {
     private(set) var isDismissing = false
     /// Called after the detail is gone, however the dismissal started.
     var onDismissed: (() -> Void)?
+    /// Read at each open and close; a test can force the crossfade.
+    var reduceMotion: () -> Bool = { UIAccessibility.isReduceMotionEnabled }
 
     var isPresenting: Bool { presented != nil }
 
@@ -51,7 +56,7 @@ final class ZoomPresentation {
     func present(_ detail: UIViewController, from presenter: UIViewController, target: ZoomTarget) -> Bool {
         guard presented == nil, presenter.view.window != nil, presenter.presentedViewController == nil
         else { return false }
-        let driver = ZoomTransitionDriver(target: target)
+        let driver = ZoomTransitionDriver(target: target, reduceMotion: reduceMotion)
         driver.onDismissed = { [weak self] in self?.didDismiss() }
         detail.modalPresentationStyle = .custom
         detail.transitioningDelegate = driver
