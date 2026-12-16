@@ -3,17 +3,20 @@
 #if canImport(UIKit)
 import SwiftUI
 
-/// Shared between one zoom presentation and its detail: `zoomHero()` reports where the photo
+/// Shared between one zoom presentation and its detail: `zoomHero()` marks where the photo
 /// is, and `ZoomHeroPlaceholder` shows the cell's image until the real photo loads.
 @MainActor
 final class ZoomHeroBox {
-    /// The hero view's frame in window coordinates, as of its last layout.
-    private(set) var frame: CGRect?
+    /// A plain UIView laid out with the hero, so UIKit can convert its rect exactly.
+    fileprivate weak var marker: UIView?
     var image: CGImage?
 
-    /// Written from layout, so it must not trigger a SwiftUI update.
-    func report(_ frame: CGRect) {
-        self.frame = frame
+    /// The hero's rect in `view`'s own coordinates, or `nil` before it is laid out or when it is
+    /// not inside `view`. UIKit's conversion keeps this right while `view` is moved or scaled.
+    func frame(in view: UIView) -> CGRect? {
+        guard let marker, marker.isDescendant(of: view), marker.bounds.width > 0, marker.bounds.height > 0
+        else { return nil }
+        return marker.convert(marker.bounds, to: view)
     }
 }
 
@@ -68,13 +71,22 @@ private struct ZoomHeroModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         content.background {
-            if let box {
-                GeometryReader { proxy in
-                    let _ = box.report(proxy.frame(in: .global))
-                    Color.clear
-                }
-            }
+            if let box { ZoomHeroMarker(box: box) }
         }
+    }
+}
+private struct ZoomHeroMarker: UIViewRepresentable {
+    let box: ZoomHeroBox
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        view.isUserInteractionEnabled = false
+        box.marker = view
+        return view
+    }
+
+    func updateUIView(_ view: UIView, context: Context) {
+        box.marker = view
     }
 }
 #endif

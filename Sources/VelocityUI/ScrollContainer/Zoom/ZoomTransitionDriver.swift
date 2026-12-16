@@ -10,6 +10,8 @@ final class ZoomTransitionDriver: NSObject, UIViewControllerTransitioningDelegat
     let target: ZoomTarget
     /// Called once the close animation has finished and the detail is gone.
     var onDismissed: (() -> Void)?
+    /// Dim alpha for the next close to start from; set when a drag hands off to it.
+    var closeStartDim: CGFloat?
 
     init(target: ZoomTarget) {
         self.target = target
@@ -22,7 +24,9 @@ final class ZoomTransitionDriver: NSObject, UIViewControllerTransitioningDelegat
     }
 
     func animationController(forDismissed dismissed: UIViewController) -> UIViewControllerAnimatedTransitioning? {
-        ZoomAnimator(direction: .close, target: target) { [weak self] completed in
+        let startDim = closeStartDim ?? ZoomAnimator.dimAlpha
+        closeStartDim = nil
+        return ZoomAnimator(direction: .close, target: target, startDim: startDim) { [weak self] completed in
             if completed { self?.onDismissed?() }
         }
     }
@@ -34,6 +38,7 @@ final class ZoomTransitionDriver: NSObject, UIViewControllerTransitioningDelegat
 final class ZoomPresentation {
     private(set) var presented: UIViewController?
     private var driver: ZoomTransitionDriver?
+    private var gesture: ZoomDismissGesture?
     private var isDismissing = false
     /// Called after the detail is gone, however the dismissal started.
     var onDismissed: (() -> Void)?
@@ -53,19 +58,29 @@ final class ZoomPresentation {
         self.driver = driver
         presented = detail
         presenter.present(detail, animated: true)
+        gesture = ZoomDismissGesture(
+            view: detail.view,
+            canBegin: { [weak self, weak detail] in
+                guard let self, let detail else { return false }
+                return !self.isDismissing && !detail.isBeingPresented
+            },
+            onClose: { [weak self] dim in self?.dismiss(startDim: dim) })
         return true
     }
 
-    /// Closes the detail into its cell. No-op when nothing is presented or a close is running.
-    func dismiss() {
+    /// Closes the detail into its cell, starting the feed dim at `startDim` (a drag's current
+    /// dim). No-op when nothing is presented or a close is running.
+    func dismiss(startDim: CGFloat? = nil) {
         guard let presented, !isDismissing else { return }
         isDismissing = true
+        driver?.closeStartDim = startDim
         presented.dismiss(animated: true)
     }
 
     private func didDismiss() {
         presented = nil
         driver = nil
+        gesture = nil
         isDismissing = false
         onDismissed?()
     }

@@ -63,7 +63,7 @@ final class ZoomGeometryTests: XCTestCase {
 @MainActor
 final class ZoomHeroTests: XCTestCase {
 
-    func testHeroReportsItsWindowFrameOnFirstLayout() throws {
+    func testHeroKnowsItsFrameAfterTheFirstLayout() throws {
         let box = ZoomHeroBox()
         let root = VStack(spacing: 0) {
             Color.red.frame(height: 100)
@@ -78,9 +78,16 @@ final class ZoomHeroTests: XCTestCase {
         host.view.frame = window.bounds
         host.view.layoutIfNeeded()
 
-        let frame = try XCTUnwrap(box.frame, "The hero must report during the first layout pass")
+        let frame = try XCTUnwrap(box.frame(in: host.view), "The hero must be known after the first layout")
         XCTAssertEqual(frame.size, CGSize(width: 200, height: 150))
         XCTAssertEqual(frame.minX, 95, accuracy: 0.5, "Centered horizontally in a 390 pt window")
+
+        // A drag moves and shrinks the detail; the photo's rect in the detail's own space must not change.
+        host.view.transform = CGAffineTransform(translationX: 120, y: 40).scaledBy(x: 0.7, y: 0.7)
+        let dragged = try XCTUnwrap(box.frame(in: host.view))
+        XCTAssertEqual(dragged.minX, frame.minX, accuracy: 0.5)
+        XCTAssertEqual(dragged.minY, frame.minY, accuracy: 0.5)
+        XCTAssertEqual(dragged.width, frame.width, accuracy: 0.5)
         window.isHidden = true
     }
 
@@ -137,7 +144,7 @@ final class ZoomPresentationTests: XCTestCase {
             frame: { source.frame(of: id) },
             snapshot: { source.snapshot(of: id) },
             setHidden: { source.setHidden($0, for: id) },
-            hero: { nil }
+            hero: { _ in nil }
         )
     }
 
@@ -149,11 +156,29 @@ final class ZoomPresentationTests: XCTestCase {
         await fulfillment(of: [appeared], timeout: 5)
     }
 
-    private func close(_ presentation: ZoomPresentation) async {
+    private func close(_ presentation: ZoomPresentation, startDim: CGFloat? = nil) async {
         let dismissed = expectation(description: "detail dismissed")
         presentation.onDismissed = { dismissed.fulfill() }
-        presentation.dismiss()
+        presentation.dismiss(startDim: startDim)
         await fulfillment(of: [dismissed], timeout: 5)
+    }
+
+    /// A drag release hands a moved, shrunk detail to the close: it must still land in the cell.
+    func testCloseFromADraggedDetailStillLandsInTheCell() async throws {
+        let (root, feed, source) = makeScene()
+        let presentation = ZoomPresentation()
+        let detail = Detail()
+        await open(detail, with: presentation, from: root, target: target(source, id: 1))
+
+        let drag = CGPoint(x: 150, y: 60)
+        let width = detail.view.bounds.width
+        detail.view.transform = ZoomDrag.transform(drag, width: width)
+        await close(presentation, startDim: ZoomDrag.dim(progress: ZoomDrag.progress(drag, width: width)))
+
+        XCTAssertFalse(source.isHidden(1), "The cell must show again after a drag close")
+        XCTAssertEqual(feed.visibleCells[1]?.layer.isHidden, false)
+        XCTAssertNil(root.presentedViewController)
+        await drainFeedWork(feed)
     }
 
     func testOpenHidesTheCellAndCloseShowsItAgain() async throws {
@@ -198,6 +223,44 @@ final class ZoomPresentationTests: XCTestCase {
         XCTAssertFalse(presentation.present(Detail(), from: UIViewController(), target: target(source, id: 1)))
         XCTAssertFalse(presentation.isPresenting)
         XCTAssertFalse(source.isHidden(1), "A refused present must not hide the cell")
+    }
+}
+
+
+/// The drag curve is a pure function of the translation; release decides by progress or fling.
+final class ZoomDragTests: XCTestCase {
+    func testNoTravelMeansFullSizeAndFullDim() {
+        XCTAssertEqual(ZoomDrag.transform(.zero, width: 390), .identity)
+        XCTAssertEqual(ZoomDrag.dim(progress: 0), ZoomAnimator.dimAlpha, accuracy: 0.0001)
+    }
+
+    func testHalfAScreenShrinksAndLightens() {
+        let p = ZoomDrag.progress(CGPoint(x: 195, y: 0), width: 390)
+        XCTAssertEqual(p, 0.5, accuracy: 0.0001)
+        XCTAssertEqual(ZoomDrag.scale(progress: p), 1 - ZoomDrag.scaleLoss / 2, accuracy: 0.0001)
+        XCTAssertEqual(ZoomDrag.dim(progress: p), ZoomAnimator.dimAlpha / 2, accuracy: 0.0001)
+    }
+
+    func testDraggingBackUndoesTheShrink() {
+        let far = ZoomDrag.transform(CGPoint(x: 200, y: 80), width: 390)
+        let back = ZoomDrag.transform(CGPoint(x: 10, y: 4), width: 390)
+        XCTAssertLessThan(far.a, back.a, "Closer to the start must be bigger")
+        XCTAssertEqual(back.a, ZoomDrag.scale(progress: ZoomDrag.progress(CGPoint(x: 10, y: 4), width: 390)),
+                       accuracy: 0.0001)
+    }
+
+    func testProgressIsClampedAtOneScreen() {
+        XCTAssertEqual(ZoomDrag.progress(CGPoint(x: 900, y: 900), width: 390), 1)
+    }
+
+    func testReleaseClosesPastTheThresholdOrOnAFling() {
+        let w: CGFloat = 390
+        XCTAssertTrue(ZoomDrag.shouldClose(translation: CGPoint(x: 120, y: 0), velocity: .zero, width: w))
+        XCTAssertFalse(ZoomDrag.shouldClose(translation: CGPoint(x: 40, y: 0), velocity: .zero, width: w))
+        XCTAssertTrue(ZoomDrag.shouldClose(translation: CGPoint(x: 40, y: 0), velocity: CGPoint(x: 800, y: 0), width: w),
+                      "A fast fling away closes even below the threshold")
+        XCTAssertFalse(ZoomDrag.shouldClose(translation: CGPoint(x: 200, y: 0), velocity: CGPoint(x: -800, y: 0), width: w),
+                       "A fast fling back springs back even past the threshold")
     }
 }
 #endif

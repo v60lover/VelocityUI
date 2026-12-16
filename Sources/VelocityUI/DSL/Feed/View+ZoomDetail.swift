@@ -69,7 +69,7 @@ struct ZoomDetailPresenter<Item: Identifiable, Detail: View>: UIViewControllerRe
             frame: { [weak source] in source?.frame(of: id) },
             snapshot: { [weak source] in source?.snapshot(of: id) },
             setHidden: { [weak source] hidden in source?.setHidden(hidden, for: id) },
-            hero: { [weak box] in box?.frame }
+            hero: { [weak box] view in box?.frame(in: view) }
         )
         if coordinator.presentation.present(host, from: controller, target: target) {
             coordinator.host = host

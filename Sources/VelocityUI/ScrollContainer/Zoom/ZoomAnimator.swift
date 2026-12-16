@@ -10,8 +10,8 @@ struct ZoomTarget {
     let frame: () -> CGRect?
     let snapshot: () -> CGImage?
     let setHidden: (Bool) -> Void
-    /// Where the detail shows the photo, in window coordinates, or `nil` when it has not said.
-    let hero: () -> CGRect?
+    /// Where the detail shows the photo, in the given view's coordinates, or `nil` when it has not said.
+    let hero: (UIView) -> CGRect?
 }
 
 /// Grows the detail out of the source cell (open) and shrinks it back into it (close).
@@ -25,18 +25,22 @@ final class ZoomAnimator: NSObject, UIViewControllerAnimatedTransitioning {
     enum Direction { case open, close }
 
     static let duration: TimeInterval = 0.35
-    static let dimAlpha: CGFloat = 0.6
+    nonisolated static let dimAlpha: CGFloat = 0.6
     /// How long the cell image stays over the detail's photo after the open, in case the
     /// detail's own photo is still loading.
     static let handoffDuration: TimeInterval = 0.2
 
     let direction: Direction
     private let target: ZoomTarget
+    /// Feed dim at the start of a close: full after a back tap, less after a drag.
+    private let startDim: CGFloat
     private let onFinish: (Bool) -> Void
 
-    init(direction: Direction, target: ZoomTarget, onFinish: @escaping (Bool) -> Void = { _ in }) {
+    init(direction: Direction, target: ZoomTarget, startDim: CGFloat = ZoomAnimator.dimAlpha,
+         onFinish: @escaping (Bool) -> Void = { _ in }) {
         self.direction = direction
         self.target = target
+        self.startDim = startDim
         self.onFinish = onFinish
     }
 
@@ -106,16 +110,18 @@ final class ZoomAnimator: NSObject, UIViewControllerAnimatedTransitioning {
             finish(context, unhide: true)
             return
         }
-        let full = fromView.frame
+        // A drag may have moved and shrunk the detail; its frame is then the on-screen rect.
+        let visual = fromView.frame
+        let size = fromView.bounds.size
         let photo = photoRect(in: fromView)
-        let dim = makeDim(in: container, alpha: Self.dimAlpha)
+        let dim = makeDim(in: container, alpha: startDim)
         let destinationRect = target.frame().map { container.convert($0, from: nil) }
 
         guard let destination = destinationRect, destination.width > 0, destination.height > 0 else {
             container.bringSubviewToFront(fromView)
             run(animations: {
                 fromView.alpha = 0
-                fromView.transform = CGAffineTransform(scaleX: 0.92, y: 0.92)
+                fromView.transform = fromView.transform.scaledBy(x: 0.92, y: 0.92)
                 dim.alpha = 0
             }, completion: {
                 dim.removeFromSuperview()
@@ -124,10 +130,12 @@ final class ZoomAnimator: NSObject, UIViewControllerAnimatedTransitioning {
             return
         }
 
-        let card = makeCard(frame: full, in: container)
+        let card = makeCard(frame: visual, in: container)
         card.addSubview(fromView)
-        fromView.frame = CGRect(origin: .zero, size: full.size)
-        let end = ZoomGeometry.placement(photo: photo, cardSize: destination.size, viewSize: full.size)
+        let startScale = size.width > 0 ? visual.width / size.width : 1
+        fromView.transform = CGAffineTransform(scaleX: startScale, y: startScale)
+        fromView.center = CGPoint(x: visual.width / 2, y: visual.height / 2)
+        let end = ZoomGeometry.placement(photo: photo, cardSize: destination.size, viewSize: size)
         run(animations: {
             card.frame = destination
             fromView.transform = CGAffineTransform(scaleX: end.scale, y: end.scale)
@@ -144,9 +152,7 @@ final class ZoomAnimator: NSObject, UIViewControllerAnimatedTransitioning {
     /// The detail's photo rect in `view`'s coordinates, or a full-width square at its center when
     /// the detail has not marked one with `zoomHero()`.
     private func photoRect(in view: UIView) -> CGRect {
-        if let hero = target.hero(), hero.width > 0, hero.height > 0 {
-            return view.convert(hero, from: nil)
-        }
+        if let hero = target.hero(view), hero.width > 0, hero.height > 0 { return hero }
         return ZoomGeometry.inscribed(aspect: 1, in: view.bounds)
     }
 
