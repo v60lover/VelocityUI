@@ -13,6 +13,12 @@ struct ZoomTarget {
     let setHidden: (Bool) -> Void
     /// Where the detail shows the photo, in the given view's coordinates, or `nil` when it has not said.
     let hero: (UIView) -> CGRect?
+    /// Runs once the detail is laid out, before the open reads `hero` (e.g. to scroll a
+    /// destination feed to the item).
+    var prepareOpen: () -> Void = {}
+    /// Runs when a close or a dismiss drag starts, before `frame`/`hero` are read (e.g. to pick
+    /// the item a destination feed shows now).
+    var prepareClose: () -> Void = {}
 }
 
 /// Grows the detail out of the source cell (open) and shrinks it back into it (close).
@@ -66,6 +72,7 @@ final class ZoomAnimator: NSObject, UIViewControllerAnimatedTransitioning {
         container.addSubview(toView)
         // Lays the detail out now so its hero view reports where the photo goes.
         toView.layoutIfNeeded()
+        target.prepareOpen()
         let photo = photoRect(in: toView)
         let sourceRect = target.frame().map { container.convert($0, from: nil) }
         target.setHidden(true)
@@ -105,6 +112,7 @@ final class ZoomAnimator: NSObject, UIViewControllerAnimatedTransitioning {
             finish(context, unhide: true)
             return
         }
+        target.prepareClose()
         // A drag may have moved and shrunk the detail; its frame is then the on-screen rect.
         let visual = fromView.frame
         let size = fromView.bounds.size

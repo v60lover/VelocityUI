@@ -243,6 +243,64 @@ final class ZoomPresentationTests: XCTestCase {
         await drainFeedWork(feed)
     }
 
+    /// Profile mode: the detail is a vertical feed of the same items. The open scrolls it to the
+    /// tapped item; the close lands in the grid cell of the item the feed shows most of then.
+    func testProfileCloseLandsInTheItemTheDestinationFeedShowsNow() async throws {
+        let (root, grid, source) = makeScene()
+        let detail = Detail()
+        let feed = FeedScrollView<Tile>(
+            environment: RenderEnvironment(),
+            frame: detail.view.bounds,
+            warmWindow: .items(ahead: 2, behind: 2),
+            estimatedItemHeight: 390
+        )
+        feed.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        feed.itemEquals = { $0.id == $1.id }
+        feed.cellBuilder = { _ in AsyncImageNode(url: nil, aspectRatio: 1.0) }
+        detail.view.addSubview(feed)
+        let destination = FeedZoomSource<Int>()
+        feed.zoomSource = destination
+        feed.items = (0..<40).map { Tile(id: $0) }
+
+        let current = Current(2)
+        var target = ZoomTarget(
+            frame: { source.frame(of: current.id) },
+            reveal: { source.reveal(current.id) },
+            setHidden: { source.setHidden($0, for: current.id) },
+            hero: { view in destination.heroFrame(of: current.id).map { view.convert($0, from: nil) } }
+        )
+        target.prepareOpen = { destination.scrollToTop(current.id) }
+        target.prepareClose = {
+            guard let id = destination.mostVisibleID(), id != current.id else { return }
+            source.setHidden(false, for: current.id)
+            source.setHidden(true, for: id)
+            current.id = id
+        }
+        await open(detail, with: presentation(), from: root, target: target)
+
+        let opened = try XCTUnwrap(destination.frame(of: 2), "The open must show item 2 in the destination")
+        XCTAssertEqual(opened.minY, feed.adjustedContentInset.top, accuracy: 0.5, "Item 2 must start at the top")
+        XCTAssertTrue(source.isHidden(2))
+
+        destination.scrollToTop(30)
+        await close(lastPresentation!)
+
+        XCTAssertNotNil(source.frame(of: 30), "The close must land in the grid cell of item 30")
+        XCTAssertFalse(source.isHidden(30))
+        XCTAssertFalse(source.isHidden(2), "The tapped item's cell must show again")
+        XCTAssertEqual(grid.visibleCells[30]?.layer.isHidden, false)
+        await drainFeedWork(feed)
+        await drainFeedWork(grid)
+    }
+
+    private var lastPresentation: ZoomPresentation?
+
+    private func presentation() -> ZoomPresentation {
+        let presentation = ZoomPresentation()
+        lastPresentation = presentation
+        return presentation
+    }
+
     /// The item left the feed while the detail was up: the close falls back and hides nothing.
     func testCloseForAnItemThatIsGoneFallsBackAndHidesNothing() async throws {
         let (root, feed, source) = makeScene()

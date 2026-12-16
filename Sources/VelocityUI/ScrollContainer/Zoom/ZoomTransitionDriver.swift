@@ -65,6 +65,7 @@ final class ZoomPresentation {
                 return !self.isDismissing && !detail.isBeingPresented
             },
             onClose: { [weak self] dim in self?.dismiss(startDim: dim) })
+        gesture?.onBegin = target.prepareClose
         return true
     }
 

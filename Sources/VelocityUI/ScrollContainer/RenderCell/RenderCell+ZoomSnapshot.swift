@@ -26,6 +26,22 @@ extension RenderCell {
         return best?.image
     }
 
+    /// The layer of the largest image, GIF or video fragment among `fragments`, image or not.
+    func zoomHeroLayer(fragments: [Fragment]) -> CALayer? {
+        var best: (area: CGFloat, layer: CALayer)?
+        for fragment in fragments {
+            switch fragment.content {
+            case .image, .gif, .video: break
+            default: continue
+            }
+            let area = fragment.frame.width * fragment.frame.height
+            if let current = best, current.area >= area { continue }
+            guard let sub = sublayers[layerIdentity(for: fragment)] else { continue }
+            best = (area, sub)
+        }
+        return best?.layer
+    }
+
     private static func firstImage(in layer: CALayer) -> CGImage? {
         if let contents = layer.contents, CFGetTypeID(contents as CFTypeRef) == CGImage.typeID {
             return (contents as! CGImage)

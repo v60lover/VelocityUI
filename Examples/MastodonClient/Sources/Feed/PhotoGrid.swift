@@ -27,7 +27,7 @@ struct PhotoTile: Identifiable, Sendable, Equatable {
     }
 }
 
-private struct PhotoCell: RenderView {
+struct PhotoCell: RenderView {
     let tile: PhotoTile
 
     var renderBody: some RenderNode {

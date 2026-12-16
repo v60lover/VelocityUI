@@ -12,6 +12,9 @@ struct FeedZoomBinding<ID: Hashable & Sendable> {
     let snapshot: (ID) -> CGImage?
     let reveal: (ID) -> Void
     let applyHidden: (ID) -> Void
+    let heroFrame: (ID) -> CGRect?
+    let scrollToTop: (ID) -> Void
+    let mostVisible: () -> ID?
 }
 
 /// A handle a zoom transition uses to ask a feed about one item's cell: where it is, what it
@@ -55,6 +58,24 @@ public final class FeedZoomSource<ID: Hashable & Sendable> {
     public func setHidden(_ hidden: Bool, for id: ID) {
         let changed = hidden ? hiddenIDs.insert(id).inserted : hiddenIDs.remove(id) != nil
         if changed { binding?.applyHidden(id) }
+    }
+
+    /// The window rect of the cell's largest media element, or the whole cell when it shows no
+    /// media yet. `nil` like `frame(of:)`. A zoom uses it to land a card on a photo inside a
+    /// feed cell.
+    func heroFrame(of id: ID) -> CGRect? {
+        binding?.heroFrame(id)
+    }
+
+    /// Scrolls the feed without animation so the item's cell starts at the visible top (as far as
+    /// the content allows), and lays it out.
+    func scrollToTop(_ id: ID) {
+        binding?.scrollToTop(id)
+    }
+
+    /// The item whose cell covers the most of the visible area, or `nil` when none is mounted.
+    func mostVisibleID() -> ID? {
+        binding?.mostVisible()
     }
 
     /// Whether `setHidden(true, for:)` is in effect for the item.

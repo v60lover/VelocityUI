@@ -15,7 +15,8 @@ final class FeedZoomSourceTests: XCTestCase {
 
     /// 40 square image tiles (390 pt each) in a 390×800 feed placed 50 pt down a window, so
     /// window and content coordinates differ.
-    private func makeFeed() -> (FeedScrollView<Tile>, UIWindow) {
+    /// `inset` pads the photo inside its cell, so the photo and the cell rects differ.
+    private func makeFeed(inset: CGFloat? = nil) -> (FeedScrollView<Tile>, UIWindow) {
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 900))
         window.isHidden = false
         let feed = FeedScrollView<Tile>(
@@ -25,7 +26,11 @@ final class FeedZoomSourceTests: XCTestCase {
             estimatedItemHeight: 390
         )
         feed.itemEquals = { $0.id == $1.id }
-        feed.cellBuilder = { _ in AsyncImageNode(url: nil, aspectRatio: 1.0) }
+        if let inset {
+            feed.cellBuilder = { _ in AsyncImageNode(url: nil, aspectRatio: 1.0).padding(inset) }
+        } else {
+            feed.cellBuilder = { _ in AsyncImageNode(url: nil, aspectRatio: 1.0) }
+        }
         window.addSubview(feed)
         feed.items = (0..<40).map { Tile(id: $0) }
         feed.layoutSubviews()
@@ -163,6 +168,56 @@ final class FeedZoomSourceTests: XCTestCase {
         XCTAssertNil(old.frame(of: 1), "A replaced source must stop answering")
         XCTAssertEqual(feed.visibleCells[1]?.layer.isHidden, false, "The new source's hidden set applies, not the old one's")
         XCTAssertNotNil(new.frame(of: 1))
+        await drainFeedWork(feed)
+        _ = window
+    }
+
+    /// A destination feed opens with the tapped item at the top; the last items can only reach
+    /// as far as the content allows.
+    func testScrollToTopPutsTheCellAtTheVisibleTop() async throws {
+        let (feed, window) = makeFeed()
+        let source = FeedZoomSource<Int>()
+        feed.zoomSource = source
+        await settle(feed) { feed.frameMap[1] != nil }
+
+        source.scrollToTop(5)
+        let frame = try XCTUnwrap(source.frame(of: 5))
+        XCTAssertEqual(frame.minY, 50, accuracy: 0.5, "Item 5 must start at the feed's top edge (window y 50)")
+
+        source.scrollToTop(39)
+        let last = try XCTUnwrap(source.frame(of: 39))
+        XCTAssertEqual(last.maxY, 850, accuracy: 0.5, "The last item stops at the bottom edge: the offset is clamped")
+        await drainFeedWork(feed)
+        _ = window
+    }
+
+    /// The close of a destination feed starts from the item covering most of the screen.
+    func testMostVisibleIsTheCellCoveringMostOfTheScreen() async throws {
+        let (feed, window) = makeFeed()
+        let source = FeedZoomSource<Int>()
+        feed.zoomSource = source
+        await settle(feed) { feed.frameMap[1] != nil }
+
+        // Visible content 1270...2070: item 3 shows 290 pt, item 4 all 390 pt, item 5 120 pt.
+        scroll(feed, toY: 1270)
+        XCTAssertEqual(source.mostVisibleID(), 4)
+        await drainFeedWork(feed)
+        _ = window
+    }
+
+    /// A destination's photo sits inside its cell; the zoom must land on the photo.
+    func testHeroFrameIsThePhotoInsideTheCell() async throws {
+        let (feed, window) = makeFeed(inset: 20)
+        let source = FeedZoomSource<Int>()
+        feed.zoomSource = source
+        await settle(feed) { !feed._debugFragments(at: 0).isEmpty && feed.visibleCells[0] != nil }
+
+        let cell = try XCTUnwrap(source.frame(of: 0))
+        let hero = try XCTUnwrap(source.heroFrame(of: 0))
+        XCTAssertEqual(hero.minX, cell.minX + 20, accuracy: 0.5)
+        XCTAssertEqual(hero.minY, cell.minY + 20, accuracy: 0.5)
+        XCTAssertEqual(hero.width, cell.width - 40, accuracy: 0.5)
+        XCTAssertNil(source.heroFrame(of: 30), "An off-screen item has no hero frame")
         await drainFeedWork(feed)
         _ = window
     }

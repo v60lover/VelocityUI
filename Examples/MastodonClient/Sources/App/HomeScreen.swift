@@ -16,6 +16,7 @@ final class TimelineStore {
     private(set) var trending: [TrendingTag] = []
     /// The photo grid is its own feed, so it gets its own environment.
     @ObservationIgnored let photoEnvironment = RenderEnvironment()
+    @ObservationIgnored let profileEnvironment = RenderEnvironment()
     var trendingTags: [String] { trending.map(\.name) }
     let api: MastodonAPI
 
@@ -44,7 +45,7 @@ struct HomeScreen: View {
     @State private var selectedTag = "photography"
     @State private var notice: String?
 
-    enum Tab: String, CaseIterable { case trending = "Trending", tags = "Tags", photos = "Photos" }
+    enum Tab: String, CaseIterable { case trending = "Trending", tags = "Tags", photos = "Photos", profile = "Profile" }
     enum Page { case home, search }
 
     private var source: TimelineSource {
@@ -124,6 +125,8 @@ struct HomeScreen: View {
     private var feed: some View {
         if tab == .photos {
             PhotoGrid(model: store.entry(for: .trending).model, environment: store.photoEnvironment)
+        } else if tab == .profile {
+            ProfileGrid(model: store.entry(for: .trending).model, environment: store.profileEnvironment)
         } else {
             let entry = store.entry(for: source)
             TimelineFeed(

@@ -13,12 +13,19 @@ extension View {
     /// lands there, scrolling the feed to it first if needed. If there is no cell (the item is
     /// gone), the detail fades and scales from or to the screen center instead. Set `item` to
     /// `nil` to close (for example from the detail's back button).
+    ///
+    /// With a `destination`, the detail is itself a feed of items (a profile grid opening into a
+    /// vertical feed of the same posts). Pass that feed's source here and to its
+    /// `.zoomSource(_:)`. The open scrolls it so `item` starts at the top and lands on that cell's
+    /// photo; the close starts from whichever item covers most of the screen then, and lands in
+    /// that item's cell in `source`. `zoomHero()` is not needed in this mode.
     public func zoomDetail<Item: Identifiable, Detail: View>(
         item: Binding<Item?>,
         source: FeedZoomSource<Item.ID>,
+        destination: FeedZoomSource<Item.ID>? = nil,
         @ViewBuilder content: @escaping (Item) -> Detail
     ) -> some View where Item.ID: Sendable {
-        background(ZoomDetailPresenter(item: item, source: source, content: content))
+        background(ZoomDetailPresenter(item: item, source: source, destination: destination, content: content))
     }
 }
 
@@ -26,6 +33,7 @@ extension View {
 struct ZoomDetailPresenter<Item: Identifiable, Detail: View>: UIViewControllerRepresentable where Item.ID: Sendable {
     @Binding var item: Item?
     let source: FeedZoomSource<Item.ID>
+    let destination: FeedZoomSource<Item.ID>?
     let content: (Item) -> Detail
 
     @MainActor
@@ -80,7 +88,12 @@ struct ZoomDetailPresenter<Item: Identifiable, Detail: View>: UIViewControllerRe
 
     /// The detail paged to `id`: its cell is the one to hide and to close into.
     private func moveCurrent(to id: Item.ID, coordinator: Coordinator) {
-        guard let old = coordinator.currentID, old != id, !coordinator.presentation.isDismissing else { return }
+        guard !coordinator.presentation.isDismissing else { return }
+        Self.setCurrent(id, coordinator: coordinator, source: source)
+    }
+
+    private static func setCurrent(_ id: Item.ID, coordinator: Coordinator, source: FeedZoomSource<Item.ID>) {
+        guard let old = coordinator.currentID, old != id else { return }
         source.setHidden(false, for: old)
         source.setHidden(true, for: id)
         coordinator.currentID = id
@@ -93,6 +106,34 @@ struct ZoomDetailPresenter<Item: Identifiable, Detail: View>: UIViewControllerRe
 
     /// Reads the current item on every call, so a close after paging lands in the right cell.
     private func target(_ coordinator: Coordinator) -> ZoomTarget {
+        guard let destination else { return detailTarget(coordinator) }
+        var target = ZoomTarget(
+            frame: { [weak source, weak coordinator] in
+                coordinator?.currentID.flatMap { source?.frame(of: $0) }
+            },
+            reveal: { [weak source, weak coordinator] in
+                if let id = coordinator?.currentID { source?.reveal(id) }
+            },
+            setHidden: { [weak source, weak coordinator] hidden in
+                if let id = coordinator?.currentID { source?.setHidden(hidden, for: id) }
+            },
+            hero: { [weak destination, weak coordinator] view in
+                guard let id = coordinator?.currentID, let rect = destination?.heroFrame(of: id) else { return nil }
+                return view.convert(rect, from: nil)
+            }
+        )
+        target.prepareOpen = { [weak destination, weak coordinator] in
+            if let id = coordinator?.currentID { destination?.scrollToTop(id) }
+        }
+        target.prepareClose = { [weak source, weak destination, weak coordinator] in
+            guard let source, let coordinator, let id = destination?.mostVisibleID() else { return }
+            Self.setCurrent(id, coordinator: coordinator, source: source)
+        }
+        return target
+    }
+
+    /// A single-item (or paging) detail that marks its photo with `zoomHero()`.
+    private func detailTarget(_ coordinator: Coordinator) -> ZoomTarget {
         let box = coordinator.heroBox
         return ZoomTarget(
             frame: { [weak source, weak coordinator] in

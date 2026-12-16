@@ -16,7 +16,10 @@ extension FeedScrollView {
             frame: { [weak self] id in self?.zoomFrame(of: id) },
             snapshot: { [weak self] id in self?.zoomSnapshot(of: id) },
             reveal: { [weak self] id in self?.zoomReveal(id) },
-            applyHidden: { [weak self] id in self?.applyZoomHidden(for: id) }
+            applyHidden: { [weak self] id in self?.applyZoomHidden(for: id) },
+            heroFrame: { [weak self] id in self?.zoomHeroFrame(of: id) },
+            scrollToTop: { [weak self] id in self?.zoomScrollToTop(id) },
+            mostVisible: { [weak self] in self?.zoomMostVisibleID() }
         ))
         withoutLayerActions {
             for (index, cell) in visibleCells { cell.layer.isHidden = isZoomHidden(at: index) }
@@ -58,6 +61,40 @@ extension FeedScrollView {
         guard let index = zoomIndex(of: id), let cell = visibleCells[index],
               let entry = workingRange.entry(at: index) else { return nil }
         return cell.zoomSnapshot(fragments: entry.fragments)
+    }
+
+    private func zoomHeroFrame(of id: Item.ID) -> CGRect? {
+        guard let cellFrame = zoomFrame(of: id) else { return nil }
+        guard let index = zoomIndex(of: id), let cell = visibleCells[index], let entry = workingRange.entry(at: index),
+              let media = cell.zoomHeroLayer(fragments: entry.fragments) else { return cellFrame }
+        return convert(media.convert(media.bounds, to: layer), to: nil)
+    }
+
+    private func zoomScrollToTop(_ id: Item.ID) {
+        guard let index = zoomIndex(of: id) else { return }
+        let inset = adjustedContentInset
+        let minY = -inset.top
+        let maxY = max(minY, contentSize.height - bounds.height + inset.bottom)
+        let target = min(max(resolvedFrames[index].minY - inset.top, minY), maxY)
+        if abs(contentOffset.y - target) > 0.5 {
+            setContentOffset(CGPoint(x: contentOffset.x, y: target), animated: false)
+        }
+        layoutIfNeeded()
+    }
+
+    private func zoomMostVisibleID() -> Item.ID? {
+        let visible = bounds.inset(by: adjustedContentInset)
+        var best: (area: CGFloat, index: Int)?
+        for index in visibleCells.keys where index < resolvedFrames.count && index < items.count {
+            let overlap = resolvedFrames[index].intersection(visible)
+            guard !overlap.isNull else { continue }
+            let area = overlap.width * overlap.height
+            // Ties go to the earlier item, so the answer does not depend on dictionary order.
+            if best.map({ area > $0.area || (area == $0.area && index < $0.index) }) ?? true {
+                best = (area, index)
+            }
+        }
+        return best.map { items[$0.index].id }
     }
 
     private func zoomReveal(_ id: Item.ID) {

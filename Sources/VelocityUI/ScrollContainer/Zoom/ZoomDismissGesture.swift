@@ -18,6 +18,8 @@ final class ZoomDismissGesture: NSObject, UIGestureRecognizerDelegate {
     private let canBegin: () -> Bool
     /// Asked to close the detail; receives the dim alpha the close should start from.
     private let onClose: (CGFloat) -> Void
+    /// Called when a drag starts, before the detail first moves.
+    var onBegin: (() -> Void)?
 
     init(view: UIView, canBegin: @escaping () -> Bool, onClose: @escaping (CGFloat) -> Void) {
         self.view = view
@@ -35,6 +37,7 @@ final class ZoomDismissGesture: NSObject, UIGestureRecognizerDelegate {
         let translation = pan.translation(in: container)
         switch pan.state {
         case .began:
+            onBegin?()
             dim = makeDim(below: view, in: container)
             fallthrough
         case .changed:
