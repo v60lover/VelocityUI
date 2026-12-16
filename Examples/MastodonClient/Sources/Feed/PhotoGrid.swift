@@ -1,0 +1,99 @@
+// PhotoGrid.swift
+
+import SwiftUI
+import VelocityUI
+
+/// One photo from a post, as a grid tile and as the detail it opens.
+struct PhotoTile: Identifiable, Sendable, Equatable {
+    let id: String
+    let previewURL: URL?
+    let fullURL: URL?
+    let aspect: Double
+    let blurHash: String?
+    let authorName: String
+    let authorHandle: String
+    let text: String
+
+    /// The first image of every post that has one.
+    static func tiles(from posts: [Post]) -> [PhotoTile] {
+        posts.compactMap { post in
+            guard let media = post.media.first(where: { $0.kind == .image }) else { return nil }
+            return PhotoTile(
+                id: post.id, previewURL: media.previewURL, fullURL: media.url ?? media.previewURL,
+                aspect: media.aspect ?? 1, blurHash: media.blurHash,
+                authorName: post.authorName, authorHandle: post.authorHandle, text: post.body.text
+            )
+        }
+    }
+}
+
+private struct PhotoCell: RenderView {
+    let tile: PhotoTile
+
+    var renderBody: some RenderNode {
+        AsyncImageNode(url: tile.previewURL, aspectRatio: 1, contentMode: .fill)
+            .placeholder(blurHash: tile.blurHash)
+    }
+}
+
+/// Explore-style 3-column photo grid. Tapping a photo zooms it open into a detail screen; the
+/// back button zooms it back into its cell.
+struct PhotoGrid: View {
+    let model: TimelineModel
+    let environment: RenderEnvironment
+    @State private var zoom = FeedZoomSource<String>()
+    @State private var selected: PhotoTile?
+
+    var body: some View {
+        AsyncFeed(items: PhotoTile.tiles(from: model.posts), environment: environment,
+                  layout: .grid(columns: 3, spacing: 2)) { tile in
+            PhotoCell(tile: tile)
+        }
+        .onTap { tile, _ in selected = tile }
+        .onReachEnd { await model.loadMore() }
+        .zoomSource(zoom)
+        .zoomDetail(item: $selected, source: zoom) { tile in
+            PhotoDetail(tile: tile) { selected = nil }
+        }
+        .overlay {
+            if model.posts.isEmpty { ProgressView() }
+        }
+        .task { await model.loadFirstPage() }
+    }
+}
+
+private struct PhotoDetail: View {
+    let tile: PhotoTile
+    let close: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Button(action: close) {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 20, weight: .semibold))
+                    .frame(width: 44, height: 44)
+            }
+            .foregroundStyle(.white)
+            Spacer(minLength: 0)
+            AsyncImage(url: tile.fullURL) { image in
+                image.resizable()
+            } placeholder: {
+                ZoomHeroPlaceholder()
+            }
+            // The hero frame must be the photo itself, not the full-width row around it.
+            .aspectRatio(tile.aspect, contentMode: .fit)
+            .zoomHero()
+            .frame(maxWidth: .infinity)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(tile.authorName).font(.system(size: 15, weight: .semibold))
+                Text(tile.authorHandle).font(.system(size: 13)).foregroundStyle(.white.opacity(0.6))
+                Text(tile.text).font(.system(size: 14)).lineLimit(3)
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 16)
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .background(Color.black.ignoresSafeArea())
+    }
+}
