@@ -14,7 +14,7 @@ struct ProfileGrid: View {
     @State private var selected: PhotoTile?
 
     var body: some View {
-        let tiles = PhotoTile.tiles(from: model.posts)
+        let tiles = PhotoTile.tiles(from: model.posts, videos: true)
         AsyncFeed(items: tiles, environment: environment,
                   layout: .grid(columns: 3, spacing: 2)) { tile in
             PhotoCell(tile: tile)
@@ -62,7 +62,8 @@ private struct ProfileFeed: View {
     }
 }
 
-/// Name, photo at its own aspect, caption. The zoom lands on the photo: the cell's largest image.
+/// Name, photo or video at its own aspect, caption. The zoom lands on the media: the cell's
+/// largest image or video. A playing video moves its player between the grid and this feed.
 private struct ProfilePostCell: RenderView {
     let tile: PhotoTile
 
@@ -70,8 +71,7 @@ private struct ProfilePostCell: RenderView {
         VStackNode(alignment: .leading, spacing: 0) {
             TextNode(tile.authorName, font: Style.name, color: Style.text, lineLimit: 1)
                 .padding(VEdgeInsets(top: 10, leading: Style.sideInset, bottom: 10, trailing: Style.sideInset))
-            AsyncImageNode(url: tile.previewURL, aspectRatio: CGFloat(tile.aspect), contentMode: .fill)
-                .placeholder(blurHash: tile.blurHash)
+            tile.mediaNode(aspect: CGFloat(tile.aspect))
             TextNode(tile.text, font: Style.body, color: Style.text, lineLimit: 3)
                 .padding(VEdgeInsets(top: 8, leading: Style.sideInset, bottom: 16, trailing: Style.sideInset))
         }

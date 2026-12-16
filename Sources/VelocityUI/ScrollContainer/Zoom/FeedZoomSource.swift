@@ -15,6 +15,9 @@ struct FeedZoomBinding<ID: Hashable & Sendable> {
     let heroFrame: (ID) -> CGRect?
     let scrollToTop: (ID) -> Void
     let mostVisible: () -> ID?
+    let videoKey: (ID) -> BlockKey?
+    let mountedVideoKeys: () -> Set<BlockKey>
+    let videoController: () -> VideoController?
 }
 
 /// A handle a zoom transition uses to ask a feed about one item's cell: where it is, what it
@@ -76,6 +79,21 @@ public final class FeedZoomSource<ID: Hashable & Sendable> {
     /// The item whose cell covers the most of the visible area, or `nil` when none is mounted.
     func mostVisibleID() -> ID? {
         binding?.mostVisible()
+    }
+
+    /// The key of the largest video in the item's mounted cell, once it is registered.
+    func videoKey(of id: ID) -> BlockKey? {
+        binding?.videoKey(id)
+    }
+
+    /// The keys of every registered video in the mounted cells.
+    func mountedVideoKeys() -> Set<BlockKey> {
+        binding?.mountedVideoKeys() ?? []
+    }
+
+    /// The video controller of the attached feed's environment.
+    func videoController() -> VideoController? {
+        binding?.videoController()
     }
 
     /// Whether `setHidden(true, for:)` is in effect for the item.

@@ -10,29 +10,46 @@ struct PhotoTile: Identifiable, Sendable, Equatable {
     let fullURL: URL?
     let aspect: Double
     let blurHash: String?
+    /// Set for a video or GIF post; `previewURL` is then its poster.
+    let videoURL: URL?
     let authorName: String
     let authorHandle: String
     let text: String
 
-    /// The first image of every post that has one.
-    static func tiles(from posts: [Post]) -> [PhotoTile] {
+    /// The first image of every post that has one; with `videos`, a post's first video or GIF too.
+    static func tiles(from posts: [Post], videos: Bool = false) -> [PhotoTile] {
         posts.compactMap { post in
-            guard let media = post.media.first(where: { $0.kind == .image }) else { return nil }
+            guard let media = post.media.first(where: { videos || $0.kind == .image }) else { return nil }
+            let isVideo = media.kind != .image
             return PhotoTile(
-                id: post.id, previewURL: media.previewURL, fullURL: media.url ?? media.previewURL,
-                aspect: media.aspect ?? 1, blurHash: media.blurHash,
+                id: post.id, previewURL: media.previewURL,
+                fullURL: isVideo ? media.previewURL : media.url ?? media.previewURL,
+                aspect: media.aspect ?? 1, blurHash: media.blurHash, videoURL: isVideo ? media.url : nil,
                 authorName: post.authorName, authorHandle: post.authorHandle, text: post.body.text
             )
         }
+    }
+
+    /// The tile's media node: a muted looping video for a video post, else the photo.
+    func mediaNode(aspect: CGFloat) -> any RenderNode {
+        if let videoURL {
+            return AsyncVideoNode(
+                url: videoURL, posterURL: previewURL, aspectRatio: aspect, contentMode: .fill,
+                cornerRadius: 0, blurHash: blurHash)
+                .autoplay(.onVisible(threshold: 0.6))
+                .loop(true)
+                .muted(true)
+        }
+        return AsyncImageNode(url: previewURL, aspectRatio: aspect, contentMode: .fill)
+            .placeholder(blurHash: blurHash)
     }
 }
 
 struct PhotoCell: RenderView {
     let tile: PhotoTile
 
-    var renderBody: some RenderNode {
-        AsyncImageNode(url: tile.previewURL, aspectRatio: 1, contentMode: .fill)
-            .placeholder(blurHash: tile.blurHash)
+    var renderBody: VStackNode {
+        VStackNode { tile.mediaNode(aspect: 1) }
     }
 }
 

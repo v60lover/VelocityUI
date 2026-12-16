@@ -42,6 +42,19 @@ extension RenderCell {
         return best?.layer
     }
 
+    /// The registered key of the cell's largest video, if it has one.
+    func zoomVideoKey() -> BlockKey? {
+        videoHosts.values
+            .filter { $0.registeredKey != nil }
+            .max { $0.size.width * $0.size.height < $1.size.width * $1.size.height }?
+            .registeredKey
+    }
+
+    /// The registered keys of every video in the cell.
+    var zoomVideoKeys: [BlockKey] {
+        videoHosts.values.compactMap(\.registeredKey)
+    }
+
     private static func firstImage(in layer: CALayer) -> CGImage? {
         if let contents = layer.contents, CFGetTypeID(contents as CFTypeRef) == CGImage.typeID {
             return (contents as! CGImage)

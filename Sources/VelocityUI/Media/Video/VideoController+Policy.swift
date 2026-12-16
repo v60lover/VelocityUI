@@ -38,6 +38,7 @@ extension VideoController {
 
     func isAttachable(_ entry: VideoEntry) -> Bool {
         entry.slot == nil && entry.asset != nil && !entry.failed && entry.host != nil && entry.descriptor != nil
+            && !isCovered(entry)
     }
 
     /// Highest visibility first, then stable key order.
@@ -57,8 +58,10 @@ extension VideoController {
         }
         guard !slots.contains(where: { $0.freeze != nil }) else { return }
         let evictable = entries.values.filter { $0.slot != nil && isEvictable($0, at: time) }
-        guard let victim = Self.evictionVictim(evictable), let slot = victim.slot,
-              newcomer.visibility - victim.visibility >= configuration.swapMargin - 1e-9 else { return }
+        // Covered videos give up their players first.
+        let covered = evictable.filter { isCovered($0) }
+        guard let victim = Self.evictionVictim(covered.isEmpty ? evictable : covered), let slot = victim.slot,
+              newcomer.visibility - effectiveVisibility(victim) >= configuration.swapMargin - 1e-9 else { return }
         if let distance = victim.distance, distance > 0 {
             // Fully off screen (e.g. a preroll): hand the slot over now, freeze in the background.
             releaseNow(slot)
@@ -71,10 +74,11 @@ extension VideoController {
     /// Off-screen players always go. Otherwise a player stays for `minAttachHold` after attach,
     /// and while it plays at its autoplay threshold: without this, shelf scrolling ping-pongs slots.
     private func isEvictable(_ entry: VideoEntry, at time: TimeInterval) -> Bool {
-        if entry.visibility < configuration.attachThreshold - 1e-9 { return true }
+        let visibility = effectiveVisibility(entry)
+        if visibility < configuration.attachThreshold - 1e-9 { return true }
         if isHeld(entry, at: time) { return false }
         if entry.isPlaying, let threshold = entry.descriptor?.autoplayThreshold,
-           entry.visibility >= Double(threshold) - 1e-9 { return false }
+           visibility >= Double(threshold) - 1e-9 { return false }
         return true
     }
 
@@ -98,7 +102,7 @@ extension VideoController {
         let allowed = !isBackgrounded && signals.isAutoplayAllowed()
         for entry in entries.values {
             guard let slot = entry.slot, slot.freeze == nil, let threshold = entry.descriptor?.autoplayThreshold else { continue }
-            let visibility = entry.visibility
+            let visibility = effectiveVisibility(entry)
             if slot.isPlaying {
                 if !allowed || visibility < Double(threshold) - configuration.pauseHysteresis - 1e-9 { pause(slot) }
             } else if allowed, interactionCount == 0, visibility >= Double(threshold) - 1e-9 {

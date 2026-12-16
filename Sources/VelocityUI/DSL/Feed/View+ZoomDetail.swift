@@ -114,22 +114,48 @@ struct ZoomDetailPresenter<Item: Identifiable, Detail: View>: UIViewControllerRe
             reveal: { [weak source, weak coordinator] in
                 if let id = coordinator?.currentID { source?.reveal(id) }
             },
-            setHidden: { [weak source, weak coordinator] hidden in
-                if let id = coordinator?.currentID { source?.setHidden(hidden, for: id) }
+            setHidden: { [weak source, weak destination, weak coordinator] hidden in
+                guard let source, let id = coordinator?.currentID else { return }
+                source.setHidden(hidden, for: id)
+                // The close has landed: the grid cell shows again, so its video comes back.
+                if !hidden, let destination { Self.handVideoBack(id, from: destination, to: source) }
             },
             hero: { [weak destination, weak coordinator] view in
                 guard let id = coordinator?.currentID, let rect = destination?.heroFrame(of: id) else { return nil }
                 return view.convert(rect, from: nil)
             }
         )
-        target.prepareOpen = { [weak destination, weak coordinator] in
-            if let id = coordinator?.currentID { destination?.scrollToTop(id) }
+        target.prepareOpen = { [weak source, weak destination, weak coordinator] in
+            guard let source, let destination, let id = coordinator?.currentID else { return }
+            destination.scrollToTop(id)
+            Self.handVideoIn(id, from: source, to: destination)
         }
         target.prepareClose = { [weak source, weak destination, weak coordinator] in
             guard let source, let coordinator, let id = destination?.mostVisibleID() else { return }
             Self.setCurrent(id, coordinator: coordinator, source: source)
         }
         return target
+    }
+
+    /// Opening into a destination feed: the grid's videos are covered, and the tapped item's
+    /// player moves to its cell in the destination (once that cell registers its video). Both
+    /// feeds must share one `VideoController`; otherwise nothing moves.
+    private static func handVideoIn(_ id: Item.ID, from source: FeedZoomSource<Item.ID>,
+                                    to destination: FeedZoomSource<Item.ID>) {
+        guard let controller = source.videoController(), controller === destination.videoController() else { return }
+        controller.setCovered(source.mountedVideoKeys())
+        if let key = source.videoKey(of: id) { controller.handOff(from: key, toItem: AnyHashable(id)) }
+    }
+
+    /// The close landed in `id`'s grid cell: uncover the grid and move the destination's player
+    /// for `id` back to it. A move with no grid video to land in is dropped, not left waiting.
+    private static func handVideoBack(_ id: Item.ID, from destination: FeedZoomSource<Item.ID>,
+                                      to source: FeedZoomSource<Item.ID>) {
+        guard let controller = source.videoController(), controller === destination.videoController() else { return }
+        controller.cancelHandOff()
+        controller.setCovered([])
+        if let key = destination.videoKey(of: id) { controller.handOff(from: key, toItem: AnyHashable(id)) }
+        controller.cancelHandOff()
     }
 
     /// A single-item (or paging) detail that marks its photo with `zoomHero()`.

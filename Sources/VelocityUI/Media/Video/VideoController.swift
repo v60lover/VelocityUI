@@ -40,6 +40,10 @@ final class VideoController {
     /// Completed loop seeks; a diagnostic counter.
     var loopRestartCount = 0
     var commitLink: CommitLink?
+    /// Keys that count as invisible while a zoom detail covers their feed.
+    var coveredKeys: Set<BlockKey> = []
+    /// A zoom handoff waiting for its target video to register.
+    var pendingHandOff: PendingVideoHandOff?
     private var observers: ObserverBag?
 
     /// Hard ceiling on `maxAttached`; the decoder test played 8 at once on an iPhone 17.
@@ -99,6 +103,7 @@ final class VideoController {
         entry.pixelSize = pixelSize
         entry.host = host
         entry.slot?.player.isMuted = descriptor.muted
+        if pendingHandOff != nil { completeHandOff(to: entry) }
         setNeedsCommit()
     }
 

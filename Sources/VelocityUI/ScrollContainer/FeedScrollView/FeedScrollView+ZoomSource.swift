@@ -19,7 +19,12 @@ extension FeedScrollView {
             applyHidden: { [weak self] id in self?.applyZoomHidden(for: id) },
             heroFrame: { [weak self] id in self?.zoomHeroFrame(of: id) },
             scrollToTop: { [weak self] id in self?.zoomScrollToTop(id) },
-            mostVisible: { [weak self] in self?.zoomMostVisibleID() }
+            mostVisible: { [weak self] in self?.zoomMostVisibleID() },
+            videoKey: { [weak self] id in self?.zoomVideoKey(of: id) },
+            mountedVideoKeys: { [weak self] in
+                Set(self?.visibleCells.values.flatMap(\.zoomVideoKeys) ?? [])
+            },
+            videoController: { [weak self] in self?.environment.videoController }
         ))
         withoutLayerActions {
             for (index, cell) in visibleCells { cell.layer.isHidden = isZoomHidden(at: index) }
@@ -68,6 +73,11 @@ extension FeedScrollView {
         guard let index = zoomIndex(of: id), let cell = visibleCells[index], let entry = workingRange.entry(at: index),
               let media = cell.zoomHeroLayer(fragments: entry.fragments) else { return cellFrame }
         return convert(media.convert(media.bounds, to: layer), to: nil)
+    }
+
+    private func zoomVideoKey(of id: Item.ID) -> BlockKey? {
+        guard let index = zoomIndex(of: id) else { return nil }
+        return visibleCells[index]?.zoomVideoKey()
     }
 
     private func zoomScrollToTop(_ id: Item.ID) {
