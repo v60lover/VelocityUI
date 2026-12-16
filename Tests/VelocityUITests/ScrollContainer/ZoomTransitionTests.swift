@@ -139,10 +139,18 @@ final class ZoomPresentationTests: XCTestCase {
         return (root, feed, source)
     }
 
+    /// The item a detail shows; a test moves it to stand in for paging.
+    private final class Current { var id: Int; init(_ id: Int) { self.id = id } }
+
     private func target(_ source: FeedZoomSource<Int>, id: Int) -> ZoomTarget {
+        target(source, current: Current(id))
+    }
+
+    private func target(_ source: FeedZoomSource<Int>, current: Current) -> ZoomTarget {
         ZoomTarget(
-            frame: { source.frame(of: id) },
-            setHidden: { source.setHidden($0, for: id) },
+            frame: { source.frame(of: current.id) },
+            reveal: { source.reveal(current.id) },
+            setHidden: { source.setHidden($0, for: current.id) },
             hero: { _ in nil }
         )
     }
@@ -199,7 +207,7 @@ final class ZoomPresentationTests: XCTestCase {
         await drainFeedWork(feed)
     }
 
-    func testCloseWithTheCellOffScreenStillShowsItAgain() async throws {
+    func testCloseScrollsTheFeedBackToAnOffScreenCell() async throws {
         let (root, feed, source) = makeScene()
         let presentation = ZoomPresentation()
         await open(Detail(), with: presentation, from: root, target: target(source, id: 1))
@@ -209,10 +217,48 @@ final class ZoomPresentationTests: XCTestCase {
         XCTAssertNil(source.frame(of: 1), "Precondition: the cell left the screen while the detail was up")
 
         await close(presentation)
-        XCTAssertFalse(source.isHidden(1), "The fallback close must still unhide the item")
-        feed.contentOffset.y = 0
-        feed.layoutSubviews()
+        XCTAssertNotNil(source.frame(of: 1), "The close must scroll the feed so the cell is on screen")
+        XCTAssertFalse(source.isHidden(1))
         XCTAssertEqual(feed.visibleCells[1]?.layer.isHidden, false)
+        await drainFeedWork(feed)
+    }
+
+    /// Open 1, page to 30 (never on screen), close: the feed scrolls to 30 and both cells show.
+    func testCloseLandsInTheItemTheDetailPagedTo() async throws {
+        let (root, feed, source) = makeScene()
+        let presentation = ZoomPresentation()
+        let current = Current(1)
+        await open(Detail(), with: presentation, from: root, target: target(source, current: current))
+        XCTAssertNil(source.frame(of: 30), "Precondition: item 30 is off screen")
+
+        source.setHidden(false, for: 1)
+        source.setHidden(true, for: 30)
+        current.id = 30
+        await close(presentation)
+
+        XCTAssertNotNil(source.frame(of: 30), "The close must scroll the feed to the item shown last")
+        XCTAssertFalse(source.isHidden(30))
+        XCTAssertFalse(source.isHidden(1))
+        XCTAssertEqual(feed.visibleCells[30]?.layer.isHidden, false)
+        await drainFeedWork(feed)
+    }
+
+    /// The item left the feed while the detail was up: the close falls back and hides nothing.
+    func testCloseForAnItemThatIsGoneFallsBackAndHidesNothing() async throws {
+        let (root, feed, source) = makeScene()
+        let presentation = ZoomPresentation()
+        let current = Current(1)
+        await open(Detail(), with: presentation, from: root, target: target(source, current: current))
+
+        source.setHidden(false, for: 1)
+        source.setHidden(true, for: 99)
+        current.id = 99
+        let offset = feed.contentOffset
+        await close(presentation)
+
+        XCTAssertFalse(source.isHidden(99), "Nothing may stay hidden after the fallback close")
+        XCTAssertEqual(feed.contentOffset, offset, "Revealing a missing item must not scroll")
+        XCTAssertNil(root.presentedViewController)
         await drainFeedWork(feed)
     }
 

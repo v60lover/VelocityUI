@@ -8,6 +8,8 @@ import UIKit
 struct ZoomTarget {
     /// The source cell in window coordinates, or `nil` when it is not on screen.
     let frame: () -> CGRect?
+    /// Scrolls the source so the cell is on screen; a no-op when the item is gone.
+    let reveal: () -> Void
     let setHidden: (Bool) -> Void
     /// Where the detail shows the photo, in the given view's coordinates, or `nil` when it has not said.
     let hero: (UIView) -> CGRect?
@@ -108,7 +110,7 @@ final class ZoomAnimator: NSObject, UIViewControllerAnimatedTransitioning {
         let size = fromView.bounds.size
         let photo = photoRect(in: fromView)
         let dim = makeDim(in: container, alpha: startDim)
-        let destinationRect = target.frame().map { container.convert($0, from: nil) }
+        let destinationRect = destinationFrame().map { container.convert($0, from: nil) }
 
         guard let destination = destinationRect, destination.width > 0, destination.height > 0 else {
             container.bringSubviewToFront(fromView)
@@ -140,6 +142,14 @@ final class ZoomAnimator: NSObject, UIViewControllerAnimatedTransitioning {
             self.finish(context, unhide: true, removing: fromView)
             card.removeFromSuperview()
         })
+    }
+
+    /// The cell to close into, scrolling the feed to it first when it is off screen (the detail
+    /// may have moved on to an item the feed never showed).
+    private func destinationFrame() -> CGRect? {
+        if let frame = target.frame() { return frame }
+        target.reveal()
+        return target.frame()
     }
 
     /// The detail's photo rect in `view`'s coordinates, or a full-width square at its center when

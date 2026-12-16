@@ -39,7 +39,7 @@ final class ZoomPresentation {
     private(set) var presented: UIViewController?
     private var driver: ZoomTransitionDriver?
     private var gesture: ZoomDismissGesture?
-    private var isDismissing = false
+    private(set) var isDismissing = false
     /// Called after the detail is gone, however the dismissal started.
     var onDismissed: (() -> Void)?
 

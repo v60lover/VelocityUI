@@ -45,20 +45,42 @@ struct PhotoGrid: View {
     @State private var selected: PhotoTile?
 
     var body: some View {
-        AsyncFeed(items: PhotoTile.tiles(from: model.posts), environment: environment,
+        let tiles = PhotoTile.tiles(from: model.posts)
+        AsyncFeed(items: tiles, environment: environment,
                   layout: .grid(columns: 3, spacing: 2)) { tile in
             PhotoCell(tile: tile)
         }
         .onTap { tile, _ in selected = tile }
         .onReachEnd { await model.loadMore() }
         .zoomSource(zoom)
-        .zoomDetail(item: $selected, source: zoom) { tile in
-            PhotoDetail(tile: tile) { selected = nil }
+        .zoomDetail(item: $selected, source: zoom) { _ in
+            PhotoPager(tiles: tiles, selected: $selected)
         }
         .overlay {
             if model.posts.isEmpty { ProgressView() }
         }
         .task { await model.loadFirstPage() }
+    }
+}
+
+/// Swipes sideways between photos. Paging sets `selected`, so the close lands in the cell of
+/// the photo shown last.
+private struct PhotoPager: View {
+    let tiles: [PhotoTile]
+    @Binding var selected: PhotoTile?
+
+    var body: some View {
+        let page = Binding<String>(
+            get: { selected?.id ?? "" },
+            set: { id in if let tile = tiles.first(where: { $0.id == id }) { selected = tile } }
+        )
+        TabView(selection: page) {
+            ForEach(tiles) { tile in
+                PhotoDetail(tile: tile) { selected = nil }.tag(tile.id)
+            }
+        }
+        .tabViewStyle(.page(indexDisplayMode: .never))
+        .background(Color.black.ignoresSafeArea())
     }
 }
 
@@ -79,12 +101,12 @@ private struct PhotoDetail: View {
                 if let image = phase.image {
                     image.resizable().transition(.opacity)
                 } else {
-                    ZoomHeroPlaceholder(blurHash: tile.blurHash)
+                    ZoomHeroPlaceholder(id: tile.id, blurHash: tile.blurHash)
                 }
             }
             // The hero frame must be the photo itself, not the full-width row around it.
             .aspectRatio(tile.aspect, contentMode: .fit)
-            .zoomHero()
+            .zoomHero(id: tile.id)
             .frame(maxWidth: .infinity)
             VStack(alignment: .leading, spacing: 4) {
                 Text(tile.authorName).font(.system(size: 15, weight: .semibold))
