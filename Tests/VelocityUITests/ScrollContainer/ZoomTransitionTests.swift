@@ -142,7 +142,6 @@ final class ZoomPresentationTests: XCTestCase {
     private func target(_ source: FeedZoomSource<Int>, id: Int) -> ZoomTarget {
         ZoomTarget(
             frame: { source.frame(of: id) },
-            snapshot: { source.snapshot(of: id) },
             setHidden: { source.setHidden($0, for: id) },
             hero: { _ in nil }
         )

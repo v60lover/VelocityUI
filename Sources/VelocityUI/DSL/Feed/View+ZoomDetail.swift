@@ -67,7 +67,6 @@ struct ZoomDetailPresenter<Item: Identifiable, Detail: View>: UIViewControllerRe
         let host = UIHostingController(rootView: root)
         let target = ZoomTarget(
             frame: { [weak source] in source?.frame(of: id) },
-            snapshot: { [weak source] in source?.snapshot(of: id) },
             setHidden: { [weak source] hidden in source?.setHidden(hidden, for: id) },
             hero: { [weak box] view in box?.frame(in: view) }
         )

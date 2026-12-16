@@ -46,14 +46,21 @@ extension View {
 
 /// The cell's image, for the detail to show while its own photo loads (e.g. as an `AsyncImage`
 /// placeholder). Draws the cell's crop centered at its own aspect, so it matches where that crop
-/// sits in the full photo. Empty outside a `zoomDetail`.
+/// sits in the full photo. The cell only kept that crop, so `blurHash` (the photo's BlurHash)
+/// fills the rest of the frame. Without a zoom detail it shows just the BlurHash, if any.
 public struct ZoomHeroPlaceholder: View {
     @Environment(\.zoomHeroBox) private var box
+    private let blur: CGImage?
 
-    public init() {}
+    public init(blurHash: String? = nil) {
+        blur = blurHash.flatMap { decodeBlurHashPlaceholder($0, targetSize: .zero, cornerRadius: 0) }
+    }
 
     public var body: some View {
         GeometryReader { proxy in
+            if let blur {
+                Image(decorative: blur, scale: 1).resizable()
+            }
             if let image = box?.image, proxy.size.height > 0 {
                 let aspect = CGFloat(image.width) / CGFloat(max(image.height, 1))
                 let rect = ZoomGeometry.inscribed(aspect: aspect, in: CGRect(origin: .zero, size: proxy.size))

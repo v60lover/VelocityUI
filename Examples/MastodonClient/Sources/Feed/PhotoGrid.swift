@@ -75,10 +75,12 @@ private struct PhotoDetail: View {
             }
             .foregroundStyle(.white)
             Spacer(minLength: 0)
-            AsyncImage(url: tile.fullURL) { image in
-                image.resizable()
-            } placeholder: {
-                ZoomHeroPlaceholder()
+            AsyncImage(url: tile.fullURL, transaction: Transaction(animation: .easeOut(duration: 0.2))) { phase in
+                if let image = phase.image {
+                    image.resizable().transition(.opacity)
+                } else {
+                    ZoomHeroPlaceholder(blurHash: tile.blurHash)
+                }
             }
             // The hero frame must be the photo itself, not the full-width row around it.
             .aspectRatio(tile.aspect, contentMode: .fit)

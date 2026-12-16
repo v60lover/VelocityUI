@@ -8,7 +8,6 @@ import UIKit
 struct ZoomTarget {
     /// The source cell in window coordinates, or `nil` when it is not on screen.
     let frame: () -> CGRect?
-    let snapshot: () -> CGImage?
     let setHidden: (Bool) -> Void
     /// Where the detail shows the photo, in the given view's coordinates, or `nil` when it has not said.
     let hero: (UIView) -> CGRect?
@@ -26,9 +25,6 @@ final class ZoomAnimator: NSObject, UIViewControllerAnimatedTransitioning {
 
     static let duration: TimeInterval = 0.35
     nonisolated static let dimAlpha: CGFloat = 0.6
-    /// How long the cell image stays over the detail's photo after the open, in case the
-    /// detail's own photo is still loading.
-    static let handoffDuration: TimeInterval = 0.2
 
     let direction: Direction
     private let target: ZoomTarget
@@ -86,7 +82,6 @@ final class ZoomAnimator: NSObject, UIViewControllerAnimatedTransitioning {
         let card = makeCard(frame: source, in: container)
         card.addSubview(toView)
         place(toView, showing: photo, in: source.size)
-        let cover = makeCover(over: photo, aspect: source.width / source.height, in: toView)
         run(animations: {
             card.frame = full
             toView.transform = .identity
@@ -98,8 +93,6 @@ final class ZoomAnimator: NSObject, UIViewControllerAnimatedTransitioning {
             card.removeFromSuperview()
             dim.removeFromSuperview()
             self.finish(context, unhide: false)
-            UIView.animate(withDuration: Self.handoffDuration, animations: { cover?.alpha = 0 },
-                           completion: { _ in cover?.removeFromSuperview() })
         })
     }
 
@@ -193,18 +186,6 @@ final class ZoomAnimator: NSObject, UIViewControllerAnimatedTransitioning {
         card.isUserInteractionEnabled = false
         container.addSubview(card)
         return card
-    }
-
-    /// The cell image laid over the matching part of the detail's photo, so the open starts as an
-    /// exact copy of the cell even while the detail's own photo is loading. `nil` without an image.
-    private func makeCover(over photo: CGRect, aspect: CGFloat, in view: UIView) -> UIImageView? {
-        guard let image = target.snapshot() else { return nil }
-        let cover = UIImageView(image: UIImage(cgImage: ZoomGeometry.centerCrop(image, toAspect: aspect)))
-        cover.contentMode = .scaleToFill
-        cover.isUserInteractionEnabled = false
-        cover.frame = ZoomGeometry.inscribed(aspect: aspect, in: photo)
-        view.addSubview(cover)
-        return cover
     }
 }
 #endif
